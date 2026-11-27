@@ -1,8 +1,11 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import argon2 from 'argon2';
 import { OAuth2Client } from 'google-auth-library';
-import { deleteAccountSchema, googleSchema, loginSchema, registerSchema } from '@twyne/shared';
+import { deleteAccountSchema, googleSchema, loginSchema, registerSchema, resendVerificationSchema, verifyEmailSchema } from '@twyne/shared';
 import { env } from '../config/env';
+import { logger } from '../config/logger';
+import { sendEmail, verifyEmailTemplate } from '../lib/email';
 import { asyncHandler, badRequest, conflict, forbidden, unauthorized } from '../lib/errors';
 import { sha256 } from '../lib/ids';
 import { deleteAccount } from '../lib/account';
@@ -34,18 +37,69 @@ async function applyReferral(user: UserDoc, ref?: string) {
   }
 }
 
+function safeEqual(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+async function issueVerification(user: UserDoc) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const code = String(crypto.randomInt(100000, 1000000));
+  user.verificationToken = sha256(token);
+  user.verificationCode = sha256(code);
+  user.verificationTokenExpiry = new Date(Date.now() + 24 * 3600 * 1000);
+  user.verificationAttempts = 0;
+  user.verificationSentAt = new Date();
+  await user.save();
+
+  const url = `${env.primaryClientUrl}/signin?token=${token}&email=${encodeURIComponent(user.email)}`;
+  const { subject, html } = verifyEmailTemplate(user.name, url, code);
+  sendEmail({ to: user.email, subject, html }).catch((err) => logger.error({ err }, 'Verification email error'));
+}
+
 authRouter.post(
   '/register',
   registerLimiter,
   validate(registerSchema),
   asyncHandler(async (req, res) => {
     const { email, password, name, ref } = req.body as ReturnType<typeof registerSchema.parse>;
-    if (await User.exists({ email })) throw conflict('An account with that email already exists', 'EMAIL_TAKEN');
+    const existing = await User.findOne({ email });
+    if (existing && (!env.emailEnabled || existing.emailVerified)) {
+      throw conflict('An account with that email already exists', 'EMAIL_TAKEN');
+    }
+
+    const passwordHash = await argon2.hash(password, ARGON);
+    if (env.emailEnabled) {
+      const user =
+        existing ??
+        new User({
+          email,
+          name,
+          passwordHash,
+          emailVerified: false,
+          role: env.adminEmails.includes(email) ? 'admin' : 'user',
+        });
+      const isNew = user.isNew;
+      if (!isNew) {
+        user.name = name;
+        user.passwordHash = passwordHash;
+      }
+      if (isNew) await applyReferral(user, ref);
+      await issueVerification(user);
+      res.status(isNew ? 201 : 200).json({
+        requiresVerification: true,
+        email,
+        message: `We sent a 6-digit code to ${email}. Enter it to activate your account.`,
+      });
+      return;
+    }
 
     const user = await User.create({
       email,
       name,
-      passwordHash: await argon2.hash(password, ARGON),
+      passwordHash,
+      emailVerified: true,
       role: env.adminEmails.includes(email) ? 'admin' : 'user',
     });
     await applyReferral(user, ref);
@@ -60,7 +114,7 @@ authRouter.post(
   validate(loginSchema),
   asyncHandler(async (req, res) => {
     const { email, password } = req.body as ReturnType<typeof loginSchema.parse>;
-    const user = await User.findOne({ email }).select('+passwordHash');
+    const user = await User.findOne({ email }).select('+passwordHash +verificationSentAt +verificationTokenExpiry');
     const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password).catch(() => false);
     if (!user || !user.passwordHash || !ok) throw unauthorized('Email or password is incorrect', 'BAD_CREDENTIALS');
 
@@ -68,8 +122,94 @@ authRouter.post(
       user.passwordHash = await argon2.hash(password, ARGON);
       await user.save();
     }
+
+    if (env.emailEnabled && !user.emailVerified) {
+      const stale =
+        !user.verificationSentAt ||
+        Date.now() - user.verificationSentAt.getTime() > 60_000 ||
+        !user.verificationTokenExpiry ||
+        user.verificationTokenExpiry < new Date();
+      if (stale) await issueVerification(user);
+      res.status(403).json({
+        error: {
+          code: 'EMAIL_UNVERIFIED',
+          message: 'Your email is not verified yet. Enter the 6-digit code we sent you.',
+        },
+        requiresVerification: true,
+        email: user.email,
+      });
+      return;
+    }
+
     await startSession(req, res, String(user._id));
     res.json({ user: toMe(user) });
+  }),
+);
+
+authRouter.post(
+  '/verify-email',
+  authLimiter,
+  validate(verifyEmailSchema),
+  asyncHandler(async (req, res) => {
+    const { email, code, token } = req.body as ReturnType<typeof verifyEmailSchema.parse>;
+    let user: UserDoc | null = null;
+    if (token) {
+      user = await User.findOne({
+        verificationToken: sha256(token),
+        verificationTokenExpiry: { $gt: new Date() },
+      }).select('+verificationToken +verificationCode +verificationTokenExpiry +verificationAttempts');
+      if (!user) throw badRequest('Invalid or expired verification link. Please request a new code.', 'INVALID_VERIFICATION');
+    } else if (email && code) {
+      user = await User.findOne({ email }).select('+verificationToken +verificationCode +verificationTokenExpiry +verificationAttempts');
+      if (!user || user.emailVerified || !user.verificationCode || !user.verificationTokenExpiry || user.verificationTokenExpiry < new Date()) {
+        throw badRequest('Invalid or expired verification code. Please request a new one.', 'INVALID_VERIFICATION');
+      }
+      if (user.verificationAttempts >= 5) {
+        res.status(429).json({ error: { code: 'TOO_MANY_CODES', message: 'Too many wrong codes. Please request a new code.' } });
+        return;
+      }
+      if (!safeEqual(sha256(code), user.verificationCode)) {
+        user.verificationAttempts += 1;
+        await user.save();
+        throw badRequest('Invalid verification code. Please try again.', 'INVALID_VERIFICATION');
+      }
+    } else {
+      throw badRequest('Invalid verification request.', 'INVALID_VERIFICATION');
+    }
+
+    user.emailVerified = true;
+    user.verificationToken = '';
+    user.verificationCode = '';
+    user.verificationTokenExpiry = null;
+    user.verificationAttempts = 0;
+    await user.save();
+    await startSession(req, res, String(user._id));
+    res.json({ user: toMe(user, { hasPassword: Boolean(user.passwordHash) }) });
+  }),
+);
+
+authRouter.post(
+  '/resend-verification',
+  registerLimiter,
+  validate(resendVerificationSchema),
+  asyncHandler(async (req, res) => {
+    const { email } = req.body as ReturnType<typeof resendVerificationSchema.parse>;
+    const generic = { ok: true, message: 'If this account needs verification, a new code is on its way.' };
+    if (!env.emailEnabled) {
+      res.json(generic);
+      return;
+    }
+    const user = await User.findOne({ email }).select('+verificationSentAt');
+    if (!user || user.emailVerified) {
+      res.json(generic);
+      return;
+    }
+    if (user.verificationSentAt && Date.now() - user.verificationSentAt.getTime() < 60_000) {
+      res.json(generic);
+      return;
+    }
+    await issueVerification(user);
+    res.json(generic);
   }),
 );
 

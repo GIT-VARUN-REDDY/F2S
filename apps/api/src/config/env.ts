@@ -53,6 +53,10 @@ const schema = z
 
     ADMIN_EMAILS: z.string().default(''),
     TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+
+    BREVO_API_KEY: z.string().optional(),
+    FROM_EMAIL: z.string().optional(),
+    FROM_NAME: z.string().default('F2S'),
   })
   .superRefine((v, ctx) => {
     if (v.COOKIE_SAMESITE === 'none' && v.COOKIE_SECURE === false) {
@@ -86,6 +90,7 @@ export const env = {
   stunUrls: raw.STUN_URLS.split(',').map((s) => s.trim()).filter(Boolean),
   turnUrls: (raw.TURN_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   pushEnabled: Boolean(raw.VAPID_PUBLIC_KEY && raw.VAPID_PRIVATE_KEY),
+  emailEnabled: Boolean(raw.BREVO_API_KEY && raw.FROM_EMAIL),
 };
 
 export type Env = typeof env;

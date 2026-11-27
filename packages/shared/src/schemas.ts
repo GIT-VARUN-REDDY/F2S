@@ -49,6 +49,19 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const verifyEmailSchema = z
+  .object({
+    email: emailSchema.optional(),
+    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code').optional(),
+    token: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),
+  })
+  .refine((v) => Boolean(v.token || (v.email && v.code)), 'Provide a verification token or email and 6-digit code');
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+export const resendVerificationSchema = z.object({
+  email: emailSchema,
+});
+
 export const googleSchema = z.object({
   credential: z.string().min(20).max(4096),
   ref: z.string().trim().max(32).optional(),

@@ -113,7 +113,10 @@ export const endpoints = {
   /* auth */
   me: () => get<{ user: MeDTO }>('/auth/me'),
   login: (b: LoginInput) => post<{ user: MeDTO }>('/auth/login', b),
-  register: (b: RegisterInput) => post<{ user: MeDTO }>('/auth/register', b),
+  register: (b: RegisterInput) =>
+    post<{ user?: MeDTO; requiresVerification?: boolean; email?: string; message?: string }>('/auth/register', b),
+  verifyEmail: (b: { email?: string; code?: string; token?: string }) => post<{ user: MeDTO }>('/auth/verify-email', b),
+  resendVerification: (email: string) => post<{ ok: true; message: string }>('/auth/resend-verification', { email }),
   google: (credential: string, ref?: string) => post<{ user: MeDTO }>('/auth/google', { credential, ref }),
   logout: () => post<Ok>('/auth/logout'),
   deleteAccount: (b: { confirm: 'DELETE'; password?: string }) => post<Ok>('/auth/delete-account', b),

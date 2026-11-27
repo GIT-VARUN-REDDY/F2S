@@ -29,6 +29,12 @@ export interface IUser {
   inviteCode: string;
   referredBy?: Types.ObjectId | null;
   role: 'user' | 'admin';
+  emailVerified: boolean;
+  verificationToken?: string;
+  verificationCode?: string;
+  verificationTokenExpiry?: Date | null;
+  verificationAttempts: number;
+  verificationSentAt?: Date | null;
   verification: {
     status: VerificationStatus;
     selfiePublicId?: string | null;
@@ -80,6 +86,12 @@ const userSchema = new Schema<IUser>(
     inviteCode: { type: String, required: true, default: newInviteCode },
     referredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    emailVerified: { type: Boolean, default: true },
+    verificationToken: { type: String, default: '', select: false },
+    verificationCode: { type: String, default: '', select: false },
+    verificationTokenExpiry: { type: Date, default: null, select: false },
+    verificationAttempts: { type: Number, default: 0, select: false },
+    verificationSentAt: { type: Date, default: null, select: false },
     verification: {
       status: { type: String, enum: [...VERIFICATION_STATES], default: 'none' },
       selfiePublicId: { type: String, default: null },

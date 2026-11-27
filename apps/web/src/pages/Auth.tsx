@@ -8,7 +8,7 @@ import { Button, Field, IconButton } from '../ui/kit';
 import { Icon, type IconName } from '../ui/icons';
 
 type Mode = 'signin' | 'signup';
-type Errors = Partial<Record<'name' | 'email' | 'password', string>>;
+type Errors = Partial<Record<'name' | 'email' | 'password' | 'code', string>>;
 
 const GOOGLE_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
@@ -51,20 +51,22 @@ const POINTS: Array<{ icon: IconName; text: string }> = [
 ];
 
 export default function Auth({ mode }: { mode: Mode }) {
-  const { login, register, google } = useAuth();
+  const { login, register, verifyEmail, resendVerification, google } = useAuth();
   const params = useSearchParams();
   const next = safeNext(params.get('next'));
   const signup = mode === 'signup';
 
   useSeo(
     signup
-      ? { title: 'Create your account', description: 'Join Twyne, meet your pair, and unlock a private space for games, a shared browser, chat and calls.', path: '/signup' }
-      : { title: 'Sign in', description: 'Sign in to Twyne to find your pair.', path: '/signin', noindex: true },
+      ? { title: 'Create your account', description: 'Join F2S (Find 2 Some), meet your pair, and unlock a private space for games, a shared browser, chat and calls.', path: '/signup' }
+      : { title: 'Sign in', description: 'Sign in to F2S to find your pair.', path: '/signin', noindex: true },
   );
 
-  const [values, setValues] = useState({ name: '', email: '', password: '' });
+  const [values, setValues] = useState({ name: '', email: '', password: '', code: '' });
+  const [verifyMode, setVerifyMode] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [formInfo, setFormInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
   const googleRef = useRef<HTMLDivElement>(null);
@@ -76,10 +78,50 @@ export default function Auth({ mode }: { mode: Mode }) {
 
   const land = (onboarded: boolean) => navigate(onboarded ? (next ?? '/') : '/onboarding', { replace: true });
 
+  useEffect(() => {
+    const token = params.get('token');
+    const emailParam = params.get('email');
+    if (emailParam) setValues((v) => ({ ...v, email: emailParam }));
+    if (!token) return;
+    setVerifyMode(true);
+    setBusy(true);
+    setFormError(null);
+    setFormInfo('Verifying your email…');
+    verifyEmail({ token, email: emailParam ?? undefined })
+      .then((u) => land(u.onboarded))
+      .catch((err: unknown) => {
+        setFormInfo(null);
+        setFormError(err instanceof ApiError ? err.message : 'This link has expired. Please request a new code.');
+      })
+      .finally(() => setBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setFormError(null);
+    setFormInfo(null);
+
+    if (verifyMode) {
+      const cleanCode = values.code.trim();
+      if (!/^\d{6}$/.test(cleanCode)) {
+        setErrors({ code: 'Enter the 6-digit code sent to your email.' });
+        return;
+      }
+      setErrors({});
+      setBusy(true);
+      try {
+        const u = await verifyEmail({ email: values.email.trim().toLowerCase(), code: cleanCode });
+        land(u.onboarded);
+      } catch (err) {
+        setFormError(err instanceof ApiError ? err.message : 'Verification failed. Please try again.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const parsed = signup ? registerSchema.safeParse(values) : loginSchema.safeParse({ email: values.email, password: values.password });
     if (!parsed.success) {
       const fieldErrors: Errors = {};
@@ -93,10 +135,47 @@ export default function Auth({ mode }: { mode: Mode }) {
     setErrors({});
     setBusy(true);
     try {
-      const u = signup ? await register(parsed.data as Parameters<typeof register>[0]) : await login(parsed.data as Parameters<typeof login>[0]);
-      land(u.onboarded);
+      if (signup) {
+        const res = await register(parsed.data as Parameters<typeof register>[0]);
+        if (res.requiresVerification) {
+          setVerifyMode(true);
+          setValues((v) => ({ ...v, email: res.email ?? v.email, code: '' }));
+          setFormInfo(res.message ?? `Verification code sent to ${values.email}. Please check your inbox.`);
+        } else if (res.user) {
+          land(res.user.onboarded);
+        }
+      } else {
+        const u = await login(parsed.data as Parameters<typeof login>[0]);
+        land(u.onboarded);
+      }
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      if (err instanceof ApiError && err.code === 'EMAIL_UNVERIFIED') {
+        setVerifyMode(true);
+        setValues((v) => ({ ...v, code: '' }));
+        setFormInfo(err.message);
+      } else {
+        setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResend = async () => {
+    const email = values.email.trim().toLowerCase();
+    if (!email) {
+      setFormError('Enter your email to resend the verification code.');
+      return;
+    }
+    setBusy(true);
+    setFormError(null);
+    setFormInfo(null);
+    try {
+      const res = await resendVerification(email);
+      setValues((v) => ({ ...v, code: '' }));
+      setFormInfo(res.message);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Failed to resend verification code.');
     } finally {
       setBusy(false);
     }
@@ -155,8 +234,14 @@ export default function Auth({ mode }: { mode: Mode }) {
       </div>
 
       <section className="auth__card glass glass--xl" aria-labelledby="auth-title">
-        <h2 id="auth-title">{signup ? 'Create your account' : 'Sign in'}</h2>
-        <p className="auth__sub">{signup ? 'It takes about two minutes.' : 'Welcome back to Twyne.'}</p>
+        <h2 id="auth-title">{verifyMode ? 'Verify your email' : signup ? 'Create your account' : 'Sign in'}</h2>
+        <p className="auth__sub">
+          {verifyMode
+            ? `Enter the 6-digit code sent to ${values.email || 'your email'}.`
+            : signup
+              ? 'It takes about two minutes.'
+              : 'Welcome back to F2S.'}
+        </p>
 
         <form className="auth__form" onSubmit={submit} noValidate>
           {formError ? (
@@ -164,51 +249,98 @@ export default function Auth({ mode }: { mode: Mode }) {
               {formError}
             </div>
           ) : null}
-
-          {signup ? (
-            <Field label="First name" htmlFor="name" error={errors.name}>
-              <input id="name" className="input" autoComplete="given-name" value={values.name} onChange={set('name')} aria-invalid={!!errors.name} required />
-            </Field>
+          {formInfo ? (
+            <div className="auth__info" role="status" style={{ padding: '10px 14px', borderRadius: 12, background: 'rgba(116, 143, 252, 0.14)', border: '1px solid rgba(116, 143, 252, 0.35)', fontSize: '0.9rem' }}>
+              {formInfo}
+            </div>
           ) : null}
 
-          <Field label="Email" htmlFor="email" error={errors.email}>
-            <input id="email" className="input" type="email" inputMode="email" autoComplete="email" value={values.email} onChange={set('email')} aria-invalid={!!errors.email} required />
-          </Field>
+          {verifyMode ? (
+            <>
+              <Field label="6-digit verification code" htmlFor="code" error={errors.code}>
+                <input
+                  id="code"
+                  className="input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={values.code}
+                  onChange={set('code')}
+                  aria-invalid={!!errors.code}
+                  required
+                />
+              </Field>
+              <Button type="submit" variant="primary" size="lg" block loading={busy}>
+                Verify email
+              </Button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
+                <button type="button" className="link" onClick={handleResend} disabled={busy} style={{ background: 'none', border: 0, color: 'var(--tide)', cursor: 'pointer', padding: 0 }}>
+                  Resend code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVerifyMode(false);
+                    setFormError(null);
+                    setFormInfo(null);
+                  }}
+                  style={{ background: 'none', border: 0, color: 'var(--ink-2)', cursor: 'pointer', padding: 0 }}
+                >
+                  Back
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {signup ? (
+                <Field label="First name" htmlFor="name" error={errors.name}>
+                  <input id="name" className="input" autoComplete="given-name" value={values.name} onChange={set('name')} aria-invalid={!!errors.name} required />
+                </Field>
+              ) : null}
 
-          <Field label="Password" htmlFor="password" error={errors.password} hint={signup ? 'At least 8 characters.' : undefined}>
-            <div className="input-group">
-              <input
-                id="password"
-                className="input"
-                type={reveal ? 'text' : 'password'}
-                autoComplete={signup ? 'new-password' : 'current-password'}
-                value={values.password}
-                onChange={set('password')}
-                aria-invalid={!!errors.password}
-                required
-              />
-              <IconButton icon="eye" label={reveal ? 'Hide password' : 'Show password'} on={reveal} onClick={() => setReveal((v) => !v)} />
-            </div>
-          </Field>
+              <Field label="Email" htmlFor="email" error={errors.email}>
+                <input id="email" className="input" type="email" inputMode="email" autoComplete="email" value={values.email} onChange={set('email')} aria-invalid={!!errors.email} required />
+              </Field>
 
-          <Button type="submit" variant="primary" size="lg" block loading={busy}>
-            {signup ? 'Create account' : 'Sign in'}
-          </Button>
+              <Field label="Password" htmlFor="password" error={errors.password} hint={signup ? 'At least 8 characters.' : undefined}>
+                <div className="input-group">
+                  <input
+                    id="password"
+                    className="input"
+                    type={reveal ? 'text' : 'password'}
+                    autoComplete={signup ? 'new-password' : 'current-password'}
+                    value={values.password}
+                    onChange={set('password')}
+                    aria-invalid={!!errors.password}
+                    required
+                  />
+                  <IconButton icon="eye" label={reveal ? 'Hide password' : 'Show password'} on={reveal} onClick={() => setReveal((v) => !v)} />
+                </div>
+              </Field>
+
+              <Button type="submit" variant="primary" size="lg" block loading={busy}>
+                {signup ? 'Create account' : 'Sign in'}
+              </Button>
+            </>
+          )}
         </form>
 
-        {GOOGLE_ID ? (
+        {!verifyMode && GOOGLE_ID ? (
           <>
             <div className="auth__or">or</div>
             <div className="auth__google" ref={googleRef} />
           </>
         ) : null}
 
-        <p className="auth__switch">
-          {signup ? 'Already have an account? ' : 'New to Twyne? '}
-          <button type="button" onClick={switchMode}>
-            {signup ? 'Sign in' : 'Create an account'}
-          </button>
-        </p>
+        {!verifyMode ? (
+          <p className="auth__switch">
+            {signup ? 'Already have an account? ' : 'New to F2S? '}
+            <button type="button" onClick={switchMode}>
+              {signup ? 'Sign in' : 'Create an account'}
+            </button>
+          </p>
+        ) : null}
         {signup ? (
           <p className="auth__fine">
             By creating an account you confirm you are 18 or older and agree to our <Link to="/terms">Terms</Link> and <Link to="/privacy">Privacy Policy</Link>.

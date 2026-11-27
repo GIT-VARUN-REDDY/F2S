@@ -18,7 +18,9 @@ interface AuthApi {
   status: 'loading' | 'ready';
   setUser: Dispatch<SetStateAction<MeDTO | null>>;
   login: (b: LoginInput) => Promise<MeDTO>;
-  register: (b: RegisterInput) => Promise<MeDTO>;
+  register: (b: RegisterInput) => Promise<{ user?: MeDTO; requiresVerification?: boolean; email?: string; message?: string }>;
+  verifyEmail: (b: { email?: string; code?: string; token?: string }) => Promise<MeDTO>;
+  resendVerification: (email: string) => Promise<{ ok: true; message: string }>;
   google: (credential: string) => Promise<MeDTO>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -75,10 +77,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return u;
       },
       register: async (b) => {
-        const { user: u } = await endpoints.register({ ...b, ref: b.ref ?? storedRef() });
+        const res = await endpoints.register({ ...b, ref: b.ref ?? storedRef() });
+        if (res.user) setUser(res.user);
+        return res;
+      },
+      verifyEmail: async (b) => {
+        const { user: u } = await endpoints.verifyEmail(b);
         setUser(u);
         return u;
       },
+      resendVerification: (email) => endpoints.resendVerification(email),
       google: async (credential) => {
         const { user: u } = await endpoints.google(credential, storedRef());
         setUser(u);
