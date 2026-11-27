@@ -288,7 +288,14 @@ authRouter.post(
   '/logout',
   asyncHandler(async (req, res) => {
     const token = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
-    if (token) await RefreshToken.updateOne({ tokenHash: sha256(token) }, { $set: { revokedAt: new Date() } });
+    if (token) {
+      const rt = await RefreshToken.findOneAndUpdate({ tokenHash: sha256(token) }, { $set: { revokedAt: new Date() } })
+        .select('user')
+        .lean();
+      if (rt?.user) {
+        await User.updateOne({ _id: rt.user }, { $set: { isOnline: false, lastActiveAt: new Date(0) } });
+      }
+    }
     clearSessionCookies(res);
     res.json({ ok: true });
   }),

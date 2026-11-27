@@ -27,7 +27,7 @@ export const photoDTO = (p: IPhoto): PhotoDTO => ({
   ...imageUrls(p.publicId),
 });
 
-export const REST_ACTIVE_WINDOW_MS = 90_000;
+export const REST_ACTIVE_WINDOW_MS = 30_000;
 
 export const isOnlineNow = (u: Pick<IUser, 'isOnline' | 'lastActiveAt'>): boolean => {
   const age = Date.now() - new Date(u.lastActiveAt).getTime();

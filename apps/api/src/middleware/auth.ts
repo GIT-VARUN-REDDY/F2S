@@ -10,7 +10,7 @@ declare module 'express-serve-static-core' {
   }
 }
 
-const LAST_ACTIVE_WRITE_MS = 60_000;
+const LAST_ACTIVE_WRITE_MS = 10_000;
 
 export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
   try {
@@ -24,10 +24,10 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const user = await User.findById(sub).select('+passwordHash');
     if (!user) throw unauthorized('Account not found', 'INVALID_TOKEN');
 
-    // Cheap "active" heartbeat: at most one write per minute per user.
+    // Cheap "active" heartbeat: at most once every 10s per user.
     if (Date.now() - user.lastActiveAt.getTime() > LAST_ACTIVE_WRITE_MS) {
       user.lastActiveAt = new Date();
-      void User.updateOne({ _id: user._id }, { $set: { lastActiveAt: user.lastActiveAt } }).exec();
+      await User.updateOne({ _id: user._id }, { $set: { lastActiveAt: user.lastActiveAt } }).exec();
     }
 
     req.user = user;
