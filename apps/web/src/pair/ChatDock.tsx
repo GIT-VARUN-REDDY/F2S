@@ -1,0 +1,536 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { GAME_META, ICEBREAKERS, MESSAGE_MAX, type MessageDTO } from '@twyne/shared';
+import { clock, cx, dayLabel, timeOfDay } from '../lib/format';
+import { useMedia } from '../lib/media';
+import { navigate } from '../lib/router';
+import { ask } from '../lib/socket';
+import { useAuth } from '../state/auth';
+import { useCallState, useChatState, useLive } from '../state/live';
+import { useToast } from '../state/toast';
+import { Avatar, Badge, Button, Chip, IconButton, Modal } from '../ui/kit';
+import { Icon } from '../ui/icons';
+
+/* ------------------------------------------------------------------ */
+/* Voice recording                                                     */
+/* ------------------------------------------------------------------ */
+
+const MAX_VOICE_SECONDS = 120;
+
+function pickMime(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined;
+  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t));
+}
+
+interface Recording {
+  recorder: MediaRecorder;
+  stream: MediaStream;
+  chunks: Blob[];
+  startedAt: number;
+  timer: number;
+}
+
+function useVoiceRecorder(onError: (message: string) => void) {
+  const [state, setState] = useState({ active: false, seconds: 0 });
+  const rec = useRef<Recording | null>(null);
+  const supported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+
+  const release = useCallback(() => {
+    const r = rec.current;
+    if (!r) return;
+    window.clearInterval(r.timer);
+    r.stream.getTracks().forEach((t) => t.stop());
+    rec.current = null;
+    setState({ active: false, seconds: 0 });
+  }, []);
+
+  const start = useCallback(async () => {
+    if (rec.current) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const mime = pickMime();
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data);
+      };
+      const startedAt = Date.now();
+      const timer = window.setInterval(() => setState({ active: true, seconds: Math.floor((Date.now() - startedAt) / 1000) }), 250);
+      recorder.start();
+      rec.current = { recorder, stream, chunks, startedAt, timer };
+      setState({ active: true, seconds: 0 });
+    } catch (err) {
+      const name = (err as DOMException)?.name;
+      onError(name === 'NotAllowedError' ? 'Allow microphone access in your browser to send voice notes.' : "We couldn't start the microphone.");
+    }
+  }, [onError]);
+
+  const stop = useCallback(
+    () =>
+      new Promise<{ blob: Blob; seconds: number } | null>((resolve) => {
+        const r = rec.current;
+        if (!r) return resolve(null);
+        r.recorder.onstop = () => {
+          const seconds = (Date.now() - r.startedAt) / 1000;
+          const blob = new Blob(r.chunks, { type: r.recorder.mimeType || 'audio/webm' });
+          release();
+          resolve(seconds < 0.5 ? null : { blob, seconds });
+        };
+        r.recorder.stop();
+      }),
+    [release],
+  );
+
+  const cancel = useCallback(() => {
+    const r = rec.current;
+    if (!r) return;
+    r.recorder.onstop = null;
+    try {
+      r.recorder.stop();
+    } catch {
+      /* already stopped */
+    }
+    release();
+  }, [release]);
+
+  useEffect(() => cancel, [cancel]);
+  return { supported, ...state, start, stop, cancel };
+}
+
+/* ------------------------------------------------------------------ */
+/* Message parts                                                       */
+/* ------------------------------------------------------------------ */
+
+function VoiceNote({ url, duration }: { url: string; duration: number }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const total = Math.max(0.1, duration);
+
+  const toggle = () => {
+    const el = audio.current;
+    if (!el) return;
+    if (el.paused) void el.play().catch(() => undefined);
+    else el.pause();
+  };
+
+  return (
+    <div className="voice">
+      <button type="button" className="voice__btn" onClick={toggle} aria-label={playing ? 'Pause voice note' : 'Play voice note'}>
+        <Icon name={playing ? 'pause' : 'play'} />
+      </button>
+      <div className="voice__track" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(time)} aria-label="Voice note progress">
+        <span style={{ width: `${Math.min(100, (time / total) * 100)}%` }} />
+      </div>
+      <span className="voice__time">{clock(Math.round(playing || time > 0 ? time : total))}</span>
+      <audio
+        ref={audio}
+        src={url}
+        preload="none"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false);
+          setTime(0);
+        }}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+      />
+    </div>
+  );
+}
+
+function GameInviteCard({ message, mine }: { message: MessageDTO; mine: boolean }) {
+  const { socket } = useLive();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const game = message.game!;
+  const meta = GAME_META[game.type];
+
+  const respond = async (accept: boolean) => {
+    if (!socket) return;
+    setBusy(true);
+    try {
+      await ask(socket, 'game:respond', { accept });
+      if (accept) navigate('/pair?tab=games');
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="ginvite">
+      <span className="ginvite__emoji" aria-hidden="true">
+        {meta.emoji}
+      </span>
+      <div className="grow">
+        <p className="ginvite__title">{meta.label}</p>
+        <p className="ginvite__sub">
+          {game.status === 'pending' ? (mine ? 'Waiting for a reply…' : 'Wants to play with you') : game.status === 'accepted' ? 'Accepted' : 'Declined or expired'}
+        </p>
+        {game.status === 'pending' ? (
+          <div className="ginvite__actions">
+            {mine ? (
+              <Button size="sm" variant="ghost" loading={busy} onClick={() => void respond(false)}>
+                Cancel
+              </Button>
+            ) : (
+              <>
+                <Button size="sm" variant="primary" loading={busy} onClick={() => void respond(true)}>
+                  Play
+                </Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void respond(false)}>
+                  Not now
+                </Button>
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Bubble({ message, mine, onOpenImage }: { message: MessageDTO; mine: boolean; onOpenImage: (url: string) => void }) {
+  if (message.kind === 'image' && message.media) {
+    const { url, width, height } = message.media;
+    return (
+      <button type="button" className="bubble bubble--media" onClick={() => onOpenImage(url)} aria-label="Open photo">
+        <img src={url} width={width || undefined} height={height || undefined} alt="Shared photo" loading="lazy" decoding="async" />
+      </button>
+    );
+  }
+  if (message.kind === 'voice' && message.media) {
+    return (
+      <div className="bubble bubble--voice">
+        <VoiceNote url={message.media.url} duration={message.media.duration ?? 0} />
+      </div>
+    );
+  }
+  if (message.kind === 'game_invite' && message.game) {
+    return (
+      <div className="bubble bubble--invite">
+        <GameInviteCard message={message} mine={mine} />
+      </div>
+    );
+  }
+  return <div className="bubble">{message.text}</div>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Panel                                                               */
+/* ------------------------------------------------------------------ */
+
+function ChatPanel() {
+  const { pair, connected, setChatOpen } = useLive();
+  const { user } = useAuth();
+  const chat = useChatState();
+  const call = useCallState();
+  const toast = useToast();
+  const coarse = useMedia('(pointer: coarse)');
+
+  const [text, setText] = useState('');
+  const [ice, setIce] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const prepend = useRef<{ h: number; top: number } | null>(null);
+  const idle = useRef<number | undefined>(undefined);
+  const voice = useVoiceRecorder(toast.error);
+
+  const me = user!.id;
+  const partner = pair!.partner;
+  const { messages, partnerTyping } = chat;
+  const starters = useMemo(() => [...ICEBREAKERS].sort(() => Math.random() - 0.5).slice(0, 3), [pair!.id]);
+
+  useEffect(() => {
+    field.current?.focus({ preventScroll: true });
+  }, []);
+
+  const resize = () => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  };
+
+  const submit = () => {
+    if (!text.trim()) return;
+    chat.sendText(text);
+    setText('');
+    chat.setTyping(false);
+    window.clearTimeout(idle.current);
+    requestAnimationFrame(resize);
+  };
+
+  const onChange = (value: string) => {
+    setText(value);
+    chat.setTyping(value.length > 0);
+    window.clearTimeout(idle.current);
+    idle.current = window.setTimeout(() => chat.setTyping(false), 2500);
+    resize();
+  };
+
+  useEffect(() => () => window.clearTimeout(idle.current), []);
+
+  /* keep the newest message in view, but never yank someone who scrolled up to read history */
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+  };
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (prepend.current) {
+      el.scrollTop = el.scrollHeight - prepend.current.h + prepend.current.top;
+      prepend.current = null;
+      return;
+    }
+    if (stick.current || messages[messages.length - 1]?.senderId === me) el.scrollTop = el.scrollHeight;
+  }, [messages, partnerTyping, me]);
+
+  const loadOlder = async () => {
+    const el = scroller.current;
+    if (el) prepend.current = { h: el.scrollHeight, top: el.scrollTop };
+    await chat.loadOlder().catch(() => {
+      prepend.current = null;
+    });
+  };
+
+  const sendVoice = useCallback(async () => {
+    const r = await voice.stop();
+    if (r) await chat.sendVoice(r.blob, r.seconds);
+  }, [voice, chat]);
+
+  useEffect(() => {
+    if (voice.seconds >= MAX_VOICE_SECONDS) void sendVoice();
+  }, [voice.seconds, sendVoice]);
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Choose an image file.');
+      return;
+    }
+    await chat.sendImage(file);
+  };
+
+  const lastMineId = useMemo(() => [...messages].reverse().find((m) => m.senderId === me && !m.id.startsWith('local-'))?.id, [messages, me]);
+
+  const items: ReactNode[] = [];
+  messages.forEach((m, i) => {
+    const prev = messages[i - 1];
+    const next = messages[i + 1];
+    if (!prev || dayLabel(prev.createdAt) !== dayLabel(m.createdAt)) {
+      items.push(
+        <li key={`d-${m.id}`} className="chat__day" aria-hidden="true">
+          <span>{dayLabel(m.createdAt)}</span>
+        </li>,
+      );
+    }
+    if (m.kind === 'system') {
+      items.push(
+        <li key={m.id} className="chat__system">
+          {m.text}
+        </li>,
+      );
+      return;
+    }
+    const mine = m.senderId === me;
+    const cid = m.clientId ?? '';
+    const isPending = chat.pending.has(cid);
+    const isFailed = chat.failed.has(cid);
+    const endsGroup = !next || next.senderId !== m.senderId || next.kind === 'system' || new Date(next.createdAt).getTime() - new Date(m.createdAt).getTime() > 180_000;
+    const status = isFailed ? null : isPending || m.id.startsWith('local-') ? 'Sending…' : m.id === lastMineId ? (m.readAt ? `Seen ${timeOfDay(m.readAt)}` : 'Delivered') : null;
+    items.push(
+      <li key={m.id} className={cx('msg', mine ? 'msg--mine' : 'msg--theirs', isFailed && 'is-failed', isPending && 'is-pending')}>
+        <Bubble message={m} mine={mine} onOpenImage={setPhoto} />
+        {isFailed ? (
+          <span className="msg__meta msg__meta--error">
+            Not sent.{' '}
+            <button type="button" onClick={() => chat.retry(cid)}>
+              Try again
+            </button>
+          </span>
+        ) : endsGroup || status ? (
+          <span className="msg__meta">
+            {endsGroup ? timeOfDay(m.createdAt) : ''}
+            {endsGroup && status ? ' · ' : ''}
+            {status}
+          </span>
+        ) : null}
+      </li>,
+    );
+  });
+
+  const callBusy = call.phase !== 'idle';
+  const status = partnerTyping ? 'Typing…' : partner.online ? 'Online' : 'Offline';
+
+  return (
+    <section className="chat glass glass--solid glass--xl" role="dialog" aria-label={`Chat with ${partner.name}`} onKeyDown={(e) => e.key === 'Escape' && setChatOpen(false)}>
+      <header className="chat__head">
+        <Avatar name={partner.name} photo={partner.photo} size={40} online={partner.online} />
+        <div className="grow">
+          <p className="chat__name truncate">{partner.name}</p>
+          <p className={cx('chat__status', partnerTyping && 'is-typing')} aria-live="polite">
+            {status}
+          </p>
+        </div>
+        <IconButton icon="phone" label="Start voice call" disabled={callBusy || !connected} onClick={() => void call.start('audio')} />
+        <IconButton icon="video" label="Start video call" disabled={callBusy || !connected} onClick={() => void call.start('video')} />
+        <IconButton icon="chevronDown" label="Close chat" onClick={() => setChatOpen(false)} />
+      </header>
+
+      {!connected ? (
+        <p className="chat__banner" role="status">
+          Reconnecting…
+        </p>
+      ) : null}
+
+      <div className="chat__scroll" ref={scroller} onScroll={onScroll}>
+        {chat.hasMore ? (
+          <div className="chat__more">
+            <Button size="sm" variant="ghost" loading={chat.loading} onClick={() => void loadOlder()}>
+              Load earlier messages
+            </Button>
+          </div>
+        ) : null}
+
+        {messages.length === 0 && !chat.loading ? (
+          <div className="chat__empty">
+            <Avatar name={partner.name} photo={partner.photo} size={64} />
+            <h3>You're paired with {partner.name}</h3>
+            <p>Say hi, or break the ice with one tap.</p>
+            <div className="chip-row">
+              {starters.map((s) => (
+                <Chip key={s} onClick={() => chat.sendText(s)}>
+                  {s}
+                </Chip>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <ul className="chat__list" aria-label="Messages">
+            {items}
+            {partnerTyping ? (
+              <li className="msg msg--theirs" aria-hidden="true">
+                <div className="bubble bubble--typing">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </li>
+            ) : null}
+          </ul>
+        )}
+      </div>
+
+      {ice ? (
+        <div className="chat__ice" role="group" aria-label="Icebreakers">
+          {ICEBREAKERS.map((s) => (
+            <Chip
+              key={s}
+              onClick={() => {
+                chat.sendText(s);
+                setIce(false);
+              }}
+            >
+              {s}
+            </Chip>
+          ))}
+        </div>
+      ) : null}
+
+      {voice.active ? (
+        <div className="chat__compose chat__compose--rec" role="group" aria-label="Recording voice note">
+          <IconButton icon="trash" label="Discard recording" onClick={voice.cancel} />
+          <span className="rec">
+            <i aria-hidden="true" />
+            Recording {clock(voice.seconds)}
+          </span>
+          <IconButton icon="send" label="Send voice note" tone="glass" round className="chat__send" onClick={() => void sendVoice()} />
+        </div>
+      ) : (
+        <form
+          className="chat__compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <IconButton icon="sparkles" label="Icebreakers" on={ice} aria-pressed={ice} onClick={() => setIce((v) => !v)} />
+          <IconButton icon="image" label="Send a photo" onClick={() => files.current?.click()} />
+          <input
+            ref={files}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              void onFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          <textarea
+            ref={field}
+            className="chat__input"
+            rows={1}
+            value={text}
+            maxLength={MESSAGE_MAX}
+            placeholder={`Message ${partner.name.split(' ')[0]}`}
+            aria-label={`Message ${partner.name}`}
+            enterKeyHint="send"
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !coarse && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          {text.trim() || !voice.supported ? (
+            <IconButton icon="send" label="Send message" tone="glass" round className="chat__send" type="submit" disabled={!text.trim() || !connected} />
+          ) : (
+            <IconButton icon="mic" label="Record a voice note" tone="glass" round className="chat__send" onClick={() => void voice.start()} />
+          )}
+        </form>
+      )}
+
+      <Modal open={!!photo} onClose={() => setPhoto(null)} title="Photo" wide>
+        {photo ? <img className="lightbox" src={photo} alt="Shared photo, full size" /> : null}
+      </Modal>
+    </section>
+  );
+}
+
+/** The floating chat icon. It only exists while you're paired, and opens the conversation over any screen. */
+export function ChatDock() {
+  const { pair, chatOpen, setChatOpen } = useLive();
+  const { unread } = useChatState();
+  const fab = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (wasOpen.current && !chatOpen) fab.current?.focus({ preventScroll: true });
+    wasOpen.current = chatOpen;
+  }, [chatOpen]);
+
+  if (!pair) return null;
+  return (
+    <div className={cx('dock', chatOpen && 'dock--open')}>
+      {chatOpen ? <ChatPanel /> : null}
+      <button
+        ref={fab}
+        type="button"
+        className="dock__fab"
+        aria-label={chatOpen ? 'Close chat' : unread > 0 ? `Open chat with ${pair.partner.name}, ${unread} unread` : `Open chat with ${pair.partner.name}`}
+        aria-expanded={chatOpen}
+        onClick={() => setChatOpen(!chatOpen)}
+      >
+        <Icon name={chatOpen ? 'x' : 'chat'} size={26} />
+        {!chatOpen && unread > 0 ? <Badge count={unread} /> : null}
+      </button>
+    </div>
+  );
+}

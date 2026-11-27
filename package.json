@@ -1,0 +1,26 @@
+{
+  "name": "twyne",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Twyne — meet your pair, then play, browse, chat and call together.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w @twyne/api\" \"npm run dev -w @twyne/web\"",
+    "dev:all": "concurrently -n api,web,browser -c blue,magenta,green \"npm run dev -w @twyne/api\" \"npm run dev -w @twyne/web\" \"npm run dev -w @twyne/browser-worker\"",
+    "build": "npm run build -w @twyne/api && npm run build -w @twyne/browser-worker && npm run build -w @twyne/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "services:up": "docker compose up -d mongo redis",
+    "services:down": "docker compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.2"
+  }
+}

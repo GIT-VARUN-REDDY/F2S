@@ -1,0 +1,108 @@
+# Twyne, full stack.
+#
+#   Local development (databases only, run the apps with `npm run dev:all`):   npm run services:up
+#   Everything in containers:                                                   docker compose up -d --build
+#   With a TURN relay for calls:                                                docker compose --profile turn up -d --build
+#
+# Needs a .env file (copy .env.example). Values below override the parts that differ inside Docker.
+
+name: twyne
+
+x-app-env: &app-env
+  env_file: .env
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - '127.0.0.1:27017:27017'   # local tools only; remove in production
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '128mb', '--maxmemory-policy', 'allkeys-lru']
+    ports:
+      - '127.0.0.1:6379:6379'     # local tools only; remove in production
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  api:
+    <<: *app-env
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      MONGODB_URI: mongodb://mongo:27017/twyne
+      REDIS_URL: redis://redis:6379
+      WORKER_INTERNAL_URL: http://worker:4100
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    expose:
+      - '4000'
+
+  worker:
+    <<: *app-env
+    build:
+      context: .
+      dockerfile: apps/browser-worker/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: '4100'
+      CHROMIUM_NO_SANDBOX: 'true'   # the container is the sandbox
+    shm_size: 1gb                    # Chromium needs more than Docker's 64 MB default
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '4100:4100'                  # the client connects here directly: put TLS in front (https://browser.example.com)
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_SITE_URL: ${VITE_SITE_URL:-http://localhost:8080}
+        VITE_API_URL: ''
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '8080:80'
+
+  coturn:
+    profiles: [turn]
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host               # TURN needs its UDP relay range reachable as-is
+    volumes:
+      - ./deploy/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    command:
+      - -c
+      - /etc/coturn/turnserver.conf
+      - --static-auth-secret=${TURN_SECRET:?set TURN_SECRET in .env to use the turn profile}
+      - --realm=${TURN_REALM:-twyne.app}
+      - --external-ip=${TURN_EXTERNAL_IP:?set TURN_EXTERNAL_IP to the server's public IP}
+
+volumes:
+  mongo-data:

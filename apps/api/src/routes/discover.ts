@@ -1,0 +1,164 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  compatibilityScore,
+  discoverQuerySchema,
+  hash32,
+  swipeSchema,
+  type DiscoverPage,
+  type DiscoverQuery,
+  type ReactionKind,
+} from '@twyne/shared';
+import { asyncHandler, notFound, badRequest } from '../lib/errors';
+import { decodeCursor, encodeCursor } from '../lib/cursor';
+import {
+  PROFILE_FIELDS,
+  blockedWith,
+  buildEligibleFilter,
+  hydrateProfiles,
+  skippedBy,
+  viewerCtx,
+} from '../lib/discover';
+import { oid } from '../lib/ids';
+import { notify } from '../lib/notify';
+import { coordsOf } from '../lib/serialize';
+import { requireAuth, requireOnboarded } from '../middleware/auth';
+import { validate } from '../middleware/validate';
+import { Swipe } from '../models/Social';
+import { User } from '../models/User';
+
+export const discoverRouter = Router();
+discoverRouter.use(requireAuth, requireOnboarded);
+
+/** The deck: real, onboarded, unpaired people, newest-active first, cursor-paginated. */
+discoverRouter.get(
+  '/',
+  validate(discoverQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const viewer = req.user!;
+    const q = req.query as unknown as DiscoverQuery;
+
+    const { filter, locationMissing } = await buildEligibleFilter(viewer, q, await skippedBy(viewer._id));
+    const cursor = decodeCursor(q.cursor);
+    const query = cursor
+      ? {
+          $and: [
+            filter,
+            {
+              $or: [
+                { lastActiveAt: { $lt: new Date(cursor.t) } },
+                { lastActiveAt: new Date(cursor.t), _id: { $lt: oid(cursor.id) } },
+              ],
+            },
+          ],
+        }
+      : filter;
+
+    const rows = await User.find(query)
+      .sort({ lastActiveAt: -1, _id: -1 })
+      .limit(q.limit + 1)
+      .select(PROFILE_FIELDS)
+      .lean();
+
+    const page = rows.slice(0, q.limit);
+    const last = page[page.length - 1];
+    const body: DiscoverPage = {
+      items: await hydrateProfiles(viewer, page),
+      nextCursor: rows.length > q.limit && last ? encodeCursor(last.lastActiveAt, String(last._id)) : null,
+      locationMissing,
+    };
+    res.json(body);
+  }),
+);
+
+/** One hand-picked person per day: the best of the viewer's top matches, stable until midnight UTC. */
+discoverRouter.get(
+  '/daily',
+  asyncHandler(async (req, res) => {
+    const viewer = req.user!;
+    const today = new Date().toISOString().slice(0, 10);
+
+    if (viewer.dailyPick?.date === today) {
+      const [still, blocked] = await Promise.all([
+        User.findOne({ _id: viewer.dailyPick.userId, onboarded: true, discoverable: true, pairId: null })
+          .select(PROFILE_FIELDS)
+          .lean(),
+        blockedWith(viewer._id),
+      ]);
+      if (still && !blocked.some((b) => String(b) === String(still._id))) {
+        return res.json({ profile: (await hydrateProfiles(viewer, [still]))[0] });
+      }
+    }
+
+    const { filter } = await buildEligibleFilter(viewer, {}, await skippedBy(viewer._id));
+    const pool = await User.find(filter).sort({ lastActiveAt: -1 }).limit(80).select(PROFILE_FIELDS).lean();
+    if (pool.length === 0) return res.json({ profile: null });
+
+    const me = viewerCtx(viewer);
+    const ranked = pool
+      .map((u) => ({
+        u,
+        score: compatibilityScore(me, { interests: u.interests ?? [], dob: u.dob ?? null, coords: coordsOf(u) }),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+    const pick = ranked[hash32(`${viewer._id}:${today}`) % ranked.length]!.u;
+
+    await User.updateOne({ _id: viewer._id }, { $set: { dailyPick: { date: today, userId: pick._id } } });
+    res.json({ profile: (await hydrateProfiles(viewer, [pick]))[0] });
+  }),
+);
+
+/** Skip, wave or heart. Waves and hearts notify the other person once. */
+discoverRouter.post(
+  '/swipe',
+  validate(swipeSchema),
+  asyncHandler(async (req, res) => {
+    const viewer = req.user!;
+    const { userId, action } = req.body as z.infer<typeof swipeSchema>;
+    if (userId === String(viewer._id)) throw badRequest("You can't react to yourself");
+
+    const target = await User.findOne({ _id: userId, onboarded: true }).select('_id pairId').lean();
+    const blocked = await blockedWith(viewer._id);
+    if (!target || blocked.some((b) => String(b) === userId)) throw notFound('Profile not found');
+
+    const previous = await Swipe.findOneAndUpdate(
+      { from: viewer._id, to: userId },
+      { $set: { action } },
+      { upsert: true, new: false },
+    );
+
+    const fresh = !previous || previous.action !== action;
+    if (action !== 'skip' && fresh && !target.pairId) {
+      const reaction: ReactionKind = action;
+      await notify(userId, 'reaction', {
+        actorId: viewer._id,
+        data: { reaction },
+        push: {
+          title: reaction === 'heart' ? `${viewer.name} sent you a heart 💜` : `${viewer.name} waved at you 👋`,
+          body: 'Open Twyne to say hi.',
+          url: '/discover',
+          tag: 'reaction',
+        },
+      });
+    }
+    res.json({ ok: true });
+  }),
+);
+
+/** Rewinds the most recent skip and hands the profile back so the deck can re-insert it. */
+discoverRouter.post(
+  '/undo',
+  asyncHandler(async (req, res) => {
+    const viewer = req.user!;
+    const last = await Swipe.findOneAndDelete({ from: viewer._id, action: 'skip' }, { sort: { createdAt: -1 } });
+    if (!last) return res.json({ profile: null });
+
+    const [user, blocked] = await Promise.all([
+      User.findOne({ _id: last.to, onboarded: true, discoverable: true, pairId: null }).select(PROFILE_FIELDS).lean(),
+      blockedWith(viewer._id),
+    ]);
+    if (!user || blocked.some((b) => String(b) === String(user._id))) return res.json({ profile: null });
+    res.json({ profile: (await hydrateProfiles(viewer, [user]))[0] });
+  }),
+);

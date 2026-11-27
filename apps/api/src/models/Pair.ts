@@ -1,0 +1,75 @@
+import { Schema, model, type HydratedDocument, type Types } from 'mongoose';
+
+export interface IPair {
+  _id: Types.ObjectId;
+  members: [Types.ObjectId, Types.ObjectId];
+  status: 'active' | 'ended';
+  stats: {
+    games: number;
+    /** userId → wins */
+    wins: Record<string, number>;
+    streak: { userId: Types.ObjectId | null; count: number };
+  };
+  endedAt?: Date | null;
+  endedBy?: Types.ObjectId | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export type PairDoc = HydratedDocument<IPair>;
+
+const pairSchema = new Schema<IPair>(
+  {
+    members: { type: [Schema.Types.ObjectId], ref: 'User', required: true },
+    status: { type: String, enum: ['active', 'ended'], default: 'active' },
+    stats: {
+      games: { type: Number, default: 0 },
+      wins: { type: Schema.Types.Mixed, default: () => ({}) },
+      streak: {
+        userId: { type: Schema.Types.ObjectId, default: null },
+        count: { type: Number, default: 0 },
+      },
+    },
+    endedAt: { type: Date, default: null },
+    endedBy: { type: Schema.Types.ObjectId, default: null },
+  },
+  { timestamps: true, minimize: false },
+);
+pairSchema.index({ members: 1, status: 1 });
+// Ended pairs are only kept briefly for abuse investigations.
+pairSchema.index({ endedAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 30, partialFilterExpression: { status: 'ended' } });
+
+export const Pair = model<IPair>('Pair', pairSchema);
+
+/* ------------------------------------------------------------------ */
+
+export interface IPairRequest {
+  _id: Types.ObjectId;
+  from: Types.ObjectId;
+  to: Types.ObjectId;
+  message: string;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  respondedAt?: Date | null;
+  expiresAt: Date;
+  createdAt: Date;
+}
+export type PairRequestDoc = HydratedDocument<IPairRequest>;
+
+const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
+
+const pairRequestSchema = new Schema<IPairRequest>(
+  {
+    from: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    to: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    message: { type: String, default: '', maxlength: 140 },
+    status: { type: String, enum: ['pending', 'accepted', 'declined', 'cancelled'], default: 'pending' },
+    respondedAt: { type: Date, default: null },
+    expiresAt: { type: Date, default: () => new Date(Date.now() + FOURTEEN_DAYS) },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+pairRequestSchema.index({ from: 1, to: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
+pairRequestSchema.index({ to: 1, status: 1, createdAt: -1 });
+pairRequestSchema.index({ from: 1, status: 1, createdAt: -1 });
+pairRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const PairRequest = model<IPairRequest>('PairRequest', pairRequestSchema);

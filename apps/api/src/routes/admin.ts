@@ -1,0 +1,102 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { idSchema } from '@twyne/shared';
+import { destroyAssets, signedPrivateUrl } from '../config/cloudinary';
+import { asyncHandler, notFound } from '../lib/errors';
+import { notify } from '../lib/notify';
+import { toLite } from '../lib/serialize';
+import { requireAdmin, requireAuth } from '../middleware/auth';
+import { validate } from '../middleware/validate';
+import { Report } from '../models/Social';
+import { User } from '../models/User';
+
+/** Minimal moderation surface: selfie verification queue and the open-report queue. */
+export const adminRouter = Router();
+adminRouter.use(requireAuth, requireAdmin);
+
+adminRouter.get(
+  '/verifications',
+  asyncHandler(async (_req, res) => {
+    const rows = await User.find({ 'verification.status': 'pending' })
+      .sort({ 'verification.submittedAt': 1 })
+      .limit(50)
+      .select('name photos verification')
+      .lean();
+    res.json({
+      items: rows.map((u) => ({
+        user: toLite(u),
+        submittedAt: u.verification?.submittedAt ?? null,
+        selfieUrl: u.verification?.selfiePublicId ? signedPrivateUrl(u.verification.selfiePublicId) : null,
+      })),
+    });
+  }),
+);
+
+const reviewParams = z.object({ userId: idSchema });
+const reviewBody = z.object({ approve: z.boolean() });
+
+adminRouter.post(
+  '/verifications/:userId',
+  validate(reviewParams, 'params'),
+  validate(reviewBody),
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params as z.infer<typeof reviewParams>;
+    const { approve } = req.body as z.infer<typeof reviewBody>;
+    const user = await User.findOne({ _id: userId, 'verification.status': 'pending' });
+    if (!user) throw notFound('Nothing to review');
+
+    const selfie = user.verification.selfiePublicId;
+    user.verification.status = approve ? 'verified' : 'rejected';
+    user.verification.reviewedAt = new Date();
+    // The selfie is only needed for the review itself — never keep it afterwards.
+    user.verification.selfiePublicId = null;
+    await user.save();
+    if (selfie) void destroyAssets([selfie], 'image', 'authenticated');
+
+    await notify(user._id, 'system', {
+      data: {
+        message: approve
+          ? 'You are verified. Your profile now shows the verified badge.'
+          : 'We could not verify your selfie. You can try again from your profile.',
+      },
+    });
+    res.json({ ok: true });
+  }),
+);
+
+adminRouter.get(
+  '/reports',
+  asyncHandler(async (_req, res) => {
+    const rows = await Report.find({ status: 'open' }).sort({ createdAt: -1 }).limit(100).lean();
+    const ids = [...new Set(rows.flatMap((r) => [String(r.reporter), String(r.target)]))];
+    const users = await User.find({ _id: { $in: ids } }).select('name photos verification discoverable').lean();
+    const byId = new Map(users.map((u) => [String(u._id), u]));
+    res.json({
+      items: rows.map((r) => ({
+        id: String(r._id),
+        reason: r.reason,
+        details: r.details,
+        createdAt: r.createdAt,
+        reporter: byId.get(String(r.reporter)) ? toLite(byId.get(String(r.reporter))!) : null,
+        target: byId.get(String(r.target)) ? { ...toLite(byId.get(String(r.target))!), discoverable: byId.get(String(r.target))!.discoverable } : null,
+      })),
+    });
+  }),
+);
+
+const reportParams = z.object({ id: idSchema });
+const reportBody = z.object({ hideTarget: z.boolean().default(false) });
+
+adminRouter.post(
+  '/reports/:id/review',
+  validate(reportParams, 'params'),
+  validate(reportBody),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as z.infer<typeof reportParams>;
+    const { hideTarget } = req.body as z.infer<typeof reportBody>;
+    const report = await Report.findOneAndUpdate({ _id: id, status: 'open' }, { $set: { status: 'reviewed' } });
+    if (!report) throw notFound('Report not found');
+    if (hideTarget) await User.updateOne({ _id: report.target }, { $set: { discoverable: false } });
+    res.json({ ok: true });
+  }),
+);

@@ -1,0 +1,176 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@twyne/shared';
+import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import { blockedWith } from '../lib/discover';
+import { notify } from '../lib/notify';
+import { acceptRequest, endPair, serializePair } from '../lib/pairing';
+import { toLite } from '../lib/serialize';
+import { requireAuth, requireOnboarded } from '../middleware/auth';
+import { pairRequestLimiter } from '../middleware/rateLimit';
+import { validate } from '../middleware/validate';
+import { Notification } from '../models/Content';
+import { Pair, PairRequest, type IPairRequest } from '../models/Pair';
+import { User } from '../models/User';
+
+export const pairsRouter = Router();
+pairsRouter.use(requireAuth);
+
+const MAX_PENDING_OUTGOING = 20;
+const idParams = z.object({ id: idSchema });
+
+async function toRequestDTOs(rows: IPairRequest[], viewerId: string): Promise<PairRequestDTO[]> {
+  const otherIds = rows.map((r) => (String(r.from) === viewerId ? r.to : r.from));
+  const users = await User.find({ _id: { $in: otherIds } })
+    .select('name dob city photos verification')
+    .lean();
+  const byId = new Map(users.map((u) => [String(u._id), u]));
+
+  return rows.flatMap((r) => {
+    const incoming = String(r.to) === viewerId;
+    const other = byId.get(String(incoming ? r.from : r.to));
+    if (!other) return [];
+    return [
+      {
+        id: String(r._id),
+        direction: incoming ? ('incoming' as const) : ('outgoing' as const),
+        user: { ...toLite(other), age: other.dob ? ageFromDob(other.dob) : null, city: other.city ?? '' },
+        message: r.message ?? '',
+        createdAt: new Date(r.createdAt).toISOString(),
+      },
+    ];
+  });
+}
+
+pairsRouter.get(
+  '/current',
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const pair = user.pairId ? await Pair.findOne({ _id: user.pairId, status: 'active' }).lean() : null;
+    res.json({ pair: pair ? await serializePair(pair, String(user._id)) : null });
+  }),
+);
+
+pairsRouter.delete(
+  '/current',
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    if (!user.pairId) throw notFound('You are not paired');
+    await endPair(user.pairId, String(user._id));
+    res.json({ ok: true });
+  }),
+);
+
+pairsRouter.get(
+  '/requests',
+  asyncHandler(async (req, res) => {
+    const me = req.user!._id;
+    const rows = await PairRequest.find({ status: 'pending', $or: [{ from: me }, { to: me }] })
+      .sort({ createdAt: -1 })
+      .limit(60)
+      .lean();
+    res.json({ items: await toRequestDTOs(rows, String(me)) });
+  }),
+);
+
+/** Send a pair request. If they already requested you, this accepts theirs and pairs you instantly. */
+pairsRouter.post(
+  '/requests',
+  requireOnboarded,
+  pairRequestLimiter,
+  validate(pairRequestSchema),
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const me = String(user._id);
+    const { to, message } = req.body as z.infer<typeof pairRequestSchema>;
+
+    if (to === me) throw badRequest("You can't pair with yourself");
+    if (user.pairId) throw conflict('You already have a pair. Unpair first to meet someone new.', 'ALREADY_PAIRED');
+
+    const target = await User.findOne({ _id: to, onboarded: true, discoverable: true }).select('_id pairId').lean();
+    const blocked = await blockedWith(user._id);
+    if (!target || blocked.some((b) => String(b) === to)) throw notFound('That profile is not available');
+    if (target.pairId) throw conflict('They just paired with someone else', 'TARGET_PAIRED');
+
+    const reverse = await PairRequest.findOne({ from: to, to: me, status: 'pending' }).select('_id').lean();
+    if (reverse) {
+      const pair = await acceptRequest(String(reverse._id), me);
+      await Notification.updateMany(
+        { user: me, type: 'pair_request', 'data.requestId': String(reverse._id) },
+        { $set: { readAt: new Date() } },
+      );
+      return res.status(201).json({ paired: true, pair: await serializePair(pair.toObject(), me) });
+    }
+
+    const outgoing = await PairRequest.countDocuments({ from: me, status: 'pending' });
+    if (outgoing >= MAX_PENDING_OUTGOING) {
+      throw forbidden('You have a lot of open requests. Wait for replies or cancel a few.', 'TOO_MANY_REQUESTS');
+    }
+
+    const created = await PairRequest.create({ from: me, to, message: message ?? '' }).catch((err: { code?: number }) => {
+      if (err.code === 11000) throw conflict('You already sent them a request', 'ALREADY_REQUESTED');
+      throw err;
+    });
+
+    await notify(to, 'pair_request', {
+      actorId: me,
+      data: { requestId: String(created._id), message: message ?? '' },
+      push: {
+        title: `${user.name} wants to pair with you`,
+        body: message || 'Open Twyne to accept or decline.',
+        url: '/',
+        tag: 'pair-request',
+      },
+    });
+    res.status(201).json({ paired: false, requestId: String(created._id) });
+  }),
+);
+
+pairsRouter.post(
+  '/requests/:id/accept',
+  validate(idParams, 'params'),
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    if (user.pairId) throw conflict('You already have a pair', 'ALREADY_PAIRED');
+    const { id } = req.params as z.infer<typeof idParams>;
+    const pair = await acceptRequest(id, String(user._id));
+    await Notification.updateMany(
+      { user: user._id, type: 'pair_request', 'data.requestId': id },
+      { $set: { readAt: new Date() } },
+    );
+    res.json({ pair: await serializePair(pair.toObject(), String(user._id)) });
+  }),
+);
+
+pairsRouter.post(
+  '/requests/:id/decline',
+  validate(idParams, 'params'),
+  asyncHandler(async (req, res) => {
+    const me = req.user!._id;
+    const { id } = req.params as z.infer<typeof idParams>;
+    const r = await PairRequest.updateOne(
+      { _id: id, to: me, status: 'pending' },
+      { $set: { status: 'declined', respondedAt: new Date() } },
+    );
+    if (r.modifiedCount === 0) throw notFound('That request is no longer available', 'REQUEST_GONE');
+    await Notification.deleteMany({ user: me, type: 'pair_request', 'data.requestId': id });
+    res.json({ ok: true });
+  }),
+);
+
+/** Withdraw a request you sent. */
+pairsRouter.delete(
+  '/requests/:id',
+  validate(idParams, 'params'),
+  asyncHandler(async (req, res) => {
+    const me = req.user!._id;
+    const { id } = req.params as z.infer<typeof idParams>;
+    const r = await PairRequest.findOneAndUpdate(
+      { _id: id, from: me, status: 'pending' },
+      { $set: { status: 'cancelled', respondedAt: new Date() } },
+    );
+    if (!r) throw notFound('That request is no longer available', 'REQUEST_GONE');
+    await Notification.deleteMany({ user: r.to, type: 'pair_request', 'data.requestId': id });
+    res.json({ ok: true });
+  }),
+);

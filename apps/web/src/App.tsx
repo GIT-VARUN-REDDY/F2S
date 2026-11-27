@@ -1,0 +1,102 @@
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { Footer } from './components/Footer';
+import { Navbar } from './components/Navbar';
+import { CallOverlay } from './pair/CallOverlay';
+import { ChatDock } from './pair/ChatDock';
+import { EmojiLayer } from './pair/EmojiLayer';
+import { cx } from './lib/format';
+import { matchPath, Redirect, useLocation } from './lib/router';
+import { useAuth } from './state/auth';
+import { LiquidBackground } from './ui/LiquidBackground';
+import { Spinner } from './ui/kit';
+import Auth from './pages/Auth';
+import Landing from './pages/Landing';
+import NotFound from './pages/NotFound';
+import Onboarding from './pages/Onboarding';
+
+/* Heavy, signed-in screens load on demand so the landing page stays light. */
+const Discover = lazy(() => import('./pages/Discover'));
+const PairSpace = lazy(() => import('./pages/PairSpace'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Legal = lazy(() => import('./pages/Legal'));
+
+type Access = 'public' | 'guest' | 'onboarding' | 'member';
+
+interface RouteDef {
+  path: string;
+  access: Access;
+  footer?: boolean;
+  render: (params: Record<string, string>) => ReactNode;
+}
+
+const ROUTES: RouteDef[] = [
+  { path: '/', access: 'public', footer: true, render: () => <Landing /> },
+  { path: '/signin', access: 'guest', render: () => <Auth mode="signin" /> },
+  { path: '/signup', access: 'guest', render: () => <Auth mode="signup" /> },
+  { path: '/onboarding', access: 'onboarding', render: () => <Onboarding /> },
+  { path: '/discover', access: 'member', render: () => <Discover /> },
+  { path: '/pair', access: 'member', render: () => <PairSpace /> },
+  { path: '/profile', access: 'member', render: () => <Profile /> },
+  { path: '/safety', access: 'public', footer: true, render: () => <Legal page="safety" /> },
+  { path: '/privacy', access: 'public', footer: true, render: () => <Legal page="privacy" /> },
+  { path: '/terms', access: 'public', footer: true, render: () => <Legal page="terms" /> },
+];
+
+const Boot = () => (
+  <div className="boot">
+    <Spinner label="Loading Twyne" />
+  </div>
+);
+
+export default function App() {
+  const { pathname, search } = useLocation();
+  const { user, status } = useAuth();
+
+  const route = ROUTES.find((r) => matchPath(r.path, pathname));
+  const full = !!user?.onboarded;
+
+  /* after client-side navigation, move focus to the new page so keyboard and screen-reader users follow along */
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    document.getElementById('main')?.focus({ preventScroll: true });
+  }, [pathname]);
+
+  let body: ReactNode;
+  if (!route) {
+    body = <NotFound />;
+  } else if (route.access === 'public') {
+    body = route.render({});
+  } else if (status === 'loading') {
+    body = <Boot />;
+  } else if (route.access === 'guest') {
+    body = user ? <Redirect to={user.onboarded ? '/' : '/onboarding'} /> : route.render({});
+  } else if (!user) {
+    body = <Redirect to={`/signin?next=${encodeURIComponent(pathname + search)}`} />;
+  } else if (route.access === 'onboarding') {
+    body = user.onboarded ? <Redirect to="/profile" /> : route.render({});
+  } else {
+    body = user.onboarded ? route.render({}) : <Redirect to="/onboarding" />;
+  }
+
+  return (
+    <div className={cx('app', full && 'has-tabbar')}>
+      <LiquidBackground />
+      <Navbar />
+      <main className="main" id="main" tabIndex={-1}>
+        <Suspense fallback={<Boot />}>{body}</Suspense>
+      </main>
+      {route?.footer ? <Footer /> : null}
+      {full ? (
+        <>
+          <ChatDock />
+          <CallOverlay />
+          <EmojiLayer />
+        </>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,73 @@
+import { loadEnv, defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+
+/** Public, indexable routes. Everything behind sign-in is deliberately absent. */
+export const PUBLIC_ROUTES = [
+  { path: '/', changefreq: 'weekly', priority: '1.0' },
+  { path: '/signup', changefreq: 'monthly', priority: '0.8' },
+  { path: '/safety', changefreq: 'monthly', priority: '0.6' },
+  { path: '/privacy', changefreq: 'yearly', priority: '0.3' },
+  { path: '/terms', changefreq: 'yearly', priority: '0.3' },
+];
+
+/** Fills in the site URL everywhere it must be absolute: HTML meta, robots.txt and sitemap.xml. */
+function seo(site: string): Plugin {
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    name: 'twyne-seo',
+    transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', site),
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'robots.txt',
+        source: [
+          'User-agent: *',
+          'Allow: /',
+          'Disallow: /api/',
+          'Disallow: /discover',
+          'Disallow: /pair',
+          'Disallow: /onboarding',
+          'Disallow: /profile',
+          'Disallow: /signin',
+          '',
+          `Sitemap: ${site}/sitemap.xml`,
+          '',
+        ].join('\n'),
+      });
+      const urls = PUBLIC_ROUTES.map(
+        (r) =>
+          `  <url><loc>${site}${r.path === '/' ? '/' : r.path}</loc><lastmod>${today}</lastmod><changefreq>${r.changefreq}</changefreq><priority>${r.priority}</priority></url>`,
+      ).join('\n');
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sitemap.xml',
+        source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const site = (env.VITE_SITE_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const api = env.VITE_DEV_API || 'http://localhost:4000';
+  return {
+    plugins: [react(), seo(site)],
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': { target: api, changeOrigin: true },
+        '/socket.io': { target: api, ws: true, changeOrigin: true },
+      },
+    },
+    build: {
+      target: 'es2022',
+      sourcemap: true,
+      rollupOptions: {
+        output: {
+          manualChunks: { react: ['react', 'react-dom'], socket: ['socket.io-client'] },
+        },
+      },
+    },
+  };
+});

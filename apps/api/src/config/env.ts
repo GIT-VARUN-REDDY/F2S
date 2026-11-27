@@ -1,0 +1,91 @@
+import { config as loadEnv } from 'dotenv';
+import { z } from 'zod';
+
+loadEnv({ path: ['.env', '../../.env'] });
+
+const bool = z
+  .enum(['true', 'false', '1', '0'])
+  .transform((v) => v === 'true' || v === '1');
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().default(4000),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+
+    MONGODB_URI: z.string().min(1),
+    REDIS_URL: z.string().optional(),
+
+    /** Comma-separated list of allowed browser origins, e.g. https://twyne.app,http://localhost:5173 */
+    CLIENT_URL: z.string().default('http://localhost:5173'),
+
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+    JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+    ACCESS_TTL_MIN: z.coerce.number().int().min(1).default(15),
+    REFRESH_TTL_DAYS: z.coerce.number().int().min(1).default(30),
+
+    COOKIE_DOMAIN: z.string().optional(),
+    COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    COOKIE_SECURE: bool.optional(),
+
+    CLOUDINARY_CLOUD_NAME: z.string().min(1),
+    CLOUDINARY_API_KEY: z.string().min(1),
+    CLOUDINARY_API_SECRET: z.string().min(1),
+    /** e.g. "aws_rek" or "webpurify". Requires the matching Cloudinary add-on. */
+    CLOUDINARY_MODERATION: z.string().optional(),
+
+    GOOGLE_CLIENT_ID: z.string().optional(),
+
+    VAPID_PUBLIC_KEY: z.string().optional(),
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    VAPID_SUBJECT: z.string().default('mailto:hello@twyne.app'),
+
+    /** Public URL of the browser worker (what the client connects to). */
+    WORKER_URL: z.string().default('http://localhost:4100'),
+    /** URL the API uses to reach the worker's internal endpoints (defaults to WORKER_URL). */
+    WORKER_INTERNAL_URL: z.string().optional(),
+    WORKER_SHARED_SECRET: z.string().min(32, 'WORKER_SHARED_SECRET must be at least 32 characters'),
+
+    STUN_URLS: z.string().default('stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302'),
+    TURN_URLS: z.string().optional(),
+    /** coturn `static-auth-secret` (use-auth-secret mode). */
+    TURN_SECRET: z.string().optional(),
+
+    ADMIN_EMAILS: z.string().default(''),
+    TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+  })
+  .superRefine((v, ctx) => {
+    if (v.COOKIE_SAMESITE === 'none' && v.COOKIE_SECURE === false) {
+      ctx.addIssue({ code: 'custom', message: 'SameSite=None requires Secure cookies', path: ['COOKIE_SECURE'] });
+    }
+  });
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  // eslint-disable-next-line no-console
+  console.error('\nInvalid environment configuration:\n');
+  for (const issue of parsed.error.issues) {
+    // eslint-disable-next-line no-console
+    console.error(`  • ${issue.path.join('.')}: ${issue.message}`);
+  }
+  // eslint-disable-next-line no-console
+  console.error('\nCopy .env.example to .env and fill in the values.\n');
+  process.exit(1);
+}
+
+const raw = parsed.data;
+const isProd = raw.NODE_ENV === 'production';
+
+export const env = {
+  ...raw,
+  isProd,
+  clientOrigins: raw.CLIENT_URL.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
+  primaryClientUrl: (raw.CLIENT_URL.split(',')[0] ?? 'http://localhost:5173').trim().replace(/\/$/, ''),
+  cookieSecure: raw.COOKIE_SECURE ?? isProd,
+  adminEmails: raw.ADMIN_EMAILS.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+  stunUrls: raw.STUN_URLS.split(',').map((s) => s.trim()).filter(Boolean),
+  turnUrls: (raw.TURN_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+  pushEnabled: Boolean(raw.VAPID_PUBLIC_KEY && raw.VAPID_PRIVATE_KEY),
+};
+
+export type Env = typeof env;

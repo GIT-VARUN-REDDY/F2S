@@ -1,0 +1,257 @@
+/* ==========================================================================
+   Auth + onboarding
+   ========================================================================== */
+
+.auth {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: clamp(24px, 6vw, 96px);
+  padding: calc(var(--nav-h) + var(--sp-5)) var(--gutter) var(--sp-7);
+  max-width: var(--container);
+  margin-inline: auto;
+}
+.auth__aside h1 {
+  font-size: clamp(2.2rem, 4.6vw, 3.6rem);
+  letter-spacing: -0.045em;
+  max-width: 14ch;
+}
+.auth__aside > p {
+  margin-top: var(--sp-4);
+  color: var(--ink-2);
+  font-size: var(--fs-lg);
+  max-width: 40ch;
+}
+.auth__points {
+  display: grid;
+  gap: var(--sp-4);
+  margin-top: var(--sp-6);
+}
+.auth__points li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 14px;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.auth__points .fitem__icon {
+  color: var(--tide);
+}
+.auth__points li:nth-child(even) .fitem__icon {
+  color: var(--ember);
+}
+.auth__card {
+  width: 100%;
+  max-width: 460px;
+  justify-self: end;
+  padding: clamp(22px, 4vw, 36px);
+  border-radius: var(--r-xl);
+}
+.auth__card h2 {
+  font-size: var(--fs-2xl);
+}
+.auth__sub {
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+.auth__form {
+  display: grid;
+  gap: var(--sp-4);
+  margin-top: var(--sp-5);
+}
+.auth__or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: var(--sp-5) 0 var(--sp-4);
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+}
+.auth__or::before,
+.auth__or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--edge);
+}
+.auth__google {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+.auth__switch {
+  margin-top: var(--sp-5);
+  text-align: center;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+.auth__switch button {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth__fine {
+  margin-top: var(--sp-4);
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+.auth__fine a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.auth__error {
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent) inset;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+
+/* ---- onboarding wizard ---- */
+.onboard {
+  min-height: 100dvh;
+  padding: calc(var(--nav-h) + var(--sp-5)) var(--gutter) var(--sp-7);
+  max-width: 720px;
+  margin-inline: auto;
+}
+.onboard__card {
+  padding: clamp(22px, 4vw, 40px);
+  border-radius: var(--r-xl);
+}
+.progress {
+  display: flex;
+  gap: 8px;
+  margin-bottom: var(--sp-5);
+}
+.progress__seg {
+  flex: 1;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--glass-2);
+  overflow: hidden;
+}
+.progress__seg.is-done {
+  background: var(--grad);
+}
+.progress__label {
+  margin-bottom: var(--sp-2);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.onboard h1 {
+  font-size: var(--fs-2xl);
+}
+.onboard__lead {
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+.onboard__body {
+  display: grid;
+  gap: var(--sp-5);
+  margin-top: var(--sp-5);
+}
+.onboard__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-6);
+}
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- photo uploader (used in onboarding and the profile editor) ---- */
+.photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.photo {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--glass);
+  box-shadow: 0 0 0 1px var(--edge) inset;
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo--add {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  border: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
+}
+.photo--add:hover {
+  background: var(--glass-2);
+  color: var(--ink);
+}
+.photo--add svg {
+  font-size: 1.5rem;
+}
+.photo__tag {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.photo__remove {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+}
+.photo__progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  background: var(--glass-3);
+}
+.photo__progress > i {
+  display: block;
+  height: 100%;
+  background: var(--grad);
+  transition: width var(--dur-2) linear;
+}
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+    align-items: start;
+    padding-top: calc(var(--nav-h) + var(--sp-4));
+  }
+  .auth__aside {
+    display: none;
+  }
+  .auth__card {
+    justify-self: center;
+  }
+}

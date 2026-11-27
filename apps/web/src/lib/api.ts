@@ -1,0 +1,168 @@
+import type {
+  BrowserSessionResponse,
+  DiscoverPage,
+  IceConfig,
+  LoginInput,
+  MeDTO,
+  MessagePage,
+  NotificationList,
+  PairDTO,
+  PairRequestDTO,
+  ProfileDTO,
+  ProfileUpdateInput,
+  RegisterInput,
+  ReportReason,
+  UploadKind,
+  UploadSignature,
+  UserLite,
+} from '@twyne/shared';
+
+const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+let onSessionExpired: (() => void) | null = null;
+/** AuthProvider registers this so a failed silent refresh signs the user out everywhere. */
+export const setSessionExpiredHandler = (fn: (() => void) | null) => {
+  onSessionExpired = fn;
+};
+
+let refreshing: Promise<boolean> | null = null;
+function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include' })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
+  return fetch(`${BASE}/api${path}`, {
+    method,
+    credentials: 'include',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await send(method, path, body);
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      if (await refreshSession()) res = await send(method, path, body);
+      else onSessionExpired?.();
+    }
+  } catch {
+    throw new ApiError('Cannot reach Twyne. Check your connection and try again.', 0, 'NETWORK');
+  }
+  const text = await res.text();
+  const json = text ? (JSON.parse(text) as unknown) : null;
+  if (!res.ok) {
+    const err = (json as { error?: { message?: string; code?: string } } | null)?.error;
+    throw new ApiError(err?.message ?? 'Something went wrong. Please try again.', res.status, err?.code ?? 'ERROR');
+  }
+  return json as T;
+}
+
+const get = <T>(p: string) => request<T>('GET', p);
+const post = <T>(p: string, b?: unknown) => request<T>('POST', p, b ?? {});
+const put = <T>(p: string, b?: unknown) => request<T>('PUT', p, b);
+const patch = <T>(p: string, b?: unknown) => request<T>('PATCH', p, b);
+const del = <T>(p: string) => request<T>('DELETE', p);
+
+export interface DiscoverParams {
+  gender: string[];
+  interests: string[];
+  ageMin: number;
+  ageMax: number;
+  distance: number | null;
+  online: boolean;
+  verified: boolean;
+  cursor?: string | null;
+}
+
+function discoverQuery(p: DiscoverParams): string {
+  const q = new URLSearchParams();
+  if (p.gender.length) q.set('gender', p.gender.join(','));
+  if (p.interests.length) q.set('interests', p.interests.join(','));
+  q.set('ageMin', String(p.ageMin));
+  q.set('ageMax', String(p.ageMax));
+  if (p.distance) q.set('distance', String(p.distance));
+  if (p.online) q.set('online', 'true');
+  if (p.verified) q.set('verified', 'true');
+  if (p.cursor) q.set('cursor', p.cursor);
+  q.set('limit', '12');
+  return q.toString();
+}
+
+type Ok = { ok: true };
+
+export const endpoints = {
+  /* auth */
+  me: () => get<{ user: MeDTO }>('/auth/me'),
+  login: (b: LoginInput) => post<{ user: MeDTO }>('/auth/login', b),
+  register: (b: RegisterInput) => post<{ user: MeDTO }>('/auth/register', b),
+  google: (credential: string, ref?: string) => post<{ user: MeDTO }>('/auth/google', { credential, ref }),
+  logout: () => post<Ok>('/auth/logout'),
+  deleteAccount: (b: { confirm: 'DELETE'; password?: string }) => post<Ok>('/auth/delete-account', b),
+  socketToken: () => get<{ token: string }>('/auth/socket-token'),
+
+  /* profile */
+  saveProfile: (b: ProfileUpdateInput) => put<{ user: MeDTO }>('/profile', b),
+  setMood: (mood: string | null) => patch<{ user: MeDTO }>('/profile/mood', { mood }),
+  setSettings: (b: { dnd: boolean }) => patch<{ user: MeDTO }>('/profile/settings', b),
+  invite: () => get<{ code: string; url: string; joined: number }>('/profile/invite'),
+  submitVerification: (publicId: string) => post<{ user: MeDTO }>('/profile/verification', { publicId }),
+  signUpload: (kind: UploadKind) => post<UploadSignature>('/uploads/sign', { kind }),
+
+  /* discover */
+  discover: (p: DiscoverParams) => get<DiscoverPage>(`/discover?${discoverQuery(p)}`),
+  daily: () => get<{ profile: ProfileDTO | null }>('/discover/daily'),
+  swipe: (userId: string, action: 'skip' | 'wave' | 'heart') => post<Ok>('/discover/swipe', { userId, action }),
+  undoSkip: () => post<{ profile: ProfileDTO | null }>('/discover/undo'),
+
+  /* pairing */
+  pairCurrent: () => get<{ pair: PairDTO | null }>('/pairs/current'),
+  endPair: () => del<Ok>('/pairs/current'),
+  requests: () => get<{ items: PairRequestDTO[] }>('/pairs/requests'),
+  sendRequest: (to: string, message?: string) =>
+    post<{ paired: boolean; pair?: PairDTO; requestId?: string }>('/pairs/requests', { to, message }),
+  acceptRequest: (id: string) => post<{ pair: PairDTO }>(`/pairs/requests/${id}/accept`),
+  declineRequest: (id: string) => post<Ok>(`/pairs/requests/${id}/decline`),
+  cancelRequest: (id: string) => del<Ok>(`/pairs/requests/${id}`),
+
+  /* notifications */
+  notifications: () => get<NotificationList>('/notifications?limit=40'),
+  markRead: (ids?: string[]) => post<Ok>('/notifications/read', ids ? { ids } : {}),
+  clearNotifications: () => del<Ok>('/notifications'),
+
+  /* chat */
+  history: (before?: string) => get<MessagePage>(`/chat/messages?limit=30${before ? `&before=${before}` : ''}`),
+
+  /* safety */
+  report: (userId: string, reason: ReportReason, details?: string) => post<Ok>('/safety/report', { userId, reason, details }),
+  block: (userId: string) => post<Ok>('/safety/block', { userId }),
+  unblock: (userId: string) => del<Ok>(`/safety/block/${userId}`),
+  blocks: () => get<{ items: UserLite[] }>('/safety/blocks'),
+
+  /* push */
+  pushKey: () => get<{ publicKey: string | null }>('/push/key'),
+  pushSubscribe: (sub: unknown) => post<Ok>('/push/subscribe', sub),
+  pushUnsubscribe: (endpoint: string) => post<Ok>('/push/unsubscribe', { endpoint }),
+
+  /* realtime helpers */
+  ice: () => get<IceConfig>('/calls/ice'),
+  browserSession: () => post<BrowserSessionResponse>('/browser/session'),
+};
