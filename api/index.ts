@@ -5,8 +5,8 @@ let modPromise: Promise<{ default: ServerlessHandler }> | null = null;
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   try {
-    // @ts-expect-error Built during Vercel buildCommand by tsup
-    modPromise ??= import('../apps/api/dist/serverless.js') as Promise<{ default: ServerlessHandler }>;
+    const target = '../apps/api/dist/serverless.js';
+    modPromise ??= import(target) as Promise<{ default: ServerlessHandler }>;
     const mod = await modPromise;
     return await mod.default(req, res);
   } catch (err) {
