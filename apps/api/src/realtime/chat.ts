@@ -1,6 +1,6 @@
 import { chatSendSchema } from '@twyne/shared';
 import { logger } from '../config/logger';
-import { isObjectId } from '../lib/ids';
+import { isObjectId, oid } from '../lib/ids';
 import { toMessageDTO } from '../lib/messages';
 import { sendPush } from '../lib/push';
 import { ownsPublicId } from '../lib/uploads';
@@ -29,10 +29,10 @@ export function registerChat(socket: TwyneSocket) {
         if (!parsed.success) return fail(ack, parsed.error.issues[0]?.message ?? 'Invalid message');
         const p = parsed.data;
 
-        const base = { pair: ctx.pairId, sender: ctx.userId, clientId: p.clientId };
+        const base = { pair: oid(ctx.pairId), sender: oid(ctx.userId), clientId: p.clientId };
         let doc: Partial<IMessage>;
         if (p.kind === 'text') {
-          doc = { ...base, kind: 'text', text: p.text } as Partial<IMessage>;
+          doc = { ...base, kind: 'text', text: p.text };
         } else {
           if (!ownsPublicId(p.media.publicId, `twyne/chat/${ctx.pairId}`)) return fail(ack, 'Invalid media');
           doc = {
@@ -43,7 +43,7 @@ export function registerChat(socket: TwyneSocket) {
               p.kind === 'image'
                 ? { kind: 'image', publicId: p.media.publicId, width: p.media.width, height: p.media.height }
                 : { kind: 'voice', publicId: p.media.publicId, duration: p.media.duration },
-          } as Partial<IMessage>;
+          };
         }
 
         let msg;

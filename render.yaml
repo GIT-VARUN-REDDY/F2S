@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: f2s-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build -w @twyne/api
+    startCommand: node apps/api/dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: CLIENT_URL
+        value: https://find2some.vercel.app
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: WORKER_SHARED_SECRET
+        sync: false
+      - key: WORKER_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: FROM_EMAIL
+        sync: false
+      - key: FROM_NAME
+        value: F2S
+
+  - type: web
+    name: f2s-browser-worker
+    runtime: docker
+    dockerfilePath: apps/browser-worker/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4100"
+      - key: CHROMIUM_NO_SANDBOX
+        value: "true"
+      - key: WORKER_SHARED_SECRET
+        sync: false
