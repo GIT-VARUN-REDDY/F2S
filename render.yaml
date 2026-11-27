@@ -45,7 +45,7 @@ services:
     runtime: docker
     dockerfilePath: apps/browser-worker/Dockerfile
     dockerContext: .
-    plan: starter
+    plan: free
     envVars:
       - key: NODE_ENV
         value: production
