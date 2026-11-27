@@ -213,8 +213,12 @@ export function Whiteboard() {
   );
 
   const undo = () => {
-    // the server removes your latest stroke and tells both of you
-    socket?.emit('board:undo');
+    if (socket?.connected) {
+      socket.emit('board:undo');
+    } else if (strokes.current.length > 0) {
+      strokes.current.pop();
+      redraw();
+    }
   };
 
   const save = () => {
@@ -286,6 +290,8 @@ export function Whiteboard() {
             <Button
               variant="danger"
               onClick={() => {
+                strokes.current = [];
+                redraw();
                 socket?.emit('board:clear');
                 setConfirmClear(false);
               }}
