@@ -153,7 +153,6 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
 
   const dispatch = useCallback(
     (payload: ChatSendPayload & { clientId: string }) => {
-      if (!socket) return;
       outbox.current.set(payload.clientId, payload);
       setPending((s) => new Set(s).add(payload.clientId));
       setFailed((s) => {
@@ -161,7 +160,10 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
         n.delete(payload.clientId);
         return n;
       });
-      ask<MessageDTO>(socket, 'chat:send', payload)
+      const send = socket?.connected
+        ? ask<MessageDTO>(socket, 'chat:send', payload)
+        : endpoints.sendMessage(payload).then((r) => r.message);
+      send
         .then((dto) => settle(payload.clientId, true, dto))
         .catch((err: Error) => {
           settle(payload.clientId, false);
@@ -278,15 +280,26 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
   );
 
   const markRead = useCallback(() => {
-    if (!socket) return;
     const lastIncoming = [...latest.current].reverse().find((m) => m.senderId && m.senderId !== meId && !isLocal(m.id));
     if (!lastIncoming) return;
     setUnread(0);
     if (!lastIncoming.readAt) {
-      socket.emit('chat:read', { upTo: lastIncoming.id });
+      if (socket?.connected) {
+        socket.emit('chat:read', { upTo: lastIncoming.id });
+      } else {
+        void endpoints.markChatRead().catch(() => undefined);
+      }
       setMessages((l) => l.map((m) => (m.senderId !== meId && !m.readAt && m.id <= lastIncoming.id ? { ...m, readAt: new Date().toISOString() } : m)));
     }
   }, [socket, meId]);
+
+  useEffect(() => {
+    if (!pairId || socket?.connected) return;
+    const t = window.setInterval(() => {
+      void load();
+    }, 3000);
+    return () => window.clearInterval(t);
+  }, [pairId, socket, load]);
 
   return { messages, hasMore, loading, unread, partnerTyping, pending, failed, sendText, sendImage, sendVoice, retry, loadOlder, setTyping, markRead, reset };
 }

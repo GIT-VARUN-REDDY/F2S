@@ -154,6 +154,14 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     if (n.status === 'fulfilled') setNotifications(n.value.items);
   }, [applyPair, applyRequests]);
 
+  useEffect(() => {
+    if (!active || connected) return;
+    const t = window.setInterval(() => {
+      void resync();
+    }, 6000);
+    return () => window.clearInterval(t);
+  }, [active, connected, resync]);
+
   /* ---- connection lifecycle: one socket per signed-in, onboarded user ---- */
   useEffect(() => {
     if (!active) {

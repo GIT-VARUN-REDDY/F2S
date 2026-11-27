@@ -27,8 +27,12 @@ export const photoDTO = (p: IPhoto): PhotoDTO => ({
   ...imageUrls(p.publicId),
 });
 
-export const isOnlineNow = (u: Pick<IUser, 'isOnline' | 'lastActiveAt'>): boolean =>
-  Boolean(u.isOnline) && Date.now() - new Date(u.lastActiveAt).getTime() < ONLINE_WINDOW_MS;
+export const REST_ACTIVE_WINDOW_MS = 90_000;
+
+export const isOnlineNow = (u: Pick<IUser, 'isOnline' | 'lastActiveAt'>): boolean => {
+  const age = Date.now() - new Date(u.lastActiveAt).getTime();
+  return (Boolean(u.isOnline) && age < ONLINE_WINDOW_MS) || age < REST_ACTIVE_WINDOW_MS;
+};
 
 export const coordsOf = (u: Pick<IUser, 'location'>): [number, number] | null =>
   u.location?.coordinates?.length === 2 ? [u.location.coordinates[0], u.location.coordinates[1]] : null;

@@ -1,9 +1,11 @@
 import type {
   BrowserSessionResponse,
+  ChatSendPayload,
   DiscoverPage,
   IceConfig,
   LoginInput,
   MeDTO,
+  MessageDTO,
   MessagePage,
   NotificationList,
   PairDTO,
@@ -160,6 +162,8 @@ export const endpoints = {
 
   /* chat */
   history: (before?: string) => get<MessagePage>(`/chat/messages?limit=30${before ? `&before=${before}` : ''}`),
+  sendMessage: (b: ChatSendPayload) => post<{ message: MessageDTO }>('/chat/messages', b),
+  markChatRead: () => post<Ok>('/chat/read'),
 
   /* safety */
   report: (userId: string, reason: ReportReason, details?: string) => post<Ok>('/safety/report', { userId, reason, details }),
