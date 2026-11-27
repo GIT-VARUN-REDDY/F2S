@@ -65,10 +65,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       else onSessionExpired?.();
     }
   } catch {
-    throw new ApiError('Cannot reach Twyne. Check your connection and try again.', 0, 'NETWORK');
+    throw new ApiError('Cannot reach F2S. Check your connection and try again.', 0, 'NETWORK');
   }
   const text = await res.text();
-  const json = text ? (JSON.parse(text) as unknown) : null;
+  let json: unknown = null;
+  if (text) {
+    try {
+      json = JSON.parse(text) as unknown;
+    } catch {
+      if (!res.ok) throw new ApiError(`Server error (${res.status}). Please try again.`, res.status, 'SERVER_ERROR');
+    }
+  }
   if (!res.ok) {
     const err = (json as { error?: { message?: string; code?: string } } | null)?.error;
     throw new ApiError(err?.message ?? 'Something went wrong. Please try again.', res.status, err?.code ?? 'ERROR');

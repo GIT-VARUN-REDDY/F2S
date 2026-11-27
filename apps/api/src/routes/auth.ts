@@ -55,7 +55,8 @@ async function issueVerification(user: UserDoc) {
 
   const url = `${env.primaryClientUrl}/signin?token=${token}&email=${encodeURIComponent(user.email)}`;
   const { subject, html } = verifyEmailTemplate(user.name, url, code);
-  sendEmail({ to: user.email, subject, html }).catch((err) => logger.error({ err }, 'Verification email error'));
+  const sent = await sendEmail({ to: user.email, subject, html });
+  if (!sent.ok) logger.warn({ email: user.email, status: sent.status }, 'Verification email not delivered');
 }
 
 authRouter.post(
