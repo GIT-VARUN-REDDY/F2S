@@ -1,4 +1,4 @@
-import { type Engine, type MoveResult, type Outcome, type PlayerIdx, other } from './types';
+import { type Engine, type MoveResult, type Outcome, type PlayerIdx, other } from './types.js';
 
 export const C4_ROWS = 6;
 export const C4_COLS = 7;

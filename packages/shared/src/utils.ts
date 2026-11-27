@@ -1,4 +1,4 @@
-import { MIN_AGE } from './constants';
+import { MIN_AGE } from './constants.js';
 
 /** Whole years between `dob` and `now`, using UTC calendar fields. */
 export function ageFromDob(dob: Date | string, now: Date = new Date()): number {

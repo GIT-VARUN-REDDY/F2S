@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { Engine, MoveResult, Outcome, PlayerIdx } from './types';
+import type { Engine, MoveResult, Outcome, PlayerIdx } from './types.js';
 
 /** Player 0 always plays white. The server swaps the player order between rematches. */
 export interface ChessState extends Outcome {

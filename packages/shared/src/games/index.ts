@@ -1,14 +1,14 @@
-export * from './types';
-export * from './tictactoe';
-export * from './connect4';
-export * from './chess';
-export * from './pong';
+export * from './types.js';
+export * from './tictactoe.js';
+export * from './connect4.js';
+export * from './chess.js';
+export * from './pong.js';
 
-import type { GameType } from '../constants';
-import type { TicTacToeState, TicTacToeMove } from './tictactoe';
-import type { Connect4State, Connect4Move } from './connect4';
-import type { ChessState, ChessMove } from './chess';
-import type { PongState } from './pong';
+import type { GameType } from '../constants.js';
+import type { TicTacToeState, TicTacToeMove } from './tictactoe.js';
+import type { Connect4State, Connect4Move } from './connect4.js';
+import type { ChessState, ChessMove } from './chess.js';
+import type { PongState } from './pong.js';
 
 export interface GameStateMap {
   tictactoe: TicTacToeState;

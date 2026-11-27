@@ -1,4 +1,4 @@
-import { type Engine, type MoveResult, type Outcome, type PlayerIdx, other } from './types';
+import { type Engine, type MoveResult, type Outcome, type PlayerIdx, other } from './types.js';
 
 /** Cell values: 0 empty, 1 = player 0's mark (X), 2 = player 1's mark (O). */
 export type TttCell = 0 | 1 | 2;

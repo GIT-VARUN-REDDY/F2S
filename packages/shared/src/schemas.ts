@@ -18,8 +18,8 @@ import {
   REPORT_REASON_IDS,
   REQUEST_NOTE_MAX,
   UPLOAD_KINDS,
-} from './constants';
-import { isAdultDob } from './utils';
+} from './constants.js';
+import { isAdultDob } from './utils.js';
 
 export const idSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 

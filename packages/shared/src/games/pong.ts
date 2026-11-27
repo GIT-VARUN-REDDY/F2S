@@ -1,4 +1,4 @@
-import { type Outcome, type PlayerIdx } from './types';
+import { type Outcome, type PlayerIdx } from './types.js';
 
 export const PONG = {
   W: 800,

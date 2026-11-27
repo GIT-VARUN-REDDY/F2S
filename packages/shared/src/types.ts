@@ -6,8 +6,8 @@ import type {
   NotificationType,
   ReactionKind,
   VerificationStatus,
-} from './constants';
-import type { GameSnapshot } from './games';
+} from './constants.js';
+import type { GameSnapshot } from './games/index.js';
 
 /* ------------------------------------------------------------------ */
 /* Generic                                                             */
