@@ -19,6 +19,7 @@ const Discover = lazy(() => import('./pages/Discover'));
 const PairSpace = lazy(() => import('./pages/PairSpace'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Legal = lazy(() => import('./pages/Legal'));
+const Admin = lazy(() => import('./pages/Admin'));
 
 type Access = 'public' | 'guest' | 'onboarding' | 'member';
 
@@ -37,6 +38,7 @@ const ROUTES: RouteDef[] = [
   { path: '/discover', access: 'member', render: () => <Discover /> },
   { path: '/pair', access: 'member', render: () => <PairSpace /> },
   { path: '/profile', access: 'member', render: () => <Profile /> },
+  { path: '/admin', access: 'member', render: () => <Admin /> },
   { path: '/safety', access: 'public', footer: true, render: () => <Legal page="safety" /> },
   { path: '/privacy', access: 'public', footer: true, render: () => <Legal page="privacy" /> },
   { path: '/terms', access: 'public', footer: true, render: () => <Legal page="terms" /> },

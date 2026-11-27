@@ -104,6 +104,11 @@ export function Navbar() {
                   <MenuItem icon="shield" onClick={() => navigate('/safety')}>
                     Safety
                   </MenuItem>
+                  {user.role === 'admin' ? (
+                    <MenuItem icon="badge" onClick={() => navigate('/admin')}>
+                      Moderator
+                    </MenuItem>
+                  ) : null}
                   <MenuSep />
                   <MenuItem
                     icon="logout"

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { env } from '../config/env';
 import { User, type UserDoc } from '../models/User';
 import { forbidden, unauthorized } from '../lib/errors';
 import { ACCESS_COOKIE } from '../lib/session';
@@ -23,6 +24,12 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const { sub } = verifyAccessToken(token);
     const user = await User.findById(sub).select('+passwordHash');
     if (!user) throw unauthorized('Account not found', 'INVALID_TOKEN');
+
+    // Auto-promote accounts listed in ADMIN_EMAILS even if they registered before it was set.
+    if (user.role !== 'admin' && env.adminEmails.includes(user.email.toLowerCase())) {
+      user.role = 'admin';
+      await User.updateOne({ _id: user._id }, { $set: { role: 'admin' } }).exec();
+    }
 
     // Cheap "active" heartbeat: at most once every 10s per user.
     if (Date.now() - user.lastActiveAt.getTime() > LAST_ACTIVE_WRITE_MS) {

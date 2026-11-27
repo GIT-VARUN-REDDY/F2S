@@ -179,4 +179,29 @@ export const endpoints = {
   /* realtime helpers */
   ice: () => get<IceConfig>('/calls/ice'),
   browserSession: () => post<BrowserSessionResponse>('/browser/session'),
+
+  /* admin / moderation */
+  adminVerifications: () =>
+    get<{
+      items: Array<{
+        user: UserLite;
+        submittedAt: string | null;
+        selfieUrl: string | null;
+      }>;
+    }>('/admin/verifications'),
+  adminReviewVerification: (userId: string, approve: boolean) =>
+    post<Ok>(`/admin/verifications/${userId}`, { approve }),
+  adminReports: () =>
+    get<{
+      items: Array<{
+        id: string;
+        reason: string;
+        details: string;
+        createdAt: string;
+        reporter: UserLite | null;
+        target: (UserLite & { discoverable?: boolean }) | null;
+      }>;
+    }>('/admin/reports'),
+  adminReviewReport: (id: string, hideTarget: boolean) =>
+    post<Ok>(`/admin/reports/${id}/review`, { hideTarget }),
 };
