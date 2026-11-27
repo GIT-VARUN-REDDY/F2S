@@ -117,12 +117,6 @@ export default function PairSpace() {
 
   return (
     <div className="page container ps">
-      {!connected ? (
-        <p className="banner" role="status">
-          Reconnecting… games and chat sync again as soon as you're back online.
-        </p>
-      ) : null}
-
       <header className={cx('ps__head glass glass--xl', tab !== 'games' && 'is-compact')}>
         <div className="ps__who">
           <div className="ps__avatars" aria-hidden="true">

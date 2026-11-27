@@ -157,8 +157,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!active || connected) return;
     const t = window.setInterval(() => {
-      void resync();
-    }, 6000);
+      if (document.visibilityState === 'visible') void resync();
+    }, 3000);
     return () => window.clearInterval(t);
   }, [active, connected, resync]);
 

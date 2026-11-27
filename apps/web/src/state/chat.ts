@@ -296,8 +296,8 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
   useEffect(() => {
     if (!pairId || socket?.connected) return;
     const t = window.setInterval(() => {
-      void load();
-    }, 3000);
+      if (document.visibilityState === 'visible') void load();
+    }, 1500);
     return () => window.clearInterval(t);
   }, [pairId, socket, load]);
 

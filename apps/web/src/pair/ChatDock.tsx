@@ -383,12 +383,6 @@ function ChatPanel() {
         <IconButton icon="chevronDown" label="Close chat" onClick={() => setChatOpen(false)} />
       </header>
 
-      {!connected ? (
-        <p className="chat__banner" role="status">
-          Reconnecting…
-        </p>
-      ) : null}
-
       <div className="chat__scroll" ref={scroller} onScroll={onScroll}>
         {chat.hasMore ? (
           <div className="chat__more">
