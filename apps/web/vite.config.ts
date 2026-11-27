@@ -49,7 +49,8 @@ function seo(site: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const site = (env.VITE_SITE_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const fallbackSite = process.env.VERCEL ? 'https://find2some.vercel.app' : 'http://localhost:5173';
+  const site = (env.VITE_SITE_URL || fallbackSite).replace(/\/$/, '');
   const api = env.VITE_DEV_API || 'http://localhost:4000';
   return {
     plugins: [react(), seo(site)],

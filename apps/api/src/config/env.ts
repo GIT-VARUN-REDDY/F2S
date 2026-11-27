@@ -84,7 +84,11 @@ if (!parsed.success) {
 const raw = parsed.data;
 const isProd = raw.NODE_ENV === 'production';
 
-const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]
+const vercelOrigins = [
+  process.env.VERCEL_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  process.env.VERCEL ? 'find2some.vercel.app' : undefined,
+]
   .filter((u): u is string => Boolean(u))
   .map((u) => `https://${u.replace(/^https?:\/\//, '').replace(/\/$/, '')}`);
 
