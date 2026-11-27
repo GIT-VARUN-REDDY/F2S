@@ -2,12 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "installCommand": "npm ci --include=dev",
-  "buildCommand": "npm run build -w @twyne/web",
+  "buildCommand": "npm run build -w @twyne/api && npm run build -w @twyne/web",
   "outputDirectory": "apps/web/dist",
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "node_modules/argon2/**"
+      "includeFiles": "{apps/api/dist/**,node_modules/argon2/**}"
     }
   },
   "rewrites": [

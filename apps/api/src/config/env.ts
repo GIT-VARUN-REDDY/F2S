@@ -66,6 +66,10 @@ const schema = z
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
+  const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+  if (process.env.VERCEL) {
+    throw new Error(`Invalid environment configuration: ${details}`);
+  }
   // eslint-disable-next-line no-console
   console.error('\nInvalid environment configuration:\n');
   for (const issue of parsed.error.issues) {
