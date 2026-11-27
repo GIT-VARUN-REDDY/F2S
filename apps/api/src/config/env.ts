@@ -84,11 +84,22 @@ if (!parsed.success) {
 const raw = parsed.data;
 const isProd = raw.NODE_ENV === 'production';
 
+const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]
+  .filter((u): u is string => Boolean(u))
+  .map((u) => `https://${u.replace(/^https?:\/\//, '').replace(/\/$/, '')}`);
+
+const configuredOrigins = raw.CLIENT_URL.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+const clientOrigins = Array.from(new Set([...configuredOrigins, ...vercelOrigins]));
+const primaryClientUrl =
+  (configuredOrigins[0] && !configuredOrigins[0].includes('localhost')
+    ? configuredOrigins[0]
+    : vercelOrigins[1] ?? vercelOrigins[0] ?? configuredOrigins[0]) ?? 'http://localhost:5173';
+
 export const env = {
   ...raw,
   isProd,
-  clientOrigins: raw.CLIENT_URL.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
-  primaryClientUrl: (raw.CLIENT_URL.split(',')[0] ?? 'http://localhost:5173').trim().replace(/\/$/, ''),
+  clientOrigins,
+  primaryClientUrl,
   cookieSecure: raw.COOKIE_SECURE ?? isProd,
   adminEmails: raw.ADMIN_EMAILS.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   stunUrls: raw.STUN_URLS.split(',').map((s) => s.trim()).filter(Boolean),

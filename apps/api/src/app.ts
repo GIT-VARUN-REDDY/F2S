@@ -31,8 +31,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 function originGuard(req: Request, _res: Response, next: NextFunction) {
   if (SAFE_METHODS.has(req.method)) return next();
-  const origin = req.get('origin');
-  if (origin && !env.clientOrigins.includes(origin.replace(/\/$/, ''))) {
+  const origin = req.get('origin')?.replace(/\/$/, '');
+  if (!origin) return next();
+  const host = (req.get('x-forwarded-host') ?? req.get('host') ?? '').split(',')[0].trim();
+  const sameHost = host ? origin === `https://${host}` || origin === `http://${host}` : false;
+  if (!sameHost && !env.clientOrigins.includes(origin)) {
     return next(forbidden('Request origin is not allowed', 'BAD_ORIGIN'));
   }
   next();
