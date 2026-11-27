@@ -19,9 +19,17 @@ function ensureDb() {
   return connectPromise;
 }
 
-const app = createApp();
+let appInstance: ReturnType<typeof createApp> | null = null;
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
-  await ensureDb();
-  return app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+  try {
+    await ensureDb();
+    appInstance ??= createApp();
+    return appInstance(req as Parameters<typeof appInstance>[0], res as Parameters<typeof appInstance>[1]);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error: { code: 'SERVER_ERROR', message } }));
+  }
 }

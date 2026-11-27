@@ -22,7 +22,8 @@ export const authRouter = Router();
 
 const ARGON: argon2.Options = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
 // Burned on unknown emails so response time doesn't reveal which accounts exist.
-const DUMMY_HASH = await argon2.hash('twyne-timing-equaliser', ARGON);
+let dummyHashPromise: Promise<string> | null = null;
+const getDummyHash = () => (dummyHashPromise ??= argon2.hash('twyne-timing-equaliser', ARGON));
 
 const google = env.GOOGLE_CLIENT_ID ? new OAuth2Client(env.GOOGLE_CLIENT_ID) : null;
 
@@ -116,7 +117,7 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const { email, password } = req.body as ReturnType<typeof loginSchema.parse>;
     const user = await User.findOne({ email }).select('+passwordHash +verificationSentAt +verificationTokenExpiry');
-    const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password).catch(() => false);
+    const ok = await argon2.verify(user?.passwordHash ?? (await getDummyHash()), password).catch(() => false);
     if (!user || !user.passwordHash || !ok) throw unauthorized('Email or password is incorrect', 'BAD_CREDENTIALS');
 
     if (argon2.needsRehash(user.passwordHash, ARGON)) {
