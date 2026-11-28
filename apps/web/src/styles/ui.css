@@ -1052,6 +1052,8 @@ html.has-custom-cursor *:not(canvas):not(iframe):not(video):not(select) {
   position: fixed;
   top: 0;
   left: 0;
+  width: 26px;
+  height: 26px;
   z-index: 9999;
   pointer-events: none;
   opacity: 0;
@@ -1067,13 +1069,17 @@ html.has-custom-cursor *:not(canvas):not(iframe):not(video):not(select) {
 }
 
 .f2s-cursor__arrow {
-  position: fixed;
+  position: absolute;
   top: -2px;
   left: -2px;
+  width: 24px;
+  height: 24px;
+  max-width: none !important;
+  overflow: visible;
   display: block;
   color: #ffffff;
   transform-origin: 2px 2px;
-  transition: transform 80ms ease-out, opacity 80ms ease-out;
+  transition: transform 75ms ease-out, opacity 75ms ease-out;
 }
 
 :root[data-theme='light'] .f2s-cursor__arrow {
@@ -1081,7 +1087,7 @@ html.has-custom-cursor *:not(canvas):not(iframe):not(video):not(select) {
 }
 
 .f2s-cursor__caret {
-  position: fixed;
+  position: absolute;
   top: -10px;
   left: -1px;
   width: 2px;
@@ -1091,7 +1097,7 @@ html.has-custom-cursor *:not(canvas):not(iframe):not(video):not(select) {
   box-shadow: 0 0 8px color-mix(in srgb, var(--tide) 75%, transparent);
   opacity: 0;
   transform: scaleY(0.6);
-  transition: transform 90ms ease-out, opacity 90ms ease-out;
+  transition: transform 75ms ease-out, opacity 75ms ease-out;
 }
 
 :root[data-theme='light'] .f2s-cursor__caret {

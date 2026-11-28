@@ -85,6 +85,7 @@ export function CustomCursor() {
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerover', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
     window.addEventListener('pointerup', onUp, { passive: true });
     document.addEventListener('mouseleave', hide);
@@ -92,6 +93,7 @@ export function CustomCursor() {
 
     return () => {
       window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerover', onMove);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       document.removeEventListener('mouseleave', hide);
