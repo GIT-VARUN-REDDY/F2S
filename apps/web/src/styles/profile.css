@@ -185,8 +185,87 @@
 }
 @media (max-width: 720px) {
   .mood-panel {
-    grid-template-columns: 1fr;
+    grid-template-columns: 126px minmax(0, 1fr);
     gap: var(--sp-3);
+    align-items: center;
+  }
+  .mood-panel .mochi-stage {
+    height: 156px;
+  }
+  .mood-panel .mochi-shadow {
+    top: calc(50% + 54px);
+    width: 76px;
+    height: 13px;
+  }
+  .mood-panel .mochi {
+    width: 96px;
+    height: 96px;
+  }
+  .mood-panel .mochi__face {
+    gap: 10px;
+  }
+  .mood-panel .mochi__eye {
+    width: 21px;
+    height: 28px;
+  }
+  .mood-panel .mochi__pupil {
+    width: 7px;
+    height: 9px;
+    left: 6px;
+    top: 6px;
+  }
+  .mood-panel .mochi__mouth {
+    top: 64px;
+    left: calc(50% - 6px);
+    width: 12px;
+    height: 7px;
+  }
+  .mood-panel .mochi--happy .mochi__eye {
+    height: 13px;
+  }
+  .mood-panel .mochi--happy .mochi__mouth {
+    width: 16px;
+    height: 10px;
+    left: calc(50% - 8px);
+  }
+  .mood-panel .mochi--angry .mochi__mouth {
+    top: 69px;
+  }
+  .mood-panel .mochi--surprised .mochi__eye {
+    width: 25px;
+    height: 32px;
+  }
+  .mood-panel .mochi--surprised .mochi__mouth {
+    width: 13px;
+    height: 14px;
+    left: calc(50% - 6.5px);
+    top: 63px;
+  }
+  .mood-panel .mochi--sleepy .mochi__eye {
+    width: 24px;
+    height: 3px;
+  }
+  .mood-panel .mochi--love .mochi__eye {
+    width: 20px;
+    height: 20px;
+    clip-path: path('M10 18 C6 15 0 11 0 6 C0 -1 8 -2 10 4 C12 -2 20 -1 20 6 C20 11 14 15 10 18 Z');
+  }
+  .mood-panel .mochi--curious .mochi__eye:first-child {
+    width: 24px;
+    height: 32px;
+  }
+  .mood-panel .mochi--curious .mochi__eye:last-child {
+    width: 18px;
+    height: 21px;
+  }
+  .mood-panel .mochi-hint {
+    font-size: 0.56rem;
+    letter-spacing: 0.1em;
+    bottom: 6px;
+  }
+  .mood-panel .mochi-caption {
+    font-size: var(--fs-xs);
+    text-align: center;
   }
 }
 .mochi-wrap {
