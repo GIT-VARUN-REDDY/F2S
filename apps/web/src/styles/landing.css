@@ -322,7 +322,7 @@
   font-size: var(--fs-lg);
   color: var(--on-accent);
   background: var(--grad);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--bg) 80%, transparent);
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--cross) 55%, transparent);
 }
 .step h3 {
   margin-top: var(--sp-4);

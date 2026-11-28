@@ -83,7 +83,6 @@
   place-items: center;
   background: var(--grad);
   color: #0c0a28;
-  box-shadow: 0 0 0 3px var(--glass-solid);
 }
 
 .ps__knot svg {
@@ -1829,10 +1828,8 @@
 
 .wb__swatch.is-on {
   transform: scale(1.1);
-  box-shadow:
-    0 0 0 2px var(--glass-solid),
-    0 0 0 4px var(--ink),
-    0 0 14px var(--sw, var(--tide));
+  border-color: #fff;
+  box-shadow: 0 0 14px var(--sw, var(--tide));
 }
 
 .wb__swatch--custom {

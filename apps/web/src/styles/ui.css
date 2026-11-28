@@ -634,7 +634,6 @@ button.chip:active {
   min-height: 10px;
   border-radius: 50%;
   background: var(--ink-4);
-  border: 2px solid var(--bg);
 }
 .presence.is-online {
   background: var(--ok);
@@ -659,7 +658,6 @@ button.chip:active {
   line-height: 1;
   color: #fff;
   background: var(--ember);
-  box-shadow: 0 0 0 2px var(--bg);
 }
 .verified {
   display: inline-grid;
