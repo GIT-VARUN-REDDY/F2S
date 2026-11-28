@@ -47,9 +47,35 @@ const storedRef = () => {
   }
 };
 
+const CACHE_KEY = 'f2s-me-cache';
+function readCachedUser(): MeDTO | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? (JSON.parse(raw) as MeDTO) : null;
+  } catch {
+    return null;
+  }
+}
+function writeCachedUser(u: MeDTO | null) {
+  try {
+    if (u) localStorage.setItem(CACHE_KEY, JSON.stringify(u));
+    else localStorage.removeItem(CACHE_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<MeDTO | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready'>('loading');
+  const [user, setUserState] = useState<MeDTO | null>(() => readCachedUser());
+  const [status, setStatus] = useState<'loading' | 'ready'>(() => (readCachedUser() ? 'ready' : 'loading'));
+
+  const setUser: Dispatch<SetStateAction<MeDTO | null>> = useCallback((next) => {
+    setUserState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      writeCachedUser(resolved);
+      return resolved;
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -57,13 +83,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setUser(null);
     }
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     void refresh().finally(() => setStatus('ready'));
     setSessionExpiredHandler(() => setUser(null));
     return () => setSessionExpiredHandler(null);
-  }, [refresh]);
+  }, [refresh, setUser]);
 
   const api = useMemo<AuthApi>(
     () => ({

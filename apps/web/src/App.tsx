@@ -15,9 +15,12 @@ import NotFound from './pages/NotFound';
 import Onboarding from './pages/Onboarding';
 
 /* Heavy, signed-in screens load on demand so the landing page stays light. */
-const Discover = lazy(() => import('./pages/Discover'));
-const PairSpace = lazy(() => import('./pages/PairSpace'));
-const Profile = lazy(() => import('./pages/Profile'));
+const loadDiscover = () => import('./pages/Discover');
+const loadPairSpace = () => import('./pages/PairSpace');
+const loadProfile = () => import('./pages/Profile');
+const Discover = lazy(loadDiscover);
+const PairSpace = lazy(loadPairSpace);
+const Profile = lazy(loadProfile);
 const Legal = lazy(() => import('./pages/Legal'));
 const Admin = lazy(() => import('./pages/Admin'));
 
@@ -46,7 +49,7 @@ const ROUTES: RouteDef[] = [
 
 const Boot = () => (
   <div className="boot">
-    <Spinner label="Loading Twyne" />
+    <Spinner label="Loading F2S" />
   </div>
 );
 
@@ -67,15 +70,24 @@ export default function App() {
     document.getElementById('main')?.focus({ preventScroll: true });
   }, [pathname]);
 
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadDiscover();
+      void loadPairSpace();
+      void loadProfile();
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, []);
+
   let body: ReactNode;
   if (!route) {
     body = <NotFound />;
   } else if (route.access === 'public') {
     body = route.render({});
-  } else if (status === 'loading') {
-    body = <Boot />;
   } else if (route.access === 'guest') {
     body = user ? <Redirect to={user.onboarded ? '/' : '/onboarding'} /> : route.render({});
+  } else if (status === 'loading') {
+    body = <Boot />;
   } else if (!user) {
     body = <Redirect to={`/signin?next=${encodeURIComponent(pathname + search)}`} />;
   } else if (route.access === 'onboarding') {
