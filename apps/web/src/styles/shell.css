@@ -42,6 +42,7 @@
   pointer-events: none;
   overflow: hidden;
   opacity: var(--wave-opacity);
+  transform: translateZ(0);
 }
 
 .wave canvas {
@@ -186,9 +187,9 @@ body {
   flex: none;
 }
 
-/* the hero already has a Sign in button, and four items don't fit a 390px pill */
-@media (max-width: 480px) {
-  .nav__signin {
+/* the hero already has a Sign in button, and four items don't fit a narrow mobile pill */
+@media (max-width: 560px) {
+  .nav__actions .nav__signin {
     display: none;
   }
 }

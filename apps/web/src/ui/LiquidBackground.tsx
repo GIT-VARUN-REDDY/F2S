@@ -109,7 +109,7 @@ export function LiquidBackground() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+    const gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'default' });
     if (!gl) return;
 
     const compile = (type: number, src: string) => {
@@ -145,7 +145,7 @@ export function LiquidBackground() {
       const rect = canvas.getBoundingClientRect();
       const w = rect.width || window.innerWidth;
       const h = rect.height || window.innerHeight;
-      scale = Math.min(window.devicePixelRatio || 1, 2);
+      scale = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.max(2, Math.ceil(w * scale));
       canvas.height = Math.max(2, Math.ceil(h * scale));
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -170,11 +170,8 @@ export function LiquidBackground() {
     redrawRef.current = () => draw(performance.now());
 
     let raf = 0;
-    let last = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      if (now - last < 28) return; // ~35fps is plenty for slow liquid and halves the GPU cost
-      last = now;
       mouse.x += (mouse.tx - mouse.x) * 0.06;
       mouse.y += (mouse.ty - mouse.y) * 0.06;
       draw(now);
