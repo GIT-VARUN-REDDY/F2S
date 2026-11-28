@@ -445,7 +445,7 @@
     grid-template-columns: 1fr;
   }
   .deck {
-    --deck-h: clamp(390px, calc(100dvh - 360px), 580px);
+    --deck-h: clamp(380px, calc(100dvh - 300px), 560px);
   }
 }
 @media (max-width: 480px) {

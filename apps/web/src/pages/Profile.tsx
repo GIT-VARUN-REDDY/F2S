@@ -225,18 +225,20 @@ function MoodPanel({ user }: { user: MeDTO }) {
     [setUser, toast],
   );
   return (
-    <section className="panel glass glass--xl" aria-labelledby="p-mood">
-      <h2 className="panel__title" id="p-mood">
-        Your mood
-      </h2>
-      <p className="panel__lead">Shown on your card and to your pair. Tap Mochi or pick a mood, tap again to clear.</p>
+    <section className="panel glass glass--xl mood-panel" aria-labelledby="p-mood">
       <MoodOrb mood={user.mood} onCycle={(next) => void set(next)} />
-      <div className="choice-row" role="group" aria-label="Mood">
-        {MOODS.map((m) => (
-          <Chip key={m.id} active={user.mood === m.id} onClick={() => void set(user.mood === m.id ? null : m.id)}>
-            <span aria-hidden>{m.emoji}</span> {m.label}
-          </Chip>
-        ))}
+      <div className="mood-panel__body">
+        <h2 className="panel__title" id="p-mood">
+          Your mood
+        </h2>
+        <p className="panel__lead">Shown on your card and to your pair. Tap Mochi or pick a mood, tap again to clear.</p>
+        <div className="choice-row" role="group" aria-label="Mood">
+          {MOODS.map((m) => (
+            <Chip key={m.id} active={user.mood === m.id} onClick={() => void set(user.mood === m.id ? null : m.id)}>
+              <span aria-hidden>{m.emoji}</span> {m.label}
+            </Chip>
+          ))}
+        </div>
       </div>
     </section>
   );

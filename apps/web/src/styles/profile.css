@@ -174,11 +174,25 @@
 }
 
 /* ---- mochi emotion orb ---- */
+.mood-panel {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-5);
+}
+.mood-panel__body {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .mood-panel {
+    grid-template-columns: 1fr;
+    gap: var(--sp-3);
+  }
+}
 .mochi-wrap {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  margin-bottom: var(--sp-4);
+  gap: 6px;
 }
 .mochi-stage {
   position: relative;
