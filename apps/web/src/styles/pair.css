@@ -1883,6 +1883,7 @@
 
 .wb__pill.is-on {
   background: var(--grad);
+  background-origin: border-box;
   color: var(--on-accent);
   border-color: transparent;
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--cross) 75%, transparent);

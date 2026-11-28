@@ -211,6 +211,7 @@
 .btn--primary {
   color: var(--on-accent);
   background: var(--grad);
+  background-origin: border-box;
   background-size: 160% 100%;
   background-position: 0% 0;
   box-shadow:
@@ -386,6 +387,7 @@ button.chip:active {
 .chip.is-on {
   color: var(--on-accent);
   background: var(--grad);
+  background-origin: border-box;
   border-color: transparent;
   font-weight: 600;
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--cross) 75%, transparent);
@@ -540,6 +542,7 @@ button.chip:active {
 }
 .switch[aria-checked='true'] {
   background: var(--grad);
+  background-origin: border-box;
   border-color: transparent;
 }
 .switch[aria-checked='true']::after {
