@@ -98,8 +98,8 @@
 /* ---- light ---- */
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #eef0ff;
-  --bg-2: #e3e6fb;
+  --bg: #f5f6fc;
+  --bg-2: #eaedf9;
   --ink: #15133a;
   --ink-2: rgba(21, 19, 58, 0.78);
   --ink-3: rgba(21, 19, 58, 0.62);
@@ -127,7 +127,7 @@
   --danger: #d6264f;
   --focus: #5a45e8;
 
-  --wave-opacity: 1;
+  --wave-opacity: 0.42;
 }
 
 :root {

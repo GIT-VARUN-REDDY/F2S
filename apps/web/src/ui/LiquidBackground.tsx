@@ -50,8 +50,8 @@ void main(){
   float ca = smoothstep(0.35, 0.95, fbm(w * 1.5 + vec2(0.0, t * 1.5)));
   float cb = smoothstep(0.35, 0.95, fbm(w * 1.5 + vec2(9.0, -t * 1.5)));
   vec3 col = uBg;
-  col = mix(col, uA, ca * mix(0.20, 0.30, uLight));
-  col = mix(col, uB, cb * mix(0.20, 0.30, uLight));
+  col = mix(col, uA, ca * mix(0.20, 0.14, uLight));
+  col = mix(col, uB, cb * mix(0.20, 0.14, uLight));
 
   // two strands: mirror images that cross every half-twist
   float k = 2.4;
@@ -72,7 +72,7 @@ void main(){
   float gB = exp(-abs(w.y - yB) * 9.0);
   col += (uA * gA + uB * gB) * 0.16 * (1.0 - uLight * 0.75);
 
-  float strand = 0.80 - 0.12 * uLight;
+  float strand = 0.80 - 0.42 * uLight;
   if (depth > 0.0) { col = mix(col, cB, rB * strand); col = mix(col, cA, rA * strand); }
   else             { col = mix(col, cA, rA * strand); col = mix(col, cB, rB * strand); }
 
@@ -96,7 +96,7 @@ const hex = (h: string): [number, number, number] => [
 
 const PALETTE: Record<Theme, { bg: string; a: string; b: string; x: string; light: number }> = {
   dark: { bg: '#090818', a: '#46e3d2', b: '#ff7e95', x: '#9a86ff', light: 0 },
-  light: { bg: '#eef0ff', a: '#27cdbd', b: '#ff7f9f', x: '#8a78ff', light: 1 },
+  light: { bg: '#f5f6fc', a: '#9ae6de', b: '#f5b8c7', x: '#c2b6ff', light: 1 },
 };
 
 export function LiquidBackground() {
