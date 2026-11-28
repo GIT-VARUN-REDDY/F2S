@@ -1,5 +1,5 @@
 import { Schema, model, type HydratedDocument, type Types } from 'mongoose';
-import { GENDERS, MOOD_IDS, VERIFICATION_STATES, type Gender, type MoodId, type VerificationStatus } from '@twyne/shared';
+import { GENDERS, MOOD_IDS, VERIFICATION_STATES, type Gender, type MoodId, type VerificationStatus } from '@f2s/shared';
 import { newInviteCode } from '../lib/ids';
 
 export interface IPhoto {

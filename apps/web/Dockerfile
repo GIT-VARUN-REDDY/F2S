@@ -1,5 +1,5 @@
-# Build context: the repository root.   docker build -f apps/web/Dockerfile -t twyne-web \
-#   --build-arg VITE_SITE_URL=https://twyne.app .
+# Build context: the repository root.   docker build -f apps/web/Dockerfile -t f2s-web \
+#   --build-arg VITE_SITE_URL=https://find2some.vercel.app .
 # Stage 1 builds the app, then snapshots the public pages to static HTML (needs Chromium, hence the Playwright image).
 FROM mcr.microsoft.com/playwright:v1.49.1-noble AS build
 WORKDIR /repo
@@ -15,9 +15,9 @@ ENV VITE_SITE_URL=$VITE_SITE_URL \
 COPY package.json tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/web apps/web
-RUN npm install --workspace @twyne/web --include-workspace-root=false \
- && npm run typecheck -w @twyne/web \
- && npm run build:seo -w @twyne/web
+RUN npm install --workspace @f2s/web --include-workspace-root=false \
+ && npm run typecheck -w @f2s/web \
+ && npm run build:seo -w @f2s/web
 
 # Stage 2: static files + reverse proxy for /api and /socket.io.
 FROM nginx:1.27-alpine AS run

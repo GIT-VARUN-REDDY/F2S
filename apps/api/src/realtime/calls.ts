@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import type { CallEndReason, CallMode } from '@twyne/shared';
+import type { CallEndReason, CallMode } from '@f2s/shared';
 import { postSystemMessage } from '../lib/messages';
-import { emitToPair, emitToUser, isUserOnline, onPairEnded, type TwyneServer } from './bus';
-import { pairCtx, pairIdOf, userRoom, type TwyneSocket } from './context';
+import { emitToPair, emitToUser, isUserOnline, onPairEnded, type F2SServer } from './bus';
+import { pairCtx, pairIdOf, userRoom, type F2SSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
@@ -75,7 +75,7 @@ export function initCalls() {
   });
 }
 
-export function registerCalls(io: TwyneServer, socket: TwyneSocket) {
+export function registerCalls(io: F2SServer, socket: F2SSocket) {
   const userId = socket.data.userId;
 
   socket.on(

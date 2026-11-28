@@ -17,8 +17,8 @@ export async function deleteAccount(user: Pick<UserDoc, '_id' | 'pairId'>) {
     Report.deleteMany({ reporter: id }),
     Notification.deleteMany({ $or: [{ user: id }, { actor: id }] }),
     RefreshToken.deleteMany({ user: id }),
-    destroyFolder(`twyne/profiles/${id}`),
-    destroyFolder(`twyne/selfies/${id}`),
+    destroyFolder(`f2s/profiles/${id}`),
+    destroyFolder(`f2s/selfies/${id}`),
   ]);
   await User.deleteOne({ _id: id });
 }

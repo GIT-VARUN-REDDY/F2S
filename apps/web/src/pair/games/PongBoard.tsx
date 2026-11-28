@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { PONG, type PlayerIdx, type PongState } from '@twyne/shared';
+import { PONG, type PlayerIdx, type PongState } from '@f2s/shared';
 
 interface Props {
   state: PongState;

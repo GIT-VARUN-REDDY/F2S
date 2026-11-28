@@ -16,7 +16,7 @@ const Contact = () => (
           Questions about this page, or need to reach us? Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
         </>
       ) : (
-        <>You can report a person or a problem at any time from inside Twyne. Open their profile menu or your Pair Space menu and choose Report.</>
+        <>You can report a person or a problem at any time from inside F2S. Open their profile menu or your Pair Space menu and choose Report.</>
       )}
     </p>
   </>
@@ -25,10 +25,10 @@ const Contact = () => (
 const CONTENT: Record<Page, { title: string; description: string; body: ReactNode }> = {
   safety: {
     title: 'Safety',
-    description: 'How Twyne keeps people safe: verified profiles, report and block, Do Not Disturb, and tips for meeting people online.',
+    description: 'How F2S (Find2Some) keeps people safe: verified profiles, report and block, Do Not Disturb, and tips for meeting people online.',
     body: (
       <>
-        <p>Twyne is built around one-to-one connection, so safety is part of every screen. These are the tools you have, and a few habits that help.</p>
+        <p>F2S (Find2Some) is built around one-to-one connection, so safety is part of every screen. These are the tools you have, and a few habits that help.</p>
 
         <h2>Tools you control</h2>
         <ul>
@@ -55,10 +55,10 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
         <h2>Good habits</h2>
         <ul>
           <li>Keep personal details, like your address, workplace and financial information, out of chat until you truly know someone.</li>
-          <li>Try a voice or video call in Twyne before moving to another app.</li>
+          <li>Try a voice or video call in F2S before moving to another app.</li>
           <li>Never send money or gift cards to someone you met online, whatever the reason.</li>
           <li>Trust your instincts. If something feels wrong, end the pair and report it.</li>
-          <li>Twyne is for adults. You must be 18 or older. If you think someone is underage, report them.</li>
+          <li>F2S is for adults. You must be 18 or older. If you think someone is underage, report them.</li>
         </ul>
 
         <h2>In an emergency</h2>
@@ -69,10 +69,10 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
   },
   privacy: {
     title: 'Privacy Policy',
-    description: 'What Twyne collects, why, who it is shared with, and the controls you have over your data.',
+    description: 'What F2S (Find2Some) collects, why, who it is shared with, and the controls you have over your data.',
     body: (
       <>
-        <p>This page explains what Twyne collects, why, and the choices you have. We keep it short on purpose.</p>
+        <p>This page explains what F2S (Find2Some) collects, why, and the choices you have. We keep it short on purpose.</p>
 
         <h2>What we collect</h2>
         <ul>
@@ -105,7 +105,7 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
 
         <h2>Who we share it with</h2>
         <p>
-          We do not sell your data. Your profile is shown to other signed-in adults who match your preferences, and only if you are discoverable. We use service providers to run Twyne: media storage and delivery (Cloudinary), hosting and database providers,
+          We do not sell your data. Your profile is shown to other signed-in adults who match your preferences, and only if you are discoverable. We use service providers to run F2S: media storage and delivery (Cloudinary), hosting and database providers,
           optional Google sign-in, and browser push services. They process data only to provide those services.
         </p>
 
@@ -119,19 +119,19 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
         </ul>
 
         <h2>Children</h2>
-        <p>Twyne is only for people aged 18 and over. We remove accounts that we learn belong to someone younger.</p>
+        <p>F2S is only for people aged 18 and over. We remove accounts that we learn belong to someone younger.</p>
         <Contact />
       </>
     ),
   },
   terms: {
     title: 'Terms of Service',
-    description: 'The rules for using Twyne: eligibility, respectful behaviour, content, safety and your account.',
+    description: 'The rules for using F2S (Find2Some): eligibility, respectful behaviour, content, safety and your account.',
     body: (
       <>
-        <p>By creating an account or using Twyne you agree to these terms. If you do not agree, please do not use the service.</p>
+        <p>By creating an account or using F2S (Find2Some) you agree to these terms. If you do not agree, please do not use the service.</p>
 
-        <h2>Who can use Twyne</h2>
+        <h2>Who can use F2S</h2>
         <p>You must be at least 18 and legally able to enter this agreement. You must give accurate information, use your own photos, and keep one account.</p>
 
         <h2>How to behave</h2>
@@ -140,26 +140,26 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
           <li>Do not impersonate anyone, run scams, spam people, or ask for money.</li>
           <li>Do not share illegal content or anything involving minors.</li>
           <li>Do not misuse the shared browser: it must not be used to access illegal content, to attack other sites or services, or to reach private networks.</li>
-          <li>Do not try to break, probe or overload Twyne, or collect other people’s data.</li>
+          <li>Do not try to break, probe or overload F2S, or collect other people’s data.</li>
         </ul>
 
         <h2>Your content</h2>
         <p>
-          You own what you post. You give Twyne a limited licence to store, process and display it so the service can work, for example showing your profile to people in Discover and delivering your messages to your pair. You are responsible for what you share and must
+          You own what you post. You give F2S a limited licence to store, process and display it so the service can work, for example showing your profile to people in Discover and delivering your messages to your pair. You are responsible for what you share and must
           have the right to share it.
         </p>
 
         <h2>Pairs and safety</h2>
-        <p>Twyne introduces people, but we cannot vouch for anyone. Use your judgement, read our <Link to="/safety">Safety</Link> page, and report anything that concerns you. We may remove content or suspend accounts that break these terms.</p>
+        <p>F2S introduces people, but we cannot vouch for anyone. Use your judgement, read our <Link to="/safety">Safety</Link> page, and report anything that concerns you. We may remove content or suspend accounts that break these terms.</p>
 
         <h2>Ending your account</h2>
         <p>You can delete your account at any time in Settings. We may suspend or end accounts that violate these terms or put others at risk.</p>
 
         <h2>The service</h2>
-        <p>We work hard to keep Twyne running, but it is provided “as is”. Features such as calls and the shared browser depend on your connection and device, and may not always be available. To the extent the law allows, Twyne is not liable for indirect or consequential losses.</p>
+        <p>We work hard to keep F2S running, but it is provided “as is”. Features such as calls and the shared browser depend on your connection and device, and may not always be available. To the extent the law allows, F2S is not liable for indirect or consequential losses.</p>
 
         <h2>Changes</h2>
-        <p>We may update these terms. If a change is significant we will tell you in the app. Continuing to use Twyne after a change means you accept it.</p>
+        <p>We may update these terms. If a change is significant we will tell you in the app. Continuing to use F2S after a change means you accept it.</p>
         <Contact />
       </>
     ),

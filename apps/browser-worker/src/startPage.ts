@@ -13,7 +13,7 @@ export function startPageHtml(): string {
     (t) =>
       `<a class="tile" style="--h:${t.hue}" href="${t.url}"><span class="dot">${t.name[0]}</span><span>${t.name}</span></a>`,
   ).join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Twyne shared browser</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>F2S (Find2Some) shared browser</title>
 <style>
   *{box-sizing:border-box;margin:0}
   body{min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f4f3ff;

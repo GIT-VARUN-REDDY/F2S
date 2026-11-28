@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DiscoverFilters, ProfileDTO, ReactionKind } from '@twyne/shared';
+import type { DiscoverFilters, ProfileDTO, ReactionKind } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { useMedia } from '../lib/media';
 import { navigate } from '../lib/router';

@@ -8,7 +8,7 @@ import {
 
 /**
  * A deliberately small History-API router: path patterns with `:params`, a trailing `*`,
- * `<Link>`, and `navigate()`. Twyne has a fixed, shallow route table, so this stays
+ * `<Link>`, and `navigate()`. F2S has a fixed, shallow route table, so this stays
  * smaller (and easier to audit) than pulling in a general-purpose router.
  */
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { loginSchema, registerSchema } from '@twyne/shared';
+import { loginSchema, registerSchema } from '@f2s/shared';
 import { ApiError } from '../lib/api';
 import { Link, navigate, useSearchParams } from '../lib/router';
 import { useSeo } from '../lib/seo';
@@ -58,7 +58,7 @@ export default function Auth({ mode }: { mode: Mode }) {
 
   useSeo(
     signup
-      ? { title: 'Create your account', description: 'Join F2S (Find 2 Some), meet your pair, and unlock a private space for games, a shared browser, chat and calls.', path: '/signup' }
+      ? { title: 'Create your account', description: 'Join F2S (Find2Some), meet your pair, and unlock a private space for games, a shared browser, chat and calls.', path: '/signup' }
       : { title: 'Sign in', description: 'Sign in to F2S to find your pair.', path: '/signin', noindex: true },
   );
 

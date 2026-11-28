@@ -15,7 +15,7 @@ import {
   type NotificationDTO,
   type PairDTO,
   type PairRequestDTO,
-} from '@twyne/shared';
+} from '@f2s/shared';
 import { ApiError, endpoints } from '../lib/api';
 import { notificationText } from '../lib/notifText';
 import { navigate } from '../lib/router';

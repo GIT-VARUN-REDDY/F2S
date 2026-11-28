@@ -1,5 +1,5 @@
 {
-  "name": "@twyne/web",
+  "name": "@f2s/web",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@twyne/shared": "*",
+    "@f2s/shared": "*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "socket.io-client": "^4.8.1"

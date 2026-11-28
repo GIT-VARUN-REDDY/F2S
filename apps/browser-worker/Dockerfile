@@ -1,4 +1,4 @@
-# Build context: the repository root.   docker build -f apps/browser-worker/Dockerfile -t twyne-worker .
+# Build context: the repository root.   docker build -f apps/browser-worker/Dockerfile -t f2s-worker .
 # The Playwright image already contains Chromium and every system library it needs.
 # Keep this tag in step with the pinned playwright-core version in apps/browser-worker/package.json.
 FROM mcr.microsoft.com/playwright:v1.49.1-noble AS build
@@ -6,8 +6,8 @@ WORKDIR /repo
 COPY package.json tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/browser-worker apps/browser-worker
-RUN npm install --workspace @twyne/browser-worker --include-workspace-root=false \
- && npm run build -w @twyne/browser-worker
+RUN npm install --workspace @f2s/browser-worker --include-workspace-root=false \
+ && npm run build -w @f2s/browser-worker
 
 FROM mcr.microsoft.com/playwright:v1.49.1-noble AS run
 ENV NODE_ENV=production \
@@ -16,7 +16,7 @@ WORKDIR /repo
 COPY package.json ./
 COPY packages/shared packages/shared
 COPY apps/browser-worker/package.json apps/browser-worker/
-RUN PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --omit=dev --workspace @twyne/browser-worker --include-workspace-root=false \
+RUN PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --omit=dev --workspace @f2s/browser-worker --include-workspace-root=false \
  && npm cache clean --force
 COPY --from=build /repo/apps/browser-worker/dist apps/browser-worker/dist
 WORKDIR /repo/apps/browser-worker

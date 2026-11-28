@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import type { ClientToServerEvents, ServerToClientEvents } from '@twyne/shared';
+import type { ClientToServerEvents, ServerToClientEvents } from '@f2s/shared';
 import { endpoints } from './api';
 
 export type ApiSocket = Socket<ServerToClientEvents, ClientToServerEvents>;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { UserLite } from '@twyne/shared';
+import type { UserLite } from '@f2s/shared';
 import { ApiError, endpoints } from '../lib/api';
 import { Link } from '../lib/router';
 import { useSeo } from '../lib/seo';

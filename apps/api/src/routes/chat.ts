@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { chatSendSchema, idSchema, type MessagePage } from '@twyne/shared';
+import { chatSendSchema, idSchema, type MessagePage } from '@f2s/shared';
 import { asyncHandler, badRequest } from '../lib/errors';
 import { toMessageDTO } from '../lib/messages';
 import { ownsPublicId } from '../lib/uploads';
@@ -56,7 +56,7 @@ chatRouter.post(
     if (p.kind === 'text') {
       doc = { ...base, kind: 'text', text: p.text };
     } else {
-      if (!ownsPublicId(p.media.publicId, `twyne/chat/${String(user.pairId)}`)) {
+      if (!ownsPublicId(p.media.publicId, `f2s/chat/${String(user.pairId)}`)) {
         throw badRequest('Invalid media');
       }
       doc = {

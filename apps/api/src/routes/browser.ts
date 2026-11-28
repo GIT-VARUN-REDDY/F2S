@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { BrowserSessionResponse } from '@twyne/shared';
+import type { BrowserSessionResponse } from '@f2s/shared';
 import { env } from '../config/env';
 import { asyncHandler, notFound } from '../lib/errors';
 import { signWorkerToken } from '../lib/tokens';

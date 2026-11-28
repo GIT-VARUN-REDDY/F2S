@@ -1,9 +1,9 @@
 import type { Socket } from 'socket.io';
-import type { ClientToServerEvents, ServerToClientEvents } from '@twyne/shared';
+import type { ClientToServerEvents, ServerToClientEvents } from '@f2s/shared';
 import { Pair } from '../models/Pair';
 import type { SocketData } from './bus';
 
-export type TwyneSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+export type F2SSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 export interface PairCtx {
   pairId: string;
@@ -26,7 +26,7 @@ export async function membersOf(pairId: string): Promise<[string, string] | null
 export const forgetPair = (pairId: string) => members.delete(pairId);
 
 /** Rooms are joined only by the server, so a `pair:*` room on the socket proves membership. */
-export function pairIdOf(socket: Pick<TwyneSocket, 'rooms'>): string | null {
+export function pairIdOf(socket: Pick<F2SSocket, 'rooms'>): string | null {
   for (const room of socket.rooms) if (room.startsWith('pair:')) return room.slice(5);
   return null;
 }
@@ -35,7 +35,7 @@ export const pairRoom = (pairId: string) => `pair:${pairId}`;
 export const userRoom = (userId: string) => `user:${userId}`;
 
 /** Resolves who and where this socket is acting, or null if it isn't in an active pair. */
-export async function pairCtx(socket: TwyneSocket): Promise<PairCtx | null> {
+export async function pairCtx(socket: F2SSocket): Promise<PairCtx | null> {
   await socket.data.ready;
   const pairId = pairIdOf(socket);
   if (!pairId) return null;

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { GENDER_LABEL, INTERESTS, MOODS, type ProfileDTO } from '@twyne/shared';
+import { GENDER_LABEL, INTERESTS, MOODS, type ProfileDTO } from '@f2s/shared';
 import { cx } from '../lib/format';
 import { Icon } from '../ui/icons';
 import { Verified } from '../ui/kit';

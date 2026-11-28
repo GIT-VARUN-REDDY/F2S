@@ -7,10 +7,10 @@ import { logger } from '../config/logger';
 import { closeWorkerSession } from '../lib/browserWorker';
 import { verifySocketToken } from '../lib/tokens';
 import { User } from '../models/User';
-import { onPairEnded, setIO, type TwyneServer } from './bus';
+import { onPairEnded, setIO, type F2SServer } from './bus';
 import { registerCalls, initCalls } from './calls';
 import { registerChat } from './chat';
-import { forgetPair, pairRoom, userRoom, type TwyneSocket } from './context';
+import { forgetPair, pairRoom, userRoom, type F2SSocket } from './context';
 import { initGames, registerGames } from './games';
 import { registerPresence } from './presence';
 import { initShared, registerShared } from './shared';
@@ -21,7 +21,7 @@ import { initShared, registerShared } from './shared';
  * process's memory, so route both people of a pair to the same instance (see README → Scaling).
  */
 export async function initRealtime(server: HttpServer) {
-  const io: TwyneServer = new Server(server, {
+  const io: F2SServer = new Server(server, {
     cors: { origin: env.clientOrigins, credentials: true },
     maxHttpBufferSize: 200_000,
     pingInterval: 20_000,
@@ -68,7 +68,7 @@ export async function initRealtime(server: HttpServer) {
   });
 
   io.on('connection', (rawSocket) => {
-    const socket = rawSocket as TwyneSocket;
+    const socket = rawSocket as F2SSocket;
     const { userId, initialPairId } = socket.data;
 
     socket.data.ready = Promise.all([

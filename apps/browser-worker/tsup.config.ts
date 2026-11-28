@@ -7,5 +7,5 @@ export default defineConfig({
   platform: 'node',
   sourcemap: true,
   clean: true,
-  noExternal: ['@twyne/shared'],
+  noExternal: ['@f2s/shared'],
 });

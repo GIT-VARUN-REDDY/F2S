@@ -1,4 +1,4 @@
-# Twyne, full stack.
+# F2S (Find2Some), full stack.
 #
 #   Local development (databases only, run the apps with `npm run dev:all`):   npm run services:up
 #   Everything in containers:                                                   docker compose up -d --build
@@ -6,7 +6,7 @@
 #
 # Needs a .env file (copy .env.example). Values below override the parts that differ inside Docker.
 
-name: twyne
+name: f2s
 
 x-app-env: &app-env
   env_file: .env
@@ -50,7 +50,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: '4000'
-      MONGODB_URI: mongodb://mongo:27017/twyne
+      MONGODB_URI: mongodb://mongo:27017/f2s
       REDIS_URL: redis://redis:6379
       WORKER_INTERNAL_URL: http://worker:4100
     depends_on:
@@ -101,7 +101,7 @@ services:
       - -c
       - /etc/coturn/turnserver.conf
       - --static-auth-secret=${TURN_SECRET:?set TURN_SECRET in .env to use the turn profile}
-      - --realm=${TURN_REALM:-twyne.app}
+      - --realm=${TURN_REALM:-find2some.app}
       - --external-ip=${TURN_EXTERNAL_IP:?set TURN_EXTERNAL_IP to the server's public IP}
 
 volumes:

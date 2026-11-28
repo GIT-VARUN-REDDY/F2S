@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { isOver, type ChessMove, type ChessState, type PlayerIdx } from '@twyne/shared';
+import { isOver, type ChessMove, type ChessState, type PlayerIdx } from '@f2s/shared';
 import { cx } from '../../lib/format';
 
 type Color = 'w' | 'b';

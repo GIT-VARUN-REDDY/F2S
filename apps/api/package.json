@@ -1,5 +1,5 @@
 {
-  "name": "@twyne/api",
+  "name": "@f2s/api",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",
-    "@twyne/shared": "*",
+    "@f2s/shared": "*",
     "argon2": "^0.41.1",
     "chess.js": "^1.0.0",
     "cloudinary": "^2.5.1",

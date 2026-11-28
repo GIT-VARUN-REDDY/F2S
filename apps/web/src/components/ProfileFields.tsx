@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GENDERS, GENDER_LABEL, INTERESTS, MAX_INTERESTS, MIN_INTERESTS, type Gender } from '@twyne/shared';
+import { GENDERS, GENDER_LABEL, INTERESTS, MAX_INTERESTS, MIN_INTERESTS, type Gender } from '@f2s/shared';
 import { Button, Chip } from '../ui/kit';
 
 /** Reusable field groups shared by onboarding and the profile editor, so both look and behave the same. */

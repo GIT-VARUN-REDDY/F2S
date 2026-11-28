@@ -16,7 +16,7 @@ const schema = z
     MONGODB_URI: z.string().min(1),
     REDIS_URL: z.string().optional(),
 
-    /** Comma-separated list of allowed browser origins, e.g. https://twyne.app,http://localhost:5173 */
+    /** Comma-separated list of allowed browser origins, e.g. https://find2some.vercel.app,http://localhost:5173 */
     CLIENT_URL: z.string().default('http://localhost:5173'),
 
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
@@ -38,7 +38,7 @@ const schema = z
 
     VAPID_PUBLIC_KEY: z.string().optional(),
     VAPID_PRIVATE_KEY: z.string().optional(),
-    VAPID_SUBJECT: z.string().default('mailto:hello@twyne.app'),
+    VAPID_SUBJECT: z.string().default('mailto:hello@find2some.app'),
 
     /** Public URL of the browser worker (what the client connects to). */
     WORKER_URL: z.string().default('http://localhost:4100'),

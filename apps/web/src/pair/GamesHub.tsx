@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GAME_META, GAME_TYPES, isOver, type GameInviteDTO, type GameSnapshot, type GameType, type PlayerIdx } from '@twyne/shared';
+import { GAME_META, GAME_TYPES, isOver, type GameInviteDTO, type GameSnapshot, type GameType, type PlayerIdx } from '@f2s/shared';
 import { cx } from '../lib/format';
 import { ask } from '../lib/socket';
 import { useAuth } from '../state/auth';

@@ -1,5 +1,5 @@
 import { Schema, model, type Types } from 'mongoose';
-import { REPORT_REASON_IDS } from '@twyne/shared';
+import { REPORT_REASON_IDS } from '@f2s/shared';
 
 /** A skip, wave or heart from one user to another. Skips expire so people resurface. */
 export interface ISwipe {

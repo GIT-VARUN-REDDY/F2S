@@ -1,5 +1,5 @@
 import type { FilterQuery, Types } from 'mongoose';
-import { dobBoundsForAges, type Gender, type ProfileDTO, type ReactionKind } from '@twyne/shared';
+import { dobBoundsForAges, type Gender, type ProfileDTO, type ReactionKind } from '@f2s/shared';
 import { PairRequest } from '../models/Pair';
 import { Block, Swipe } from '../models/Social';
 import type { IUser, UserDoc } from '../models/User';

@@ -8,7 +8,7 @@ import {
   nameSchema,
   type Gender,
   type ProfileUpdateInput,
-} from '@twyne/shared';
+} from '@f2s/shared';
 import { ApiError, endpoints } from '../lib/api';
 import { navigate } from '../lib/router';
 import { useSeo } from '../lib/seo';
@@ -64,7 +64,7 @@ export default function Onboarding() {
       const n = nameSchema.safeParse(name);
       if (!n.success) e.name = n.error.issues[0]?.message ?? 'Enter your name';
       if (!dob) e.dob = 'Enter your date of birth';
-      else if (!isAdultDob(dob)) e.dob = `You must be at least ${MIN_AGE} to use Twyne`;
+      else if (!isAdultDob(dob)) e.dob = `You must be at least ${MIN_AGE} to use F2S`;
       if (!gender) e.gender = 'Choose one';
       if (!lookingFor.length) e.lookingFor = 'Pick at least one';
     } else if (s === 1) {

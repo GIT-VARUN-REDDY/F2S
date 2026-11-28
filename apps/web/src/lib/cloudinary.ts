@@ -1,4 +1,4 @@
-import type { UploadKind } from '@twyne/shared';
+import type { UploadKind } from '@f2s/shared';
 import { endpoints } from './api';
 
 export interface UploadResult {

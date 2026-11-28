@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { pushSubscriptionSchema } from '@twyne/shared';
+import { pushSubscriptionSchema } from '@f2s/shared';
 import { env } from '../config/env';
 import { asyncHandler } from '../lib/errors';
 import { requireAuth } from '../middleware/auth';

@@ -1,5 +1,5 @@
 import type { Types } from 'mongoose';
-import type { NotificationType } from '@twyne/shared';
+import type { NotificationType } from '@f2s/shared';
 import { logger } from '../config/logger';
 import { Notification } from '../models/Content';
 import { User } from '../models/User';

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@twyne/shared';
+import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@f2s/shared';
 import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { blockedWith } from '../lib/discover';
 import { notify } from '../lib/notify';
@@ -117,7 +117,7 @@ pairsRouter.post(
       data: { requestId: String(created._id), message: message ?? '' },
       push: {
         title: `${user.name} wants to pair with you`,
-        body: message || 'Open Twyne to accept or decline.',
+        body: message || 'Open F2S (Find2Some) to accept or decline.',
         url: '/',
         tag: 'pair-request',
       },

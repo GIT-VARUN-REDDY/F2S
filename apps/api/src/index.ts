@@ -16,7 +16,7 @@ async function main() {
   const server = http.createServer(app);
   const realtime = await initRealtime(server);
 
-  server.listen(env.PORT, () => logger.info(`Twyne API listening on :${env.PORT} (${env.NODE_ENV})`));
+  server.listen(env.PORT, () => logger.info(`F2S (Find2Some) API listening on :${env.PORT} (${env.NODE_ENV})`));
 
   let closing = false;
   const shutdown = async (signal: string) => {

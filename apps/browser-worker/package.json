@@ -1,5 +1,5 @@
 {
-  "name": "@twyne/browser-worker",
+  "name": "@f2s/browser-worker",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "@twyne/shared": "*",
+    "@f2s/shared": "*",
     "jsonwebtoken": "^9.0.2",
     "playwright-core": "1.49.1",
     "socket.io": "^4.8.1",

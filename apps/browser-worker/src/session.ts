@@ -1,5 +1,5 @@
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
-import { BROWSER_VIEWPORT, clamp, type MouseInput } from '@twyne/shared';
+import { BROWSER_VIEWPORT, clamp, type MouseInput } from '@f2s/shared';
 import { checkUrl, toUrl } from './guard';
 import { normalizeKey } from './keys';
 import { startPageHtml } from './startPage';
@@ -79,9 +79,10 @@ export class BrowserSession {
     // Every request — not just top-level navigations — is vetted against the SSRF guard.
     await this.context.route('**/*', async (route) => {
       const url = route.request().url();
-      if (/^(data|blob|about):/i.test(url)) return route.continue();
+      if (/^(data|blob|about):/i.test(url)) return route.continue().catch(() => undefined);
       const verdict = await checkUrl(url, { allowPrivate: this.opts.allowPrivate });
-      return verdict.ok ? route.continue() : route.abort('blockedbyclient');
+      if (this.closed) return;
+      return (verdict.ok ? route.continue() : route.abort('blockedbyclient')).catch(() => undefined);
     });
 
     this.page = await this.context.newPage();

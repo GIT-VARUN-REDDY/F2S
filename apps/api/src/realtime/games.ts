@@ -18,7 +18,7 @@ import {
   type Outcome,
   type PlayerIdx,
   type PongState,
-} from '@twyne/shared';
+} from '@f2s/shared';
 import { logger } from '../config/logger';
 import { oid } from '../lib/ids';
 import { postSystemMessage, toMessageDTO } from '../lib/messages';
@@ -26,8 +26,8 @@ import { serializePair } from '../lib/pairing';
 import { Message } from '../models/Content';
 import { Pair } from '../models/Pair';
 import { User } from '../models/User';
-import { emitToPair, emitToUser, onPairEnded, type TwyneServer } from './bus';
-import { pairCtx, userRoom, type TwyneSocket } from './context';
+import { emitToPair, emitToUser, onPairEnded, type F2SServer } from './bus';
+import { pairCtx, userRoom, type F2SSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
@@ -141,7 +141,7 @@ function settle(pairId: string, s: Session) {
   if (s.status === 'over') void recordResult(pairId, s).catch((err) => logger.error({ err }, 'recording game result failed'));
 }
 
-function startPong(io: TwyneServer, pairId: string, s: Session) {
+function startPong(io: F2SServer, pairId: string, s: Session) {
   s.lastTick = Date.now();
   s.timers.push(
     setInterval(() => {
@@ -161,7 +161,7 @@ function startPong(io: TwyneServer, pairId: string, s: Session) {
   );
 }
 
-function begin(io: TwyneServer, pairId: string, type: GameType, players: [string, string], round: number): Session {
+function begin(io: F2SServer, pairId: string, type: GameType, players: [string, string], round: number): Session {
   const s: Session = {
     type,
     players,
@@ -180,7 +180,7 @@ function begin(io: TwyneServer, pairId: string, type: GameType, players: [string
   return s;
 }
 
-async function resolveInvite(io: TwyneServer, pairId: string, accepted: boolean) {
+async function resolveInvite(io: F2SServer, pairId: string, accepted: boolean) {
   const inv = clearInvite(pairId);
   if (!inv) return;
   const msg = await Message.findByIdAndUpdate(
@@ -203,7 +203,7 @@ export function initGames() {
   });
 }
 
-export function registerGames(io: TwyneServer, socket: TwyneSocket) {
+export function registerGames(io: F2SServer, socket: F2SSocket) {
   socket.on('disconnect', () => {
     moveLimiter.drop(socket.id);
     inputLimiter.drop(socket.id);

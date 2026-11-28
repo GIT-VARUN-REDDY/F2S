@@ -1,5 +1,5 @@
 import type { Server } from 'socket.io';
-import type { ClientToServerEvents, ServerToClientEvents } from '@twyne/shared';
+import type { ClientToServerEvents, ServerToClientEvents } from '@f2s/shared';
 
 export interface SocketData {
   userId: string;
@@ -8,15 +8,15 @@ export interface SocketData {
   ready: Promise<unknown>;
 }
 
-export type TwyneServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+export type F2SServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
-let io: TwyneServer | null = null;
+let io: F2SServer | null = null;
 const pairEndedHooks: Array<(pairId: string) => void> = [];
 
-export const setIO = (server: TwyneServer) => {
+export const setIO = (server: F2SServer) => {
   io = server;
 };
-export const getIO = (): TwyneServer => {
+export const getIO = (): F2SServer => {
   if (!io) throw new Error('Socket.IO has not been initialised');
   return io;
 };

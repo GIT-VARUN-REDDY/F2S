@@ -1,5 +1,5 @@
 import { Schema, model, type HydratedDocument, type Types } from 'mongoose';
-import { MESSAGE_KINDS, NOTIFICATION_TYPES, GAME_TYPES, type MessageKind, type NotificationType, type GameType } from '@twyne/shared';
+import { MESSAGE_KINDS, NOTIFICATION_TYPES, GAME_TYPES, type MessageKind, type NotificationType, type GameType } from '@f2s/shared';
 
 export interface INotification {
   _id: Types.ObjectId;

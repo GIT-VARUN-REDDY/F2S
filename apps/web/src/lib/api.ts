@@ -17,7 +17,7 @@ import type {
   UploadKind,
   UploadSignature,
   UserLite,
-} from '@twyne/shared';
+} from '@f2s/shared';
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 

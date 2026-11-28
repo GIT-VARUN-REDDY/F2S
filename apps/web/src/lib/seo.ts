@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 
 const SITE = (import.meta.env.VITE_SITE_URL ?? (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/$/, '');
-const DEFAULT_TITLE = 'F2S — Find 2 Some';
+const DEFAULT_TITLE = 'F2S — Find2Some';
 const DEFAULT_DESC =
-  'F2S (Find 2 Some) connects two real people. Find your pair, then play games, browse the web, draw, watch videos, chat and call together in one private space.';
+  'F2S (Find2Some) connects two real people. Find your pair, then play games, browse the web, draw, watch videos, chat and call together in one private space.';
 
 export interface SeoOptions {
   /** Page title without the brand. Omit for the home page. */

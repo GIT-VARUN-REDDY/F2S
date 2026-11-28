@@ -8,5 +8,5 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   // The shared workspace package ships TypeScript source, so it must be bundled.
-  noExternal: ['@twyne/shared'],
+  noExternal: ['@f2s/shared'],
 });

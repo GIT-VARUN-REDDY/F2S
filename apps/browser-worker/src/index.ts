@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { Server, type Socket } from 'socket.io';
 import type { Browser } from 'playwright-core';
-import type { BrowserClientToServer, BrowserServerToClient, BrowserState } from '@twyne/shared';
+import type { BrowserClientToServer, BrowserServerToClient, BrowserState } from '@f2s/shared';
 import { config } from './config';
 import { BrowserSession, launchBrowser, type NavState } from './session';
 
@@ -90,7 +90,7 @@ io.use((socket, next) => {
     if (typeof token !== 'string') throw new Error('no token');
     const p = jwt.verify(token, config.WORKER_SHARED_SECRET, {
       algorithms: ['HS256'],
-      audience: 'twyne-browser-worker',
+      audience: 'f2s-browser-worker',
     }) as jwt.JwtPayload & Partial<Claims>;
     const members = p.members;
     if (typeof p.sub !== 'string' || typeof p.pid !== 'string' || !Array.isArray(members) || members.length !== 2 || !members.includes(p.sub)) {

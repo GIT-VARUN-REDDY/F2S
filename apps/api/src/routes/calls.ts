@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { IceConfig } from '@twyne/shared';
+import type { IceConfig } from '@f2s/shared';
 import { env } from '../config/env';
 import { asyncHandler } from '../lib/errors';
 import { turnCredentials } from '../lib/turn';

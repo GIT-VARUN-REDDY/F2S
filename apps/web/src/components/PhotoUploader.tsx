@@ -1,6 +1,6 @@
 import { useRef } from 'react';
-import type { PhotoDTO, PhotoInput } from '@twyne/shared';
-import { MAX_PHOTOS } from '@twyne/shared';
+import type { PhotoDTO, PhotoInput } from '@f2s/shared';
+import { MAX_PHOTOS } from '@f2s/shared';
 import { uploadImage } from '../lib/cloudinary';
 import { uid } from '../lib/format';
 import { useToast } from '../state/toast';

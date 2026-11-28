@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ICEBREAKERS, REQUEST_NOTE_MAX, type ProfileDTO } from '@twyne/shared';
+import { ICEBREAKERS, REQUEST_NOTE_MAX, type ProfileDTO } from '@f2s/shared';
 import { useLive } from '../state/live';
 import { useToast } from '../state/toast';
 import { navigate } from '../lib/router';

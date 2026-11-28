@@ -1,5 +1,5 @@
 import type { Types } from 'mongoose';
-import type { MessageDTO } from '@twyne/shared';
+import type { MessageDTO } from '@f2s/shared';
 import { chatImageUrl, voiceUrl } from '../config/cloudinary';
 import { Message, type IMessage } from '../models/Content';
 import { emitToPair } from '../realtime/bus';

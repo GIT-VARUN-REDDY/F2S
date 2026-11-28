@@ -53,6 +53,6 @@ export function signWorkerToken(userId: string, claims: WorkerClaims): string {
     subject: userId,
     expiresIn: '10m',
     algorithm: 'HS256',
-    audience: 'twyne-browser-worker',
+    audience: 'f2s-browser-worker',
   });
 }

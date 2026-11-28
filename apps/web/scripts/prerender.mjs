@@ -2,7 +2,7 @@
  * Static snapshots of the public routes, so crawlers and link-preview bots get real HTML
  * (headline, copy, title, meta tags, JSON-LD) without having to run any JavaScript.
  *
- *   npm run build:seo -w @twyne/web
+ *   npm run build:seo -w @f2s/web
  *
  * How it works: serve `dist/` locally, open each public route in headless Chromium with the
  * API answering "not signed in", wait until the page has rendered, and write the resulting

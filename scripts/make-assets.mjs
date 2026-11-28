@@ -64,7 +64,7 @@ const ogPage = `<!doctype html><meta charset="utf-8">
   <path d="M20 110C150 110 170 330 320 330S490 110 620 110" stroke="url(#tb)" stroke-width="46" opacity=".94"/>
 </svg>
 <div class="card"></div>
-<div class="brand">${mark(60).replace('<svg ', '<svg ')}<span>Twyne</span></div>
+<div class="brand">${mark(60).replace('<svg ', '<svg ')}<span>F2S · Find2Some</span></div>
 <h1>Meet your pair.</h1>
 <p>Play, browse, chat and call together in a private space for two.</p>`;
 

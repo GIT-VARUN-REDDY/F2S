@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { C4_COLS, C4_ROWS, isOver, type Connect4Move, type Connect4State, type PlayerIdx } from '@twyne/shared';
+import { C4_COLS, C4_ROWS, isOver, type Connect4Move, type Connect4State, type PlayerIdx } from '@f2s/shared';
 import { cx } from '../../lib/format';
 
 /**

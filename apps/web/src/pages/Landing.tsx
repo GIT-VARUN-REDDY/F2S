@@ -69,7 +69,7 @@ const GROUPS: FeatureGroup[] = [
       { icon: 'moon', title: 'Do Not Disturb', text: 'Silence sounds and notifications without leaving.' },
       { icon: 'lock', title: 'Private by default', text: 'Only the two of you can open your Pair Space.' },
       { icon: 'sun', title: 'Light and dark themes', text: 'Pick whichever is easier on your eyes.' },
-      { icon: 'external', title: 'Install it, get pinged', text: 'Add Twyne to your home screen and turn on push notifications.' },
+      { icon: 'external', title: 'Install it, get pinged', text: 'Add F2S to your home screen and turn on push notifications.' },
       { icon: 'trash', title: 'Delete any time', text: 'Remove your account and profile from Settings whenever you like.' },
     ],
   },
@@ -84,8 +84,8 @@ const STEPS = [
 
 const FAQ = [
   {
-    q: 'What is Twyne?',
-    a: 'Twyne connects two real people. You find someone in Discover, send a pair request, and once they accept you both get a private Pair Space with games, a shared browser, a whiteboard, Watch Together, chat and calls.',
+    q: 'What is F2S (Find2Some)?',
+    a: 'F2S (Find2Some) connects two real people. You find someone in Discover, send a pair request, and once they accept you both get a private Pair Space with games, a shared browser, a whiteboard, Watch Together, chat and calls.',
   },
   {
     q: 'Who can see my profile?',
@@ -101,15 +101,15 @@ const FAQ = [
   },
   {
     q: 'Can I be paired with more than one person?',
-    a: 'No. Twyne keeps pairs focused: you have one active pair at a time. You can end a pair whenever you want and go back to Discover.',
+    a: 'No. F2S keeps pairs focused: you have one active pair at a time. You can end a pair whenever you want and go back to Discover.',
   },
   {
     q: 'How do you keep people safe?',
-    a: 'Profiles can be verified with a selfie check, every profile and your Pair Space have report and block options, and you can silence everything with Do Not Disturb. You must be 18 or older to use Twyne.',
+    a: 'Profiles can be verified with a selfie check, every profile and your Pair Space have report and block options, and you can silence everything with Do Not Disturb. You must be 18 or older to use F2S.',
   },
   {
     q: 'Do calls and games work on my phone?',
-    a: 'Yes. Twyne runs in any modern browser on phones, tablets and computers, and it can be installed to your home screen. Calls ask for microphone and camera permission the first time.',
+    a: 'Yes. F2S runs in any modern browser on phones, tablets and computers, and it can be installed to your home screen. Calls ask for microphone and camera permission the first time.',
   },
 ];
 
@@ -128,7 +128,7 @@ function PairSpacePreview() {
   const cells: Array<'x' | 'o' | ''> = ['x', 'o', 'x', '', 'x', 'o', 'o', '', 'x'];
   const win = new Set([0, 4, 8]);
   return (
-    <div className="preview glass glass--xl" role="img" aria-label="Preview of a Twyne Pair Space: a Tic-Tac-Toe game in progress next to a chat.">
+    <div className="preview glass glass--xl" role="img" aria-label="Preview of an F2S Pair Space: a Tic-Tac-Toe game in progress next to a chat.">
       <div className="preview__bar" aria-hidden>
         <div className="preview__pair">
           <Avatar name="Asha" size={40} online />
@@ -227,7 +227,7 @@ export default function Landing() {
               <span>Share one space.</span>
             </h1>
             <p className="hero__lead">
-              Twyne pairs you with someone real, then opens a private space for the two of you: games, a shared browser, a whiteboard, watch parties, chat and calls.
+              F2S (Find2Some) pairs you with someone real, then opens a private space for the two of you: games, a shared browser, a whiteboard, watch parties, chat and calls.
             </p>
             <div className={cx('hero__cta', pending && 'is-pending')}>
               <Link to={primary.to} className="btn btn--primary btn--lg">
@@ -249,7 +249,7 @@ export default function Landing() {
             <h2 className="section__title" id="features-title">
               Everything two people need, in one place
             </h2>
-            <p className="section__lead">From the first hello to the fifth rematch, Twyne covers the whole path.</p>
+            <p className="section__lead">From the first hello to the fifth rematch, F2S covers the whole path.</p>
           </div>
           {GROUPS.map((g) => (
             <div className="fgroup" key={g.id}>

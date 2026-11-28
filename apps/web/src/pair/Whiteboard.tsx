@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { StrokeChunk } from '@twyne/shared';
+import type { StrokeChunk } from '@f2s/shared';
 import { cx, uid } from '../lib/format';
 import { ask } from '../lib/socket';
 import { useAuth } from '../state/auth';
@@ -226,7 +226,7 @@ export function Whiteboard() {
       if (!blob) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `twyne-drawing-${new Date().toISOString().slice(0, 10)}.png`;
+      a.download = `f2s-drawing-${new Date().toISOString().slice(0, 10)}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     }, 'image/png');

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { parseYouTubeId, type WatchState } from '@twyne/shared';
+import { parseYouTubeId, type WatchState } from '@f2s/shared';
 import { ask } from '../lib/socket';
 import { useAuth } from '../state/auth';
 import { useLive } from '../state/live';

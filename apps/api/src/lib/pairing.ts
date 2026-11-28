@@ -1,6 +1,6 @@
 import type { Types } from 'mongoose';
-import type { PairDTO } from '@twyne/shared';
-import { ageFromDob } from '@twyne/shared';
+import type { PairDTO } from '@f2s/shared';
+import { ageFromDob } from '@f2s/shared';
 import { destroyFolder } from '../config/cloudinary';
 import { Message } from '../models/Content';
 import { Pair, PairRequest, type IPair } from '../models/Pair';
@@ -107,7 +107,7 @@ export async function endPair(pairId: Types.ObjectId | string, byUserId: string 
 
   await User.updateMany({ _id: { $in: pair.members }, pairId: pair._id }, { $set: { pairId: null } });
   await Message.deleteMany({ pair: pair._id });
-  void destroyFolder(`twyne/chat/${pair._id}`);
+  void destroyFolder(`f2s/chat/${pair._id}`);
   runPairEndedHooks(String(pair._id));
 
   for (const m of pair.members) {

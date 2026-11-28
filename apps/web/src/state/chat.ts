@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChatSendPayload, MessageDTO, PairDTO } from '@twyne/shared';
+import type { ChatSendPayload, MessageDTO, PairDTO } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { uid } from '../lib/format';
 import { prepareImage, uploadToCloudinary } from '../lib/cloudinary';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { BROWSER_VIEWPORT, type BrowserClientToServer, type BrowserServerToClient, type BrowserState } from '@twyne/shared';
+import { BROWSER_VIEWPORT, type BrowserClientToServer, type BrowserServerToClient, type BrowserState } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { cx } from '../lib/format';
 import { useAuth } from '../state/auth';

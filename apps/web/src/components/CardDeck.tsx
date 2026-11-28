@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import type { ProfileDTO } from '@twyne/shared';
+import type { ProfileDTO } from '@f2s/shared';
 import { cx } from '../lib/format';
 import { ProfileCard } from './ProfileCard';
 

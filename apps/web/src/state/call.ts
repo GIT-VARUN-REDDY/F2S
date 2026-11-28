@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CallEndReason, CallMode, SignalData } from '@twyne/shared';
+import type { CallEndReason, CallMode, SignalData } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { ask, type ApiSocket } from '../lib/socket';
 import { startRinging, stopRinging } from '../lib/sound';

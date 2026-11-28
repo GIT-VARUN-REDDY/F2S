@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { uploadSignSchema, type UploadKind, type UploadSignature } from '@twyne/shared';
+import { uploadSignSchema, type UploadKind, type UploadSignature } from '@f2s/shared';
 import { UPLOAD_ENDPOINT, cloudinary } from '../config/cloudinary';
 import { env } from '../config/env';
 import { asyncHandler, forbidden } from '../lib/errors';
@@ -31,13 +31,13 @@ uploadsRouter.post(
 
     switch (kind) {
       case 'profile':
-        params.folder = `twyne/profiles/${user._id}`;
+        params.folder = `f2s/profiles/${user._id}`;
         params.allowed_formats = IMAGE_FORMATS;
         params.transformation = 'c_limit,w_2400,h_2400';
         if (env.CLOUDINARY_MODERATION) params.moderation = env.CLOUDINARY_MODERATION;
         break;
       case 'selfie':
-        params.folder = `twyne/selfies/${user._id}`;
+        params.folder = `f2s/selfies/${user._id}`;
         params.allowed_formats = IMAGE_FORMATS;
         params.transformation = 'c_limit,w_1600,h_1600';
         params.type = 'authenticated'; // private: only moderators see it, via signed URLs
@@ -45,7 +45,7 @@ uploadsRouter.post(
       case 'chat_image':
       case 'chat_voice': {
         if (!user.pairId) throw forbidden('You need a pair to share media', 'NOT_PAIRED');
-        params.folder = `twyne/chat/${user.pairId}`;
+        params.folder = `f2s/chat/${user.pairId}`;
         if (kind === 'chat_image') {
           params.allowed_formats = IMAGE_FORMATS;
           params.transformation = 'c_limit,w_1600,h_1600';

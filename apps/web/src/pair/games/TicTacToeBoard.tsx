@@ -1,4 +1,4 @@
-import { isOver, type PlayerIdx, type TicTacToeMove, type TicTacToeState } from '@twyne/shared';
+import { isOver, type PlayerIdx, type TicTacToeMove, type TicTacToeState } from '@f2s/shared';
 import { cx } from '../../lib/format';
 
 /** X is player 0 (tide), O is player 1 (ember). The strokes draw themselves when a mark lands. */

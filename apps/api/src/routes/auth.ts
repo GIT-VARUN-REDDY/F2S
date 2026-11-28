@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import argon2 from 'argon2';
 import { OAuth2Client } from 'google-auth-library';
-import { deleteAccountSchema, googleSchema, loginSchema, registerSchema, resendVerificationSchema, verifyEmailSchema } from '@twyne/shared';
+import { deleteAccountSchema, googleSchema, loginSchema, registerSchema, resendVerificationSchema, verifyEmailSchema } from '@f2s/shared';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { sendEmail, verifyEmailTemplate } from '../lib/email';
@@ -23,7 +23,7 @@ export const authRouter = Router();
 const ARGON: argon2.Options = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
 // Burned on unknown emails so response time doesn't reveal which accounts exist.
 let dummyHashPromise: Promise<string> | null = null;
-const getDummyHash = () => (dummyHashPromise ??= argon2.hash('twyne-timing-equaliser', ARGON));
+const getDummyHash = () => (dummyHashPromise ??= argon2.hash('f2s-timing-equaliser', ARGON));
 
 const google = env.GOOGLE_CLIENT_ID ? new OAuth2Client(env.GOOGLE_CLIENT_ID) : null;
 

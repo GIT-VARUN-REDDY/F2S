@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import type { PhotoDTO } from '@twyne/shared';
+import type { PhotoDTO } from '@f2s/shared';
 import { cx, initials } from '../lib/format';
 import { Icon, type IconName } from './icons';
 

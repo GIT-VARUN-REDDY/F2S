@@ -1,4 +1,4 @@
-import { chatSendSchema } from '@twyne/shared';
+import { chatSendSchema } from '@f2s/shared';
 import { logger } from '../config/logger';
 import { isObjectId, oid } from '../lib/ids';
 import { toMessageDTO } from '../lib/messages';
@@ -7,13 +7,13 @@ import { ownsPublicId } from '../lib/uploads';
 import { Message, type IMessage } from '../models/Content';
 import { User } from '../models/User';
 import { emitToPair, isUserOnline } from './bus';
-import { pairCtx, pairRoom, type TwyneSocket } from './context';
+import { pairCtx, pairRoom, type F2SSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
 const sendLimiter = createLimiter(3, 10);
 
-export function registerChat(socket: TwyneSocket) {
+export function registerChat(socket: F2SSocket) {
   socket.on('disconnect', () => sendLimiter.drop(socket.id));
 
   socket.on(
@@ -34,7 +34,7 @@ export function registerChat(socket: TwyneSocket) {
         if (p.kind === 'text') {
           doc = { ...base, kind: 'text', text: p.text };
         } else {
-          if (!ownsPublicId(p.media.publicId, `twyne/chat/${ctx.pairId}`)) return fail(ack, 'Invalid media');
+          if (!ownsPublicId(p.media.publicId, `f2s/chat/${ctx.pairId}`)) return fail(ack, 'Invalid media');
           doc = {
             ...base,
             kind: p.kind,

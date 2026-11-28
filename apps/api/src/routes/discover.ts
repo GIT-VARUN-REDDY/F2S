@@ -8,7 +8,7 @@ import {
   type DiscoverPage,
   type DiscoverQuery,
   type ReactionKind,
-} from '@twyne/shared';
+} from '@f2s/shared';
 import { asyncHandler, notFound, badRequest } from '../lib/errors';
 import { decodeCursor, encodeCursor } from '../lib/cursor';
 import {
@@ -136,7 +136,7 @@ discoverRouter.post(
         data: { reaction },
         push: {
           title: reaction === 'heart' ? `${viewer.name} sent you a heart 💜` : `${viewer.name} waved at you 👋`,
-          body: 'Open Twyne to say hi.',
+          body: 'Open F2S (Find2Some) to say hi.',
           url: '/discover',
           tag: 'reaction',
         },

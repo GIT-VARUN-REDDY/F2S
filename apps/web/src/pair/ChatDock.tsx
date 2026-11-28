@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { GAME_META, ICEBREAKERS, MESSAGE_MAX, type MessageDTO } from '@twyne/shared';
+import { GAME_META, ICEBREAKERS, MESSAGE_MAX, type MessageDTO } from '@f2s/shared';
 import { clock, cx, dayLabel, timeOfDay } from '../lib/format';
 import { useMedia } from '../lib/media';
 import { navigate } from '../lib/router';

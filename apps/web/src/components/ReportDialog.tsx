@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { REPORT_REASONS, type ReportReason } from '@twyne/shared';
+import { REPORT_REASONS, type ReportReason } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { useToast } from '../state/toast';
 import { Button, Field, Modal } from '../ui/kit';

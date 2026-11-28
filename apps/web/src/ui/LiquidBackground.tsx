@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTheme, type Theme } from '../lib/theme';
 
 /**
- * Twyne's signature: two liquid strands (tide and ember) that twist around each other, with a warped
+ * F2S (Find2Some)'s signature: two liquid strands (tide and ember) that twist around each other, with a warped
  * aurora behind them. The whole thing is one fragment shader over a fullscreen triangle, rendered at
  * reduced resolution (it is soft by design), paused when the tab is hidden, and frozen under
  * prefers-reduced-motion. If WebGL is unavailable the CSS gradient on <body> remains.

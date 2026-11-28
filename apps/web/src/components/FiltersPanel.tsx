@@ -1,4 +1,4 @@
-import { GENDERS, GENDER_LABEL, INTERESTS, MAX_AGE, MIN_AGE, type DiscoverFilters, type Gender } from '@twyne/shared';
+import { GENDERS, GENDER_LABEL, INTERESTS, MAX_AGE, MIN_AGE, type DiscoverFilters, type Gender } from '@f2s/shared';
 import { Button, Chip, Field, RangeSlider, SingleSlider, Toggle } from '../ui/kit';
 import { Link } from '../lib/router';
 
@@ -12,7 +12,7 @@ export const DEFAULT_FILTERS: DiscoverFilters = {
   verified: false,
 };
 
-const KEY = 'twyne-filters';
+const KEY = 'f2s-filters';
 
 export function loadFilters(): DiscoverFilters {
   try {

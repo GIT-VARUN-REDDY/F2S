@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { NotificationDTO } from '@twyne/shared';
+import type { NotificationDTO } from '@f2s/shared';
 import { timeAgo } from '../lib/format';
 import { notificationText } from '../lib/notifText';
 import { useLive } from '../state/live';

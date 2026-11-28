@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { idSchema } from '@twyne/shared';
+import { idSchema } from '@f2s/shared';
 import { destroyAssets, signedPrivateUrl } from '../config/cloudinary';
 import { asyncHandler, notFound } from '../lib/errors';
 import { notify } from '../lib/notify';

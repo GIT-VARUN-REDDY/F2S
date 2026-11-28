@@ -10,7 +10,7 @@ import {
   type ProfileDTO,
   type ReactionKind,
   type UserLite,
-} from '@twyne/shared';
+} from '@f2s/shared';
 import { imageUrls } from '../config/cloudinary';
 import type { IPhoto, IUser } from '../models/User';
 import type { INotification } from '../models/Content';

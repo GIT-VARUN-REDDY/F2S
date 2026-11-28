@@ -1,6 +1,6 @@
-# Twyne
+# F2S — Find2Some
 
-**Twyne** (as in *entwine*: two people become one thread) introduces you to one real person at a time. Once two people pair, they share a private space: two-player games, a shared browser that both of them see, a whiteboard, watch-together, chat, and voice or video calls.
+**F2S (Find2Some)** introduces you to one real person at a time. Once two people pair, they share a private space: two-player games, a shared browser that both of them see, a whiteboard, watch-together, chat, and voice or video calls.
 
 - **Stack:** MongoDB · Express · React · Node (TypeScript throughout), Socket.IO, Cloudinary, WebRTC, Playwright
 - **Look:** a liquid WebGL wave background, glass surfaces, dark and light themes, one design system across every screen
@@ -81,7 +81,7 @@ The first run of the browser worker needs Chromium: `npx playwright-core install
 npm run typecheck        # all workspaces
 npm test                 # shared, API helpers, browser-worker guard/keys/session
 npm run build            # production builds
-npm run build:seo -w @twyne/web   # build the web app and write prerendered HTML for the public pages
+npm run build:seo -w @f2s/web   # build the web app and write prerendered HTML for the public pages
 node scripts/make-assets.mjs      # regenerate og.png and the app icons after a brand change
 ```
 

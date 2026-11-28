@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
-import type { LoginInput, MeDTO, RegisterInput } from '@twyne/shared';
+import type { LoginInput, MeDTO, RegisterInput } from '@f2s/shared';
 import { ApiError, endpoints, setSessionExpiredHandler } from '../lib/api';
 
 interface AuthApi {
@@ -28,7 +28,7 @@ interface AuthApi {
 
 const Ctx = createContext<AuthApi | null>(null);
 
-const REF_KEY = 'twyne-ref';
+const REF_KEY = 'f2s-ref';
 
 /** An invite code only matters on the first visit, so remember it across the signup flow. */
 export function captureReferral() {

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { blockSchema, idSchema, reportSchema } from '@twyne/shared';
+import { blockSchema, idSchema, reportSchema } from '@f2s/shared';
 import { asyncHandler, badRequest, notFound } from '../lib/errors';
 import { endPair } from '../lib/pairing';
 import { toLite } from '../lib/serialize';

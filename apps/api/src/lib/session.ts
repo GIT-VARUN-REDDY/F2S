@@ -4,8 +4,8 @@ import { RefreshToken } from '../models/Social';
 import { randomToken, sha256 } from './ids';
 import { signAccessToken } from './tokens';
 
-export const ACCESS_COOKIE = 'twyne_at';
-export const REFRESH_COOKIE = 'twyne_rt';
+export const ACCESS_COOKIE = 'f2s_at';
+export const REFRESH_COOKIE = 'f2s_rt';
 
 const base: CookieOptions = {
   httpOnly: true,

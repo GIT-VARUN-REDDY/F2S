@@ -27,7 +27,7 @@ export function Logo({ size = 30 }: { size?: number }) {
       <LogoMark size={size} />
       <span className="logo__text">
         <span className="logo__word">F2S</span>
-        <span className="logo__sub">Find 2 Some</span>
+        <span className="logo__sub">Find2Some</span>
       </span>
     </span>
   );

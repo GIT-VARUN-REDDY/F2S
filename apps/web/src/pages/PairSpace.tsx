@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EMOJI_BURSTS, MOODS } from '@twyne/shared';
+import { EMOJI_BURSTS, MOODS } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { cx, daysTogether, plural } from '../lib/format';
 import { Link, navigate, useSearchParams } from '../lib/router';

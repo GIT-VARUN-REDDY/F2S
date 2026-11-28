@@ -5,7 +5,7 @@ import {
   settingsSchema,
   verificationSubmitSchema,
   type ProfileUpdateInput,
-} from '@twyne/shared';
+} from '@f2s/shared';
 import { destroyAssets } from '../config/cloudinary';
 import { env } from '../config/env';
 import { asyncHandler, badRequest, conflict } from '../lib/errors';
@@ -25,7 +25,7 @@ profileRouter.put(
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const input = req.body as ProfileUpdateInput;
-    const folder = `twyne/profiles/${user._id}`;
+    const folder = `f2s/profiles/${user._id}`;
 
     const ids = input.photos.map((p) => p.publicId);
     if (new Set(ids).size !== ids.length) throw badRequest('Duplicate photos', 'BAD_PHOTO');
@@ -100,7 +100,7 @@ profileRouter.post(
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const { publicId } = req.body as { publicId: string };
-    if (!ownsPublicId(publicId, `twyne/selfies/${user._id}`)) throw badRequest('Invalid selfie', 'BAD_PHOTO');
+    if (!ownsPublicId(publicId, `f2s/selfies/${user._id}`)) throw badRequest('Invalid selfie', 'BAD_PHOTO');
     if (user.verification.status === 'verified') throw conflict('You are already verified', 'ALREADY_VERIFIED');
 
     user.verification.status = 'pending';

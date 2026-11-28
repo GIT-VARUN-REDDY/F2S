@@ -1,4 +1,4 @@
-import type { NotificationDTO } from '@twyne/shared';
+import type { NotificationDTO } from '@f2s/shared';
 
 /** One place that words every notification, so the bell, toasts and push all say the same thing. */
 export function notificationText(n: NotificationDTO): string {
@@ -15,6 +15,6 @@ export function notificationText(n: NotificationDTO): string {
     case 'unpaired':
       return `${who} ended your pair`;
     case 'system':
-      return n.data.message ?? 'Update from Twyne';
+      return n.data.message ?? 'Update from F2S';
   }
 }

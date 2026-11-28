@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { idSchema, type NotificationList } from '@twyne/shared';
+import { idSchema, type NotificationList } from '@f2s/shared';
 import { asyncHandler } from '../lib/errors';
 import { toNotification } from '../lib/serialize';
 import { requireAuth } from '../middleware/auth';
