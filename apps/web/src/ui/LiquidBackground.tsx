@@ -139,12 +139,15 @@ export function LiquidBackground() {
     const U = { res: u('uRes'), time: u('uTime'), mouse: u('uMouse'), bg: u('uBg'), a: u('uA'), b: u('uB'), x: u('uX'), light: u('uLight') };
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let scale = 0.5;
+    let scale = 1;
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
     const resize = () => {
-      scale = Math.min(window.devicePixelRatio || 1, 1.5) * 0.5;
-      canvas.width = Math.max(2, Math.ceil(window.innerWidth * scale));
-      canvas.height = Math.max(2, Math.ceil(window.innerHeight * scale));
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width || window.innerWidth;
+      const h = rect.height || window.innerHeight;
+      scale = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(2, Math.ceil(w * scale));
+      canvas.height = Math.max(2, Math.ceil(h * scale));
       gl.viewport(0, 0, canvas.width, canvas.height);
       mouse.x = mouse.tx = canvas.width * 0.7;
       mouse.y = mouse.ty = canvas.height * 0.5;
