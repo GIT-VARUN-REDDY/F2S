@@ -64,6 +64,17 @@ body {
   overflow-x: clip;
 }
 
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
 #root {
   position: relative;
   z-index: var(--z-content);
