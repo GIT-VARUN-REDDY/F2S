@@ -2,11 +2,10 @@ import { useEffect, useRef } from 'react';
 import { useTheme, type Theme } from '../lib/theme';
 
 /**
- * F2S (Find2Some) atmospheric WebGL backdrop:
- * A calm, layered volumetric mesh aurora using true 2D simplex noise,
- * slow curl-like domain warping, delicate silk light-caustic ribbons,
- * and subtle pointer-responsive luminescence — tuned for effortless text legibility
- * across both dark cosmic obsidian and light porcelain-silk themes.
+ * F2S (Find2Some) signature WebGL backdrop:
+ * Normal-mapped 3D liquid-silk heightfield with dual studio area lights,
+ * Fresnel rim highlights, thin-film Tide/Violet/Ember iridescence,
+ * interactive cursor light + gentle fluid distortion, and parallax depth motes.
  */
 
 const VERT = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
@@ -19,7 +18,6 @@ uniform vec2 uMouse;
 uniform vec3 uBg, uBg2, uA, uB, uX;
 uniform float uLight;
 
-// True 2D Simplex Noise (Ashima Arts) — artifact-free organic flow
 vec3 mod289(vec3 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec2 mod289(vec2 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec3 permute(vec3 x){ return mod289(((x * 34.0) + 1.0) * x); }
@@ -47,20 +45,53 @@ float snoise(vec2 v){
   return 130.0 * dot(m, g);
 }
 
+float hash21(vec2 p){
+  p = fract(p * vec2(234.34, 435.345));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
 float fbm(vec2 p){
   float v = 0.0;
-  float a = 0.52;
+  float a = 0.54;
   mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     v += a * snoise(p);
-    p = rot * p * 1.95 + vec2(13.7, 7.3);
-    a *= 0.48;
+    p = rot * p * 1.92 + vec2(11.3, 6.7);
+    a *= 0.46;
   }
   return v;
 }
 
-float dither(vec2 p){
-  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+// Continuous 3D liquid-silk elevation field
+float surface(vec2 p, float t, vec2 m){
+  // Pointer gentle fluid displacement
+  vec2 dm = p - m;
+  float md = dot(dm, dm);
+  vec2 mp = p + normalize(dm + vec2(1e-4)) * (0.045 * exp(-md * 3.8));
+
+  float w1 = fbm(mp * 0.95 + vec2(t * 0.42, -t * 0.28));
+  float w2 = fbm(mp * 1.35 + vec2(-w1 * 0.65 - t * 0.31, w1 * 0.55 + t * 0.24));
+
+  // Diagonal undulating silk ridges
+  float waveA = sin(mp.x * 1.85 + mp.y * 1.45 + w1 * 3.1 + t * 0.95);
+  float waveB = cos(mp.x * 1.20 - mp.y * 2.15 + w2 * 2.7 - t * 0.72);
+  float ridge = smoothstep(-0.85, 0.85, 0.55 * waveA + 0.45 * waveB);
+
+  return w1 * 0.34 + w2 * 0.24 + ridge * 0.42 - 0.12 * exp(-md * 4.5);
+}
+
+// Subtle bokeh depth motes
+float sparks(vec2 uv, float scale, float t){
+  vec2 gv = fract(uv * scale) - 0.5;
+  vec2 id = floor(uv * scale);
+  float n = hash21(id);
+  if (n < 0.86) return 0.0;
+  vec2 offs = vec2(sin(n * 63.1 + t * 0.7), cos(n * 31.7 + t * 0.5)) * 0.26;
+  float d = length(gv - offs);
+  float size = mix(0.015, 0.055, fract(n * 17.3));
+  float pulse = 0.55 + 0.45 * sin(t * (1.2 + fract(n * 9.1) * 2.0) + n * 40.0);
+  return smoothstep(size, 0.0, d) * pulse;
 }
 
 void main(){
@@ -69,65 +100,78 @@ void main(){
   vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
   vec2 m = (uMouse / uRes - 0.5) * vec2(aspect, 1.0);
 
-  float t = uTime * 0.042;
+  float t = uTime * 0.16;
 
-  // Gentle ambient parallax shift + soft pointer aura
-  vec2 drift = m * 0.065;
-  vec2 sp = p * 0.88 - drift;
+  // Finite-difference surface normal for physical 3D light reflection
+  float eps = 0.016;
+  float h0 = surface(p, t, m);
+  float hx = surface(p + vec2(eps, 0.0), t, m);
+  float hy = surface(p + vec2(0.0, eps), t, m);
 
-  // Two-stage fluid domain warp for silky aurora curtains
-  vec2 q = vec2(
-    fbm(sp * 1.15 + vec2(t * 0.85, -t * 0.45)),
-    fbm(sp * 1.15 + vec2(4.2 - t * 0.55, 1.9 + t * 0.7))
-  );
-  vec2 r = vec2(
-    fbm(sp * 1.35 + q * 1.3 + vec2(-t * 0.6, t * 0.4)),
-    fbm(sp * 1.35 + q * 1.3 + vec2(8.1 + t * 0.5, 3.4))
-  );
+  float relief = mix(1.45, 0.95, uLight);
+  vec3 N = normalize(vec3((h0 - hx) / eps * relief, (h0 - hy) / eps * relief, 1.0));
+  vec3 V = normalize(vec3(-p * 0.25, 1.0));
 
-  // Diagonal silk flow tilted gracefully (avoids harsh horizontal bands behind hero copy)
-  float flow = dot(p + r * 0.34, vec2(0.55, 0.83));
+  float ndotv = clamp(dot(N, V), 0.0, 1.0);
+  float fresnel = pow(max(1.0 - ndotv, 1e-4), 2.8);
 
-  // Soft depth base gradient
-  float depthGrad = smoothstep(-0.7, 0.9, uv.y * 0.75 + uv.x * 0.25);
-  vec3 col = mix(uBg, uBg2, depthGrad);
+  // Studio key & rim lighting setup
+  vec3 L1 = normalize(vec3(0.68, 0.54, 0.64));   // Tide cool studio key (top-right)
+  vec3 L2 = normalize(vec3(-0.74, -0.42, 0.52)); // Ember warm rim (lower-left)
+  vec3 L3 = normalize(vec3(m.x - p.x, m.y - p.y, 0.65)); // Interactive cursor spotlight
 
-  // Volumetric color wells (Tide, Cross Violet, Ember) smoothly sculpted in space
-  float nA = smoothstep(-0.25, 0.68, fbm(sp * 0.9 + r * 0.85 + vec2(1.4, t * 0.4)));
-  float nB = smoothstep(-0.22, 0.70, fbm(sp * 0.95 - q * 0.8 + vec2(6.3, -t * 0.35)));
-  float nX = smoothstep(-0.15, 0.72, 0.5 + 0.5 * sin(flow * 2.1 + r.x * 2.4 - t * 2.0));
+  vec3 H1 = normalize(L1 + V);
+  vec3 H2 = normalize(L2 + V);
+  vec3 H3 = normalize(L3 + V);
 
-  // Asymmetric luminous framing: richer energy toward the right/upper-diagonal preview & periphery
-  float focusAura = exp(-dot(p - vec2(0.32 * aspect, 0.08), p - vec2(0.32 * aspect, 0.08)) * 1.25);
-  float cornerGlow = exp(-dot(p - vec2(-0.36 * aspect, -0.34), p - vec2(-0.36 * aspect, -0.34)) * 1.1);
-  float atmosphere = 0.48 + 0.52 * max(focusAura, cornerGlow * 0.85);
+  float diff1 = max(dot(N, L1), 0.0);
+  float diff2 = max(dot(N, L2), 0.0);
+  float spec1 = pow(max(dot(N, H1), 1e-4), 42.0);
+  float spec2 = pow(max(dot(N, H2), 1e-4), 26.0);
 
-  float meshStrength = mix(0.28, 0.22, uLight) * atmosphere;
-  col = mix(col, uA, nA * meshStrength);
-  col = mix(col, uB, nB * meshStrength);
-  col = mix(col, uX, nX * meshStrength * 0.85);
+  float mDist = length(p - m);
+  float mFalloff = exp(-mDist * mDist * 2.4);
+  float spec3 = pow(max(dot(N, H3), 1e-4), 28.0) * mFalloff;
 
-  // Subtle folded silk caustic filaments (glass-like atmospheric depth, never harsh lines)
-  float fold1 = exp(-pow(abs(sin(flow * 2.6 + q.y * 2.2 + t * 1.6)) * 4.5, 2.0));
-  float fold2 = exp(-pow(abs(cos(flow * 1.9 - r.x * 2.5 - t * 1.2)) * 5.2, 2.0));
-  vec3 silkTint = mix(uA, uB, smoothstep(-0.4, 0.5, q.x));
-  silkTint = mix(silkTint, uX, 0.38);
+  // Thin-film iridescent blend driven by surface slope + elevation
+  float phase = clamp(0.5 + 0.5 * (N.x * 0.8 + N.y * 0.6 + h0 * 0.9), 0.0, 1.0);
+  vec3 irid = mix(uA, uX, smoothstep(0.15, 0.58, phase));
+  irid = mix(irid, uB, smoothstep(0.45, 0.92, phase));
 
-  float causticAlpha = mix(0.11, 0.075, uLight);
-  col += silkTint * (fold1 * 0.65 + fold2 * 0.5) * causticAlpha * (0.65 + 0.35 * focusAura);
+  // Base obsidian/porcelain satin body
+  vec3 col = mix(uBg, uBg2, smoothstep(0.1, 0.95, h0 + 0.35));
 
-  // Gentle breathing cursor illumination (halo radius tuned for subtle luxury feel)
-  float cursorGlow = exp(-dot(p - m, p - m) * 2.8);
-  vec3 cursorTint = mix(uA, uX, 0.45);
-  col += cursorTint * cursorGlow * mix(0.085, 0.045, uLight);
+  // Subsurface iridescent color absorption along lit slopes
+  float silkMask = smoothstep(0.08, 0.92, h0 * 0.7 + 0.45);
+  col = mix(col, mix(uBg2, irid, mix(0.62, 0.42, uLight)), silkMask * (0.30 + 0.42 * (diff1 * 0.6 + diff2 * 0.4)));
 
-  // Clean editorial vignette so peripheral edges feel grounded
-  float edgeDist = length((uv - 0.5) * vec2(1.05, 1.15));
-  float vig = smoothstep(0.95, 0.18, edgeDist);
-  col = mix(uBg, col, 0.58 + 0.42 * vig);
+  // Fresnel rim glow catches Tide + Violet + Ember on curved crests
+  vec3 rimTint = mix(uA, uB, smoothstep(-0.5, 0.5, N.x - N.y * 0.5));
+  col += mix(rimTint, uX, 0.25) * fresnel * mix(0.68, 0.34, uLight);
 
-  // Ultra-fine dithering prevents 8-bit gradient banding
-  col += (dither(gl_FragCoord.xy + fract(uTime)) / 255.0) * 1.8;
+  // Crisp studio specular sheen (dark: luminous glass-metal; light: pearlescent satin)
+  vec3 specCol1 = mix(mix(uA, vec3(1.0), 0.48), vec3(1.0), uLight);
+  vec3 specCol2 = mix(mix(uB, vec3(1.0), 0.38), mix(uB, vec3(1.0), 0.72), uLight);
+  col += specCol1 * spec1 * mix(0.52, 0.40, uLight);
+  col += specCol2 * spec2 * mix(0.40, 0.24, uLight);
+  col += mix(uX, vec3(1.0), 0.45) * spec3 * mix(0.32, 0.16, uLight);
+
+  // Subtle volumetric dust motes scrolling gently with parallax
+  float star = sparks(p + vec2(0.0, -uTime * 0.012) - m * 0.04, 7.5, uTime);
+  star += 0.6 * sparks(p * 1.4 + vec2(2.3, -uTime * 0.008) - m * 0.02, 11.0, uTime + 10.0);
+  col += mix(vec3(0.85, 0.92, 1.0), uX, 0.35) * star * mix(0.22, 0.08, uLight) * (0.4 + 0.6 * fresnel);
+
+  // Editorial framing: subtle dark calm behind left headline, richer depth across right stage
+  float textSafe = exp(-dot((p - vec2(-0.42 * aspect, 0.05)) * vec2(0.78, 1.05), (p - vec2(-0.42 * aspect, 0.05)) * vec2(0.78, 1.05)) * 2.2);
+  col = mix(col, mix(uBg, col, mix(0.56, 0.72, uLight)), textSafe * 0.72);
+
+  // Soft outer vignette
+  float vig = smoothstep(1.05, 0.22, length((uv - 0.5) * vec2(1.08, 1.15)));
+  col = mix(uBg, col, 0.65 + 0.35 * vig);
+
+  // Blue-noise-like dither
+  float d = (hash21(gl_FragCoord.xy + fract(uTime * 13.7)) - 0.5) / 255.0;
+  col += d * 2.2;
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
@@ -140,19 +184,19 @@ const hex = (h: string): [number, number, number] => [
 
 const PALETTE: Record<Theme, { bg: string; bg2: string; a: string; b: string; x: string; light: number }> = {
   dark: {
-    bg: '#070614',
-    bg2: '#111030',
-    a: '#2cd4c4',
-    b: '#e85d82',
-    x: '#7d68f2',
+    bg: '#060512',
+    bg2: '#131136',
+    a: '#46e3d2',
+    b: '#ff7e95',
+    x: '#9a86ff',
     light: 0,
   },
   light: {
     bg: '#f4f6fc',
-    bg2: '#e9ecfa',
-    a: '#78ded3',
-    b: '#f4a9bd',
-    x: '#a99bf9',
+    bg2: '#e4e8fa',
+    a: '#4ed9ca',
+    b: '#f48fa9',
+    x: '#9483fb',
     light: 1,
   },
 };
@@ -241,7 +285,7 @@ export function LiquidBackground() {
     const draw = (now: number) => {
       const pal = PALETTE[themeRef.current];
       gl.uniform2f(U.res, canvas.width, canvas.height);
-      gl.uniform1f(U.time, reduced ? 18 : (now - t0) / 1000);
+      gl.uniform1f(U.time, reduced ? 16 : (now - t0) / 1000);
       gl.uniform2f(U.mouse, mouse.x, mouse.y);
       gl.uniform3f(U.bg, ...hex(pal.bg));
       gl.uniform3f(U.bg2, ...hex(pal.bg2));
@@ -256,8 +300,8 @@ export function LiquidBackground() {
     let raf = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      mouse.x += (mouse.tx - mouse.x) * 0.05;
-      mouse.y += (mouse.ty - mouse.y) * 0.05;
+      mouse.x += (mouse.tx - mouse.x) * 0.055;
+      mouse.y += (mouse.ty - mouse.y) * 0.055;
       draw(now);
     };
 
@@ -296,7 +340,6 @@ export function LiquidBackground() {
     };
   }, []);
 
-  // A frozen (reduced-motion) frame still needs to follow the theme.
   useEffect(() => redrawRef.current?.(), [theme]);
 
   return (
