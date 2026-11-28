@@ -79,6 +79,36 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, []);
 
+  /* Live specular meniscus light tracking across 3D liquid glass cards & buttons. */
+  useEffect(() => {
+    if (window.matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches) return;
+    let raf = 0;
+    let pending: { el: HTMLElement; x: number; y: number } | null = null;
+    const flush = () => {
+      raf = 0;
+      if (!pending) return;
+      const { el, x, y } = pending;
+      pending = null;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      el.style.setProperty('--gx', `${(((x - rect.left) / rect.width) * 100).toFixed(1)}%`);
+      el.style.setProperty('--gy', `${(((y - rect.top) / rect.height) * 100).toFixed(1)}%`);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      const target = e.target as HTMLElement | null;
+      const glass = target?.closest<HTMLElement>('.glass, .btn--glass');
+      if (!glass) return;
+      pending = { el: glass, x: e.clientX, y: e.clientY };
+      if (!raf) raf = window.requestAnimationFrame(flush);
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, []);
+
   let body: ReactNode;
   if (!route) {
     body = <NotFound />;

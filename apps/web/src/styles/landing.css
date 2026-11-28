@@ -53,8 +53,16 @@
 .preview {
   position: relative;
   border-radius: var(--r-xl);
-  padding: 18px;
+  padding: 20px;
   transform: rotate(-1.2deg);
+  transition:
+    transform 460ms cubic-bezier(0.22, 1.32, 0.36, 1),
+    box-shadow 420ms var(--ease);
+}
+@media (hover: hover) {
+  .preview:hover {
+    transform: rotate(0deg) translateY(-5px) scale(1.012);
+  }
 }
 .preview__bar {
   display: flex;
