@@ -178,6 +178,8 @@ export const strokeSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   size: z.number().min(1).max(40),
   points: z.array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])).min(1).max(200),
+  kind: z.enum(['stroke', 'fill']).optional(),
+  brush: z.enum(['pen', 'marker', 'neon', 'eraser']).optional(),
   done: z.boolean().optional(),
 });
 

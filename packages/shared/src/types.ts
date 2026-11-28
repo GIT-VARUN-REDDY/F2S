@@ -210,6 +210,7 @@ export type CallEndReason = 'ended' | 'declined' | 'cancelled' | 'missed' | 'fai
 export type SignalData =
   | { kind: 'offer'; sdp: string }
   | { kind: 'answer'; sdp: string }
+  | { kind: 'restart' }
   | {
       kind: 'candidate';
       candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null; usernameFragment?: string | null };
@@ -225,12 +226,16 @@ export interface GameInviteDTO {
   at: number;
 }
 
+export type BoardBrush = 'pen' | 'marker' | 'neon' | 'eraser';
+
 export interface StrokeChunk {
   id: string;
   color: string;
   size: number;
   /** Normalised 0..1 in both axes. */
   points: Array<[number, number]>;
+  kind?: 'stroke' | 'fill';
+  brush?: BoardBrush;
   by?: string;
   done?: boolean;
 }

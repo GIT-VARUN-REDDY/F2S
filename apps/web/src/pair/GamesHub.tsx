@@ -7,9 +7,14 @@ import { useLive } from '../state/live';
 import { useToast } from '../state/toast';
 import { Button, Modal, Spinner } from '../ui/kit';
 import { Icon } from '../ui/icons';
+import { BattleshipBoard } from './games/BattleshipBoard';
+import { CheckersBoard } from './games/CheckersBoard';
 import { Connect4Board } from './games/Connect4Board';
 import { ChessBoard } from './games/ChessBoard';
+import { DotsBoard } from './games/DotsBoard';
+import { MancalaBoard } from './games/MancalaBoard';
 import { PongBoard } from './games/PongBoard';
+import { ReversiBoard } from './games/ReversiBoard';
 import { TicTacToeBoard } from './games/TicTacToeBoard';
 
 type Tone = 'turn' | 'wait' | 'win' | 'lose' | 'draw';
@@ -33,6 +38,11 @@ function describe(s: GameSnapshot, me: PlayerIdx, partner: string): { text: stri
   switch (s.type) {
     case 'tictactoe':
     case 'connect4':
+    case 'reversi':
+    case 'checkers':
+    case 'dots':
+    case 'mancala':
+    case 'battleship':
       return s.state.turn === me ? { text: 'Your turn', tone: 'turn' } : { text: `${partner}'s turn`, tone: 'wait' };
     case 'chess': {
       const mine = (s.state.turn === 'w' ? 0 : 1) === me;
@@ -49,6 +59,11 @@ const SIDES: Record<GameType, [string, string]> = {
   connect4: ['Tide discs', 'Ember discs'],
   chess: ['White', 'Black'],
   pong: ['Left paddle', 'Right paddle'],
+  reversi: ['Tide discs', 'Ember discs'],
+  checkers: ['Tide pieces', 'Ember pieces'],
+  dots: ['◆ Tide', '● Ember'],
+  mancala: ['Bottom row', 'Top row'],
+  battleship: ['Admiral 1', 'Admiral 2'],
 };
 
 /* ------------------------------------------------------------------ */
@@ -75,6 +90,16 @@ function GameBoard({
       return <ChessBoard state={snapshot.state} me={me} onMove={onMove} />;
     case 'pong':
       return <PongBoard state={snapshot.state} me={me} names={names} onInput={onPong} />;
+    case 'reversi':
+      return <ReversiBoard state={snapshot.state} me={me} onMove={onMove} />;
+    case 'checkers':
+      return <CheckersBoard state={snapshot.state} me={me} onMove={onMove} />;
+    case 'dots':
+      return <DotsBoard state={snapshot.state} me={me} onMove={onMove} />;
+    case 'mancala':
+      return <MancalaBoard state={snapshot.state} me={me} onMove={onMove} />;
+    case 'battleship':
+      return <BattleshipBoard state={snapshot.state} me={me} onMove={onMove} />;
   }
 }
 
@@ -310,6 +335,11 @@ function isTurn(s: GameSnapshot, idx: number): boolean {
   switch (s.type) {
     case 'tictactoe':
     case 'connect4':
+    case 'reversi':
+    case 'checkers':
+    case 'dots':
+    case 'mancala':
+    case 'battleship':
       return s.state.turn === idx;
     case 'chess':
       return (s.state.turn === 'w' ? 0 : 1) === idx;

@@ -1,16 +1,22 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { clock, cx } from '../lib/format';
+import { useLocation } from '../lib/router';
 import { useCallState, useLive } from '../state/live';
-import { Avatar, IconButton } from '../ui/kit';
+import { Avatar, Button, IconButton, Modal } from '../ui/kit';
 
-/** Attaches a MediaStream to a media element (React can't set srcObject declaratively). */
-function useStream(ref: RefObject<HTMLMediaElement | null>, stream: MediaStream | null) {
+type Corner = 'tr' | 'tl' | 'br' | 'bl';
+const CORNERS: readonly Corner[] = ['tr', 'tl', 'br', 'bl'];
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+
+/** Attaches a MediaStream whenever the media element mounts or the stream changes. */
+function useAttachedStream(stream: MediaStream | null) {
+  const [el, setEl] = useState<HTMLVideoElement | null>(null);
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
-    el.srcObject = stream;
+    if (el.srcObject !== stream) el.srcObject = stream;
     if (stream) void el.play().catch(() => undefined);
-  }, [ref, stream]);
+  }, [el, stream]);
+  return setEl;
 }
 
 function useElapsed(startedAt: number | null): string {
@@ -24,6 +30,17 @@ function useElapsed(startedAt: number | null): string {
   return startedAt ? clock(Math.max(0, Math.floor((now - startedAt) / 1000))) : '0:00';
 }
 
+function cornerPoint(corner: Corner, cw: number, ch: number, pw: number, ph: number, barH: number) {
+  const pad = 14;
+  const maxX = Math.max(pad, cw - pw - pad);
+  const topY = corner === 'tl' ? 68 : pad;
+  const bottomY = Math.max(topY, ch - ph - Math.max(76, barH + 12));
+  return {
+    x: corner === 'tl' || corner === 'bl' ? pad : maxX,
+    y: corner === 'tl' || corner === 'tr' ? topY : bottomY,
+  };
+}
+
 /**
  * Ringing, connecting and in-call UI. The call lives in a floating window rather than a modal so
  * people can keep playing, browsing or drawing while they talk.
@@ -31,88 +48,451 @@ function useElapsed(startedAt: number | null): string {
 export function CallOverlay() {
   const call = useCallState();
   const { pair } = useLive();
+  const { pathname, search } = useLocation();
   const [expanded, setExpanded] = useState(false);
-  const remote = useRef<HTMLVideoElement>(null);
-  const local = useRef<HTMLVideoElement>(null);
-  useStream(remote, call.remoteStream);
-  useStream(local, call.localStream);
+  const [leavePrompt, setLeavePrompt] = useState(false);
+  const [remotePortrait, setRemotePortrait] = useState(false);
+  const [corner, setCorner] = useState<Corner>('tr');
+  const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+
+  const callRef = useRef<HTMLElement>(null);
+  const localWrapRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const prevRect = useRef<DOMRect | null>(null);
+  const phaseRef = useRef(call.phase);
+  phaseRef.current = call.phase;
+  const expandedRef = useRef(false);
+  const pushedHistory = useRef(false);
+  const guardArmedRef = useRef(false);
+  const leavingRef = useRef(false);
+  const dragRef = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    curX: number;
+    curY: number;
+    lastX: number;
+    lastY: number;
+    lastT: number;
+    vx: number;
+    vy: number;
+  } | null>(null);
+
+  const setRemoteEl = useAttachedStream(call.remoteStream);
+  const setLocalEl = useAttachedStream(call.localStream);
   const elapsed = useElapsed(call.startedAt);
 
+  const captureRect = useCallback(() => {
+    prevRect.current = callRef.current?.getBoundingClientRect() ?? null;
+  }, []);
+
+  const expand = useCallback(() => {
+    if (expandedRef.current) return;
+    captureRect();
+    expandedRef.current = true;
+    if (!pushedHistory.current) {
+      window.history.pushState({ f2sCallFull: true }, '');
+      pushedHistory.current = true;
+    }
+    setExpanded(true);
+  }, [captureRect]);
+
+  const minimize = useCallback(() => {
+    if (!expandedRef.current) return;
+    captureRect();
+    expandedRef.current = false;
+    setDragPos(null);
+    dragRef.current = null;
+    setExpanded(false);
+    if (pushedHistory.current) {
+      pushedHistory.current = false;
+      window.history.back();
+    }
+  }, [captureRect]);
+
+  const stayInCall = useCallback(() => {
+    setLeavePrompt(false);
+  }, []);
+
+  const confirmLeave = useCallback(() => {
+    leavingRef.current = true;
+    guardArmedRef.current = false;
+    setLeavePrompt(false);
+    call.hangup();
+    window.history.back();
+  }, [call]);
+
+  /* Arm a root history guard while in a call so pressing Back to leave the site warns first. */
   useEffect(() => {
-    if (call.phase === 'idle') setExpanded(false);
+    if (call.phase === 'idle' || leavePrompt || leavingRef.current) return;
+    const st = window.history.state as { f2sRoot?: boolean; f2sCallGuard?: boolean; f2sCallFull?: boolean } | null;
+    if (st?.f2sRoot && !st.f2sCallGuard) {
+      window.history.pushState({ ...st, f2sCallGuard: true }, '');
+      guardArmedRef.current = true;
+    } else if (st?.f2sCallGuard) {
+      guardArmedRef.current = true;
+    } else if (!st?.f2sCallFull) {
+      guardArmedRef.current = false;
+    }
+  }, [call.phase, pathname, search, leavePrompt]);
+
+  /* Back button minimizes fullscreen video first; at app root it prompts before cutting the call. */
+  useEffect(() => {
+    const onPop = () => {
+      if (leavingRef.current) return;
+      if (expandedRef.current) {
+        pushedHistory.current = false;
+        captureRect();
+        expandedRef.current = false;
+        setDragPos(null);
+        dragRef.current = null;
+        setExpanded(false);
+        return;
+      }
+      if (phaseRef.current === 'idle') return;
+      const st = window.history.state as { f2sRoot?: boolean; f2sCallGuard?: boolean } | null;
+      if (st?.f2sCallGuard) {
+        guardArmedRef.current = true;
+        return;
+      }
+      if (guardArmedRef.current && st?.f2sRoot) {
+        guardArmedRef.current = false;
+        setLeavePrompt(true);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && expandedRef.current) minimize();
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [captureRect, minimize]);
+
+  useEffect(() => {
+    if (call.phase !== 'idle') return;
+    expandedRef.current = false;
+    setExpanded(false);
+    setLeavePrompt(false);
+    setRemotePortrait(false);
+    leavingRef.current = false;
+    guardArmedRef.current = false;
+    setDragPos(null);
+    dragRef.current = null;
+    setCorner('tr');
+    if (pushedHistory.current) {
+      pushedHistory.current = false;
+      if ((window.history.state as { f2sCallFull?: boolean } | null)?.f2sCallFull) window.history.back();
+    } else if ((window.history.state as { f2sCallGuard?: boolean } | null)?.f2sCallGuard) {
+      window.history.back();
+    }
   }, [call.phase]);
+
+  /* Liquid FLIP transition between floating mini window and fullscreen. */
+  useLayoutEffect(() => {
+    const el = callRef.current;
+    const first = prevRect.current;
+    prevRect.current = null;
+    if (!el || !first) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const last = el.getBoundingClientRect();
+    if (!last.width || !last.height) return;
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    const sx = first.width / last.width;
+    const sy = first.height / last.height;
+
+    el.style.transition = 'none';
+    el.style.transformOrigin = 'top left';
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+    void el.offsetWidth;
+    el.style.transition = 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 460ms cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transform = 'translate3d(0px, 0px, 0) scale(1, 1)';
+
+    const reset = () => {
+      el.style.transition = '';
+      el.style.transform = '';
+      el.style.transformOrigin = '';
+    };
+    const onEnd = (ev: TransitionEvent) => {
+      if (ev.target !== el || ev.propertyName !== 'transform') return;
+      reset();
+      el.removeEventListener('transitionend', onEnd);
+    };
+    el.addEventListener('transitionend', onEnd);
+    const fallback = window.setTimeout(() => {
+      reset();
+      el.removeEventListener('transitionend', onEnd);
+    }, 520);
+    return () => {
+      window.clearTimeout(fallback);
+      el.removeEventListener('transitionend', onEnd);
+    };
+  }, [expanded]);
+
+  /* Keep the snapped PiP corner aligned to the fullscreen container on layout/resize. */
+  const syncPipCorner = useCallback(() => {
+    const host = callRef.current;
+    const pip = localWrapRef.current;
+    if (!expandedRef.current || !host || !pip) {
+      setPipPos(null);
+      return;
+    }
+    const cw = host.clientWidth;
+    const ch = host.clientHeight;
+    const pw = pip.offsetWidth;
+    const ph = pip.offsetHeight;
+    const barH = barRef.current?.offsetHeight ?? 76;
+    if (!cw || !ch || !pw || !ph) return;
+    setPipPos(cornerPoint(corner, cw, ch, pw, ph, barH));
+  }, [corner]);
+
+  useLayoutEffect(() => {
+    if (!expanded) {
+      setPipPos(null);
+      return;
+    }
+    syncPipCorner();
+    const host = callRef.current;
+    if (!host || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncPipCorner);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [expanded, call.camOn, syncPipCorner]);
+
+  const onPipDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!expanded || !callRef.current || !localWrapRef.current) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const cur =
+      dragPos ??
+      pipPos ??
+      cornerPoint(
+        corner,
+        callRef.current.clientWidth,
+        callRef.current.clientHeight,
+        localWrapRef.current.offsetWidth,
+        localWrapRef.current.offsetHeight,
+        barRef.current?.offsetHeight ?? 76,
+      );
+    dragRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: cur.x,
+      originY: cur.y,
+      curX: cur.x,
+      curY: cur.y,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      vx: 0,
+      vy: 0,
+    };
+    setDragPos(cur);
+  };
+
+  const onPipMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    const host = callRef.current;
+    const pip = localWrapRef.current;
+    if (!d || d.id !== e.pointerId || !host || !pip) return;
+    const pad = 10;
+    const maxX = Math.max(pad, host.clientWidth - pip.offsetWidth - pad);
+    const maxY = Math.max(pad, host.clientHeight - pip.offsetHeight - pad);
+    const nx = clamp(d.originX + (e.clientX - d.startX), pad, maxX);
+    const ny = clamp(d.originY + (e.clientY - d.startY), pad, maxY);
+
+    const now = performance.now();
+    const dt = Math.max(1, now - d.lastT);
+    d.vx = d.vx * 0.5 + ((e.clientX - d.lastX) / dt) * 0.5;
+    d.vy = d.vy * 0.5 + ((e.clientY - d.lastY) / dt) * 0.5;
+    d.lastX = e.clientX;
+    d.lastY = e.clientY;
+    d.lastT = now;
+    d.curX = nx;
+    d.curY = ny;
+    setDragPos({ x: nx, y: ny });
+  };
+
+  const onPipEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    const host = callRef.current;
+    const pip = localWrapRef.current;
+    setDragPos(null);
+    if (!host || !pip) return;
+
+    const cw = host.clientWidth;
+    const ch = host.clientHeight;
+    const pw = pip.offsetWidth;
+    const ph = pip.offsetHeight;
+    const barH = barRef.current?.offsetHeight ?? 76;
+    const projX = d.curX + d.vx * 140;
+    const projY = d.curY + d.vy * 140;
+
+    let best: Corner = corner;
+    let bestDist = Infinity;
+    for (const c of CORNERS) {
+      const pt = cornerPoint(c, cw, ch, pw, ph, barH);
+      const dist = Math.hypot(projX - pt.x, projY - pt.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = c;
+      }
+    }
+    setCorner(best);
+    setPipPos(cornerPoint(best, cw, ch, pw, ph, barH));
+  };
 
   if (call.phase === 'idle' || !pair) return null;
   const partner = pair.partner;
   const video = call.mode === 'video';
   const live = call.phase === 'connecting' || call.phase === 'active';
 
+  const leaveModal = (
+    <Modal
+      open={leavePrompt}
+      onClose={stayInCall}
+      title="Leave this call?"
+      description={`Going back out of F2S will cut your ${video ? 'video' : 'voice'} call with ${partner.name}.`}
+      actions={
+        <>
+          <Button variant="ghost" onClick={stayInCall}>
+            Stay in call
+          </Button>
+          <Button variant="danger" onClick={confirmLeave}>
+            End call &amp; go back
+          </Button>
+        </>
+      }
+    />
+  );
+
   if (call.phase === 'incoming') {
     return (
-      <div className="ring glass glass--solid glass--xl" role="alertdialog" aria-labelledby="ring-title" aria-describedby="ring-sub">
-        <Avatar name={partner.name} photo={partner.photo} size={52} />
-        <div className="grow">
-          <p id="ring-title" className="ring__title">
-            {partner.name}
-          </p>
-          <p id="ring-sub" className="ring__sub">
-            Incoming {video ? 'video' : 'voice'} call
-          </p>
+      <>
+        <div className="ring glass glass--solid glass--xl" role="alertdialog" aria-labelledby="ring-title" aria-describedby="ring-sub">
+          <Avatar name={partner.name} photo={partner.photo} size={52} />
+          <div className="grow">
+            <p id="ring-title" className="ring__title">
+              {partner.name}
+            </p>
+            <p id="ring-sub" className="ring__sub">
+              Incoming {video ? 'video' : 'voice'} call
+            </p>
+          </div>
+          <IconButton icon="phoneOff" label="Decline call" tone="danger" round onClick={call.hangup} />
+          <IconButton icon={video ? 'video' : 'phone'} label="Answer call" tone="glass" round className="ring__answer" onClick={() => void call.accept()} />
         </div>
-        <IconButton icon="phoneOff" label="Decline call" tone="danger" round onClick={call.hangup} />
-        <IconButton icon={video ? 'video' : 'phone'} label="Answer call" tone="glass" round className="ring__answer" onClick={() => void call.accept()} />
-      </div>
+        {leaveModal}
+      </>
     );
   }
 
   if (call.phase === 'calling') {
     return (
-      <div className="ring glass glass--solid glass--xl" role="status" aria-live="polite">
-        <Avatar name={partner.name} photo={partner.photo} size={52} />
-        <div className="grow">
-          <p className="ring__title">Calling {partner.name}…</p>
-          <p className="ring__sub">{video ? 'Video' : 'Voice'} call</p>
+      <>
+        <div className="ring glass glass--solid glass--xl" role="status" aria-live="polite">
+          <Avatar name={partner.name} photo={partner.photo} size={52} />
+          <div className="grow">
+            <p className="ring__title">Calling {partner.name}…</p>
+            <p className="ring__sub">{video ? 'Video' : 'Voice'} call</p>
+          </div>
+          <IconButton icon="phoneOff" label="Cancel call" tone="danger" round onClick={call.hangup} />
         </div>
-        <IconButton icon="phoneOff" label="Cancel call" tone="danger" round onClick={call.hangup} />
-      </div>
+        {leaveModal}
+      </>
     );
   }
 
   const showRemoteVideo = video && call.remoteMedia.video && call.remoteStream;
+  const showLocalVideo = video && call.camOn && !!call.localStream;
+  const activePip = dragPos ?? pipPos;
+  const pipStyle =
+    expanded && activePip
+      ? {
+          transform: `translate3d(${activePip.x}px, ${activePip.y}px, 0) scale(${dragPos ? 1.04 : 1})`,
+        }
+      : undefined;
 
   return (
-    <section
-      className={cx('call glass glass--solid glass--xl', video && 'call--video', expanded && 'call--full')}
-      aria-label={`${video ? 'Video' : 'Voice'} call with ${partner.name}`}
-    >
-      {/* the remote element is always mounted so voice calls are audible too */}
-      <video ref={remote} className={cx('call__remote', !showRemoteVideo && 'is-hidden')} autoPlay playsInline />
+    <>
+      {video ? <div className={cx('call-backdrop', expanded && 'is-on')} aria-hidden="true" onClick={expanded ? minimize : undefined} /> : null}
+      <section
+        ref={callRef}
+        className={cx('call glass glass--solid glass--xl', video && 'call--video', remotePortrait && 'call--remote-portrait', expanded && 'call--full')}
+        aria-label={`${video ? 'Video' : 'Voice'} call with ${partner.name}`}
+      >
+        {/* the remote element is always mounted so voice calls are audible too */}
+        <video
+          ref={setRemoteEl}
+          className={cx('call__remote', !showRemoteVideo && 'is-hidden')}
+          autoPlay
+          playsInline
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            if (v.videoWidth && v.videoHeight) setRemotePortrait(v.videoHeight > v.videoWidth);
+          }}
+          onResize={(e) => {
+            const v = e.currentTarget;
+            if (v.videoWidth && v.videoHeight) setRemotePortrait(v.videoHeight > v.videoWidth);
+          }}
+        />
 
-      {!showRemoteVideo ? (
-        <div className="call__avatar">
-          <Avatar name={partner.name} photo={partner.photo} size={video ? 88 : 40} />
-        </div>
-      ) : null}
+        {!showRemoteVideo ? (
+          <div className="call__avatar">
+            <Avatar name={partner.name} photo={partner.photo} size={video ? 88 : 40} />
+          </div>
+        ) : null}
 
-      {video && call.camOn && call.localStream ? <video ref={local} className="call__local" autoPlay playsInline muted aria-label="Your camera" /> : null}
+        {expanded && video ? (
+          <IconButton icon="minimize" label="Minimize video call" tone="glass" round className="call__min" onClick={minimize} />
+        ) : null}
 
-      <div className="call__bar">
-        <div className="call__who">
-          <span className="call__name truncate">{partner.name}</span>
-          <span className="call__time" aria-live="off">
-            {call.phase === 'connecting' ? 'Connecting…' : elapsed}
-            {!call.remoteMedia.audio && live ? ' · muted' : ''}
-          </span>
+        {showLocalVideo ? (
+          <div
+            ref={localWrapRef}
+            className={cx('call__local-wrap', expanded && 'is-draggable', dragPos && 'is-dragging')}
+            style={pipStyle}
+            onPointerDown={onPipDown}
+            onPointerMove={onPipMove}
+            onPointerUp={onPipEnd}
+            onPointerCancel={onPipEnd}
+          >
+            <video ref={setLocalEl} className={cx('call__local', call.facing === 'environment' && 'is-rear')} autoPlay playsInline muted aria-label="Your camera" />
+          </div>
+        ) : null}
+
+        <div ref={barRef} className="call__bar">
+          <div className="call__who">
+            <span className="call__name truncate">{partner.name}</span>
+            <span className="call__time" aria-live="off">
+              {call.reconnecting ? 'Reconnecting…' : call.phase === 'connecting' ? 'Connecting…' : elapsed}
+              {!call.remoteMedia.audio && live ? ' · muted' : ''}
+            </span>
+          </div>
+          <div className="call__actions">
+            <IconButton icon={call.micOn ? 'mic' : 'micOff'} label={call.micOn ? 'Mute microphone' : 'Unmute microphone'} tone="glass" round on={!call.micOn} onClick={call.toggleMic} aria-pressed={!call.micOn} />
+            {video ? (
+              <IconButton icon={call.camOn ? 'video' : 'videoOff'} label={call.camOn ? 'Turn camera off' : 'Turn camera on'} tone="glass" round on={!call.camOn} onClick={call.toggleCam} aria-pressed={!call.camOn} />
+            ) : null}
+            {video && call.camOn ? (
+              <IconButton icon="flipCam" label="Switch camera" tone="glass" round onClick={() => void call.flipCam()} />
+            ) : null}
+            {video && !expanded ? <IconButton icon="expand" label="Enlarge video" tone="glass" round onClick={expand} /> : null}
+            <IconButton icon="phoneOff" label="End call" tone="danger" round className="call__end" onClick={call.hangup} />
+          </div>
         </div>
-        <div className="call__actions">
-          <IconButton icon={call.micOn ? 'mic' : 'micOff'} label={call.micOn ? 'Mute microphone' : 'Unmute microphone'} tone="glass" round on={!call.micOn} onClick={call.toggleMic} aria-pressed={!call.micOn} />
-          {video ? (
-            <IconButton icon={call.camOn ? 'video' : 'videoOff'} label={call.camOn ? 'Turn camera off' : 'Turn camera on'} tone="glass" round on={!call.camOn} onClick={call.toggleCam} aria-pressed={!call.camOn} />
-          ) : null}
-          {video ? <IconButton icon="expand" label={expanded ? 'Shrink video' : 'Enlarge video'} tone="glass" round onClick={() => setExpanded((e) => !e)} aria-pressed={expanded} /> : null}
-          <IconButton icon="phoneOff" label="End call" tone="danger" round className="call__end" onClick={call.hangup} />
-        </div>
-      </div>
-    </section>
+      </section>
+      {leaveModal}
+    </>
   );
 }

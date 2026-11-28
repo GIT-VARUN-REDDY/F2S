@@ -117,13 +117,28 @@ export const REPORT_REASONS = [
 export type ReportReason = (typeof REPORT_REASONS)[number]['id'];
 export const REPORT_REASON_IDS = REPORT_REASONS.map((r) => r.id) as [ReportReason, ...ReportReason[]];
 
-export const GAME_TYPES = ['tictactoe', 'connect4', 'chess', 'pong'] as const;
+export const GAME_TYPES = [
+  'tictactoe',
+  'connect4',
+  'chess',
+  'pong',
+  'reversi',
+  'checkers',
+  'dots',
+  'mancala',
+  'battleship',
+] as const;
 export type GameType = (typeof GAME_TYPES)[number];
 export const GAME_META: Record<GameType, { label: string; emoji: string; blurb: string; accent: string }> = {
   tictactoe: { label: 'Tic-Tac-Toe', emoji: '⭕', blurb: 'Three in a row. Quick and classic.', accent: 'a' },
   connect4: { label: 'Connect 4', emoji: '🔴', blurb: 'Drop discs, line up four.', accent: 'b' },
   chess: { label: 'Chess', emoji: '♞', blurb: 'Full rules, shared board.', accent: 'a' },
   pong: { label: 'Pong', emoji: '🏓', blurb: 'Real-time rally to 7.', accent: 'b' },
+  reversi: { label: 'Reversi', emoji: '🌗', blurb: 'Flank and flip the board.', accent: 'a' },
+  checkers: { label: 'Checkers', emoji: '⛀', blurb: 'Diagonal jumps & multi-captures.', accent: 'b' },
+  dots: { label: 'Dots & Boxes', emoji: '🟦', blurb: 'Close boxes, steal turns.', accent: 'a' },
+  mancala: { label: 'Mancala', emoji: '🪨', blurb: 'Sow stones, capture the pot.', accent: 'b' },
+  battleship: { label: 'Battleship', emoji: '⚓', blurb: 'Hunt the hidden 7×7 fleet.', accent: 'a' },
 };
 
 export const NOTIFICATION_TYPES = [

@@ -14,7 +14,8 @@ export function createApiSocket(): ApiSocket {
   return io(API_URL || undefined, {
     withCredentials: true,
     transports: ['websocket', 'polling'],
-    reconnectionDelayMax: 6000,
+    reconnectionDelay: 500,
+    reconnectionDelayMax: 4000,
     auth: (cb) => {
       endpoints
         .socketToken()

@@ -15,16 +15,35 @@ interface Call {
   timer: NodeJS.Timeout | null;
 }
 
-const RING_MS = 40_000;
-const DISCONNECT_GRACE_MS = 4_000;
+const RING_MS = 45_000;
+const RING_DISCONNECT_GRACE_MS = 10_000;
+const ACTIVE_DISCONNECT_GRACE_MS = 120_000;
 
 /** One call per pair, held in memory (see README: realtime state is instance-local). */
 const calls = new Map<string, Call>();
-const signalLimiter = createLimiter(80, 200);
+const disconnectTimers = new Map<string, NodeJS.Timeout>();
+const signalLimiter = createLimiter(160, 400);
+
+const clearDisconnectTimer = (pairId: string, userId?: string) => {
+  if (userId) {
+    const key = `${pairId}:${userId}`;
+    const t = disconnectTimers.get(key);
+    if (t) clearTimeout(t);
+    disconnectTimers.delete(key);
+    return;
+  }
+  for (const [k, t] of disconnectTimers.entries()) {
+    if (k.startsWith(`${pairId}:`)) {
+      clearTimeout(t);
+      disconnectTimers.delete(k);
+    }
+  }
+};
 
 const signalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('offer'), sdp: z.string().min(1).max(20_000) }),
   z.object({ kind: z.literal('answer'), sdp: z.string().min(1).max(20_000) }),
+  z.object({ kind: z.literal('restart') }),
   z.object({
     kind: z.literal('candidate'),
     candidate: z.object({
@@ -61,6 +80,7 @@ function endCall(pairId: string, reason: CallEndReason, by: string | null) {
   const c = calls.get(pairId);
   if (!c) return;
   if (c.timer) clearTimeout(c.timer);
+  clearDisconnectTimer(pairId);
   calls.delete(pairId);
   const durationSec = c.startedAt ? Math.round((Date.now() - c.startedAt) / 1000) : 0;
   emitToPair(pairId, 'call:ended', { reason, by, durationSec });
@@ -71,12 +91,18 @@ export function initCalls() {
   onPairEnded((pairId) => {
     const c = calls.get(pairId);
     if (c?.timer) clearTimeout(c.timer);
+    clearDisconnectTimer(pairId);
     calls.delete(pairId);
   });
 }
 
 export function registerCalls(io: F2SServer, socket: F2SSocket) {
   const userId = socket.data.userId;
+  if (socket.data.initialPairId) clearDisconnectTimer(socket.data.initialPairId, userId);
+  void socket.data.ready.then(() => {
+    const pid = pairIdOf(socket);
+    if (pid) clearDisconnectTimer(pid, userId);
+  });
 
   socket.on(
     'call:invite',
@@ -166,7 +192,14 @@ export function registerCalls(io: F2SServer, socket: F2SSocket) {
   socket.on('disconnecting', () => {
     const pairId = pairIdOf(socket);
     if (!pairId) return;
-    setTimeout(() => {
+    const activeCall = calls.get(pairId);
+    if (!activeCall || (activeCall.from !== userId && activeCall.to !== userId)) return;
+
+    const grace = activeCall.state === 'active' ? ACTIVE_DISCONNECT_GRACE_MS : RING_DISCONNECT_GRACE_MS;
+    const key = `${pairId}:${userId}`;
+    clearDisconnectTimer(pairId, userId);
+    const t = setTimeout(() => {
+      disconnectTimers.delete(key);
       const call = calls.get(pairId);
       if (!call || (call.from !== userId && call.to !== userId)) return;
       void io
@@ -175,7 +208,9 @@ export function registerCalls(io: F2SServer, socket: F2SSocket) {
         .then((left) => {
           if (left.length === 0) endCall(pairId, call.state === 'active' ? 'disconnected' : 'cancelled', userId);
         });
-    }, DISCONNECT_GRACE_MS).unref();
+    }, grace);
+    t.unref();
+    disconnectTimers.set(key, t);
   });
 
   socket.on('disconnect', () => signalLimiter.drop(socket.id));

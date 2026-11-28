@@ -16,7 +16,13 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 const snapshot = () => window.location.pathname + window.location.search;
 
-if (typeof window !== 'undefined') window.addEventListener('popstate', notify);
+if (typeof window !== 'undefined') {
+  const st = window.history.state as { f2sIdx?: number } | null;
+  if (typeof st?.f2sIdx !== 'number') {
+    window.history.replaceState({ ...(st as Record<string, unknown> | null), f2sRoot: true, f2sIdx: 0 }, '');
+  }
+  window.addEventListener('popstate', notify);
+}
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   const url = new URL(to, window.location.origin);
@@ -27,7 +33,11 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
   const next = url.pathname + url.search + url.hash;
   const samePage = url.pathname === window.location.pathname && url.search === window.location.search;
   if (!samePage || url.hash !== window.location.hash) {
-    window.history[opts.replace ? 'replaceState' : 'pushState'](null, '', next);
+    const cur = (window.history.state as Record<string, unknown> | null) ?? {};
+    const state = opts.replace
+      ? { ...cur, f2sIdx: typeof cur.f2sIdx === 'number' ? cur.f2sIdx : 0 }
+      : { f2sIdx: (typeof cur.f2sIdx === 'number' ? cur.f2sIdx : 0) + 1 };
+    window.history[opts.replace ? 'replaceState' : 'pushState'](state, '', next);
   }
   notify();
   requestAnimationFrame(() => {

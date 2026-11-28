@@ -5,6 +5,7 @@ import { ask, type ApiSocket } from '../lib/socket';
 import { startRinging, stopRinging } from '../lib/sound';
 
 export type CallPhase = 'idle' | 'calling' | 'incoming' | 'connecting' | 'active';
+export type CameraFacing = 'user' | 'environment';
 
 export interface CallApi {
   phase: CallPhase;
@@ -12,6 +13,8 @@ export interface CallApi {
   startedAt: number | null;
   micOn: boolean;
   camOn: boolean;
+  facing: CameraFacing;
+  reconnecting: boolean;
   remoteMedia: { audio: boolean; video: boolean };
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
@@ -20,6 +23,7 @@ export interface CallApi {
   hangup: () => void;
   toggleMic: () => void;
   toggleCam: () => void;
+  flipCam: () => Promise<void>;
   reset: () => void;
 }
 
@@ -29,6 +33,8 @@ export const IDLE_CALL: CallApi = {
   startedAt: null,
   micOn: true,
   camOn: true,
+  facing: 'user',
+  reconnecting: false,
   remoteMedia: { audio: true, video: true },
   localStream: null,
   remoteStream: null,
@@ -37,6 +43,7 @@ export const IDLE_CALL: CallApi = {
   hangup: () => undefined,
   toggleMic: () => undefined,
   toggleCam: () => undefined,
+  flipCam: async () => undefined,
   reset: () => undefined,
 };
 
@@ -59,11 +66,22 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  const [facing, setFacing] = useState<CameraFacing>('user');
+  const [reconnecting, setReconnecting] = useState(false);
   const [remoteMedia, setRemoteMedia] = useState({ audio: true, video: true });
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
 
   const phaseRef = useRef<CallPhase>('idle');
+  const modeRef = useRef<CallMode>('audio');
+  const facingRef = useRef<CameraFacing>('user');
+  const flippingRef = useRef(false);
+  const isCallerRef = useRef(false);
+  const restartingRef = useRef(false);
+  const restartAttemptsRef = useRef(0);
+  const disconnectTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const local = useRef<MediaStream | null>(null);
   const pcPromise = useRef<Promise<RTCPeerConnection> | null>(null);
   const queued = useRef<RTCIceCandidateInit[]>([]);
@@ -73,22 +91,48 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     setPhase(p);
   }, []);
 
+  const clearRecoveryTimers = useCallback(() => {
+    if (disconnectTimerRef.current !== null) {
+      window.clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = null;
+    }
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback(() => {
+    const wl = wakeLockRef.current;
+    wakeLockRef.current = null;
+    void wl?.release().catch(() => undefined);
+  }, []);
+
   const cleanup = useCallback(() => {
     stopRinging();
+    clearRecoveryTimers();
+    releaseWakeLock();
     const pc = pcPromise.current;
     pcPromise.current = null;
     void pc?.then((c) => c.close()).catch(() => undefined);
     local.current?.getTracks().forEach((t) => t.stop());
     local.current = null;
     queued.current = [];
+    facingRef.current = 'user';
+    flippingRef.current = false;
+    isCallerRef.current = false;
+    restartingRef.current = false;
+    restartAttemptsRef.current = 0;
     setLocalStream(null);
     setRemoteStream(null);
     setStartedAt(null);
     setMicOn(true);
     setCamOn(true);
+    setFacing('user');
+    setReconnecting(false);
     setRemoteMedia({ audio: true, video: true });
     setPhaseBoth('idle');
-  }, [setPhaseBoth]);
+  }, [clearRecoveryTimers, releaseWakeLock, setPhaseBoth]);
 
   const grabMedia = useCallback(
     async (m: CallMode) => {
@@ -108,27 +152,102 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     [notify],
   );
 
+  const sendIceRestartOffer = useCallback(
+    async (pc: RTCPeerConnection) => {
+      if (restartingRef.current || pc.signalingState === 'closed') return;
+      restartingRef.current = true;
+      try {
+        const cfg = await endpoints.ice().catch(() => null);
+        if (cfg?.iceServers.length) {
+          try {
+            pc.setConfiguration({ iceServers: cfg.iceServers, iceCandidatePoolSize: 4, bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' });
+          } catch {
+            /* setConfiguration is optional in older engines */
+          }
+        }
+        const offer = await pc.createOffer({ iceRestart: true });
+        await pc.setLocalDescription(offer);
+        socket?.emit('call:signal', { kind: 'offer', sdp: offer.sdp ?? '' });
+      } catch {
+        /* retry loop handles subsequent attempts if connection hasn't recovered */
+      } finally {
+        restartingRef.current = false;
+      }
+    },
+    [socket],
+  );
+
+  const scheduleRecovery = useCallback(
+    (pc: RTCPeerConnection, immediate = false) => {
+      if (phaseRef.current === 'idle' || pc.signalingState === 'closed') return;
+      if (retryTimerRef.current !== null) return;
+      const delay = immediate ? 0 : Math.min(8000, 1500 * 2 ** Math.min(3, restartAttemptsRef.current));
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        if (phaseRef.current === 'idle' || pc.signalingState === 'closed') return;
+        const broken =
+          pc.connectionState === 'disconnected' ||
+          pc.connectionState === 'failed' ||
+          pc.iceConnectionState === 'disconnected' ||
+          pc.iceConnectionState === 'failed';
+        if (!broken) return;
+        restartAttemptsRef.current += 1;
+        if (isCallerRef.current) void sendIceRestartOffer(pc);
+        else socket?.emit('call:signal', { kind: 'restart' });
+        scheduleRecovery(pc, false);
+      }, delay);
+    },
+    [sendIceRestartOffer, socket],
+  );
+
   const makePc = useCallback(async () => {
     const cfg = await endpoints.ice().catch(() => ({ iceServers: FALLBACK_ICE }));
-    const pc = new RTCPeerConnection({ iceServers: cfg.iceServers.length ? cfg.iceServers : FALLBACK_ICE });
+    const pc = new RTCPeerConnection({
+      iceServers: cfg.iceServers.length ? cfg.iceServers : FALLBACK_ICE,
+      iceCandidatePoolSize: 4,
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    });
     pc.onicecandidate = (e) => {
       if (e.candidate) socket?.emit('call:signal', { kind: 'candidate', candidate: e.candidate.toJSON() as never });
     };
     pc.ontrack = (e) => setRemoteStream(e.streams[0] ?? new MediaStream([e.track]));
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'connected') {
+
+    const evaluateState = () => {
+      const conn = pc.connectionState;
+      const ice = pc.iceConnectionState;
+      if (conn === 'connected' || ice === 'connected' || ice === 'completed') {
+        clearRecoveryTimers();
+        restartAttemptsRef.current = 0;
+        setReconnecting(false);
         stopRinging();
         setStartedAt((s) => s ?? Date.now());
         setPhaseBoth('active');
-      } else if (pc.connectionState === 'failed') {
-        socket?.emit('call:end');
-        notify('The call lost its connection.', 'error');
-        cleanup();
+        return;
+      }
+      if (conn === 'failed' || ice === 'failed') {
+        setReconnecting(true);
+        scheduleRecovery(pc, true);
+        return;
+      }
+      if (conn === 'disconnected' || ice === 'disconnected') {
+        setReconnecting(true);
+        if (disconnectTimerRef.current === null) {
+          disconnectTimerRef.current = window.setTimeout(() => {
+            disconnectTimerRef.current = null;
+            if (pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected') {
+              scheduleRecovery(pc, true);
+            }
+          }, 2000);
+        }
       }
     };
+
+    pc.onconnectionstatechange = evaluateState;
+    pc.oniceconnectionstatechange = evaluateState;
     local.current?.getTracks().forEach((t) => pc.addTrack(t, local.current!));
     return pc;
-  }, [socket, notify, cleanup, setPhaseBoth]);
+  }, [socket, clearRecoveryTimers, scheduleRecovery, setPhaseBoth]);
 
   const getPc = useCallback(() => (pcPromise.current ??= makePc()), [makePc]);
 
@@ -141,8 +260,13 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   const start = useCallback(
     async (m: CallMode) => {
       if (!socket || !enabled || phaseRef.current !== 'idle') return;
+      isCallerRef.current = true;
+      modeRef.current = m;
       setMode(m);
-      if (!(await grabMedia(m))) return;
+      if (!(await grabMedia(m))) {
+        isCallerRef.current = false;
+        return;
+      }
       try {
         await ask(socket, 'call:invite', { mode: m });
         setPhaseBoth('calling');
@@ -157,6 +281,7 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
 
   const accept = useCallback(async () => {
     if (!socket || phaseRef.current !== 'incoming') return;
+    isCallerRef.current = false;
     stopRinging();
     let stream = await grabMedia(mode);
     if (!stream && mode === 'video') stream = await grabMedia('audio'); // camera denied: still answer with voice
@@ -197,12 +322,87 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     socket?.emit('call:media', { audio: (local.current?.getAudioTracks() ?? []).some((t) => t.enabled), video: next });
   }, [socket]);
 
+  const flipCam = useCallback(async () => {
+    if (modeRef.current !== 'video' || !local.current || flippingRef.current) return;
+    const oldTrack = local.current.getVideoTracks()[0];
+    if (!oldTrack) return;
+
+    flippingRef.current = true;
+    const prevFacing = facingRef.current;
+    const nextFacing: CameraFacing = prevFacing === 'user' ? 'environment' : 'user';
+    const wasEnabled = oldTrack.enabled;
+    const currentDeviceId = oldTrack.getSettings().deviceId;
+
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => [] as MediaDeviceInfo[]);
+    const cameras = devices.filter((d) => d.kind === 'videoinput');
+    const altCamera = cameras.find((d) => d.deviceId && d.deviceId !== currentDeviceId);
+
+    // Release the active camera first so mobile hardware locks allow opening the opposite lens.
+    oldTrack.stop();
+
+    const tryVideo = async (constraints: MediaTrackConstraints) =>
+      navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...constraints } });
+
+    let nextStream: MediaStream | null = null;
+    try {
+      nextStream = await tryVideo({ facingMode: { exact: nextFacing } });
+    } catch {
+      if (altCamera) {
+        nextStream = await tryVideo({ deviceId: { exact: altCamera.deviceId } }).catch(() => null);
+      }
+    }
+
+    if (!nextStream) {
+      // Restore the previous camera so the user never loses video on a single-camera device.
+      const restored =
+        (await tryVideo({ facingMode: prevFacing }).catch(() => null)) ??
+        (await tryVideo({}).catch(() => null));
+      if (restored) {
+        const track = restored.getVideoTracks()[0];
+        if (track) {
+          track.enabled = wasEnabled;
+          const rebuilt = new MediaStream([...local.current.getAudioTracks(), track]);
+          local.current = rebuilt;
+          setLocalStream(rebuilt);
+          const pc = await pcPromise.current?.catch(() => null);
+          const sender = pc?.getSenders().find((s) => s.track?.kind === 'video');
+          await sender?.replaceTrack(track).catch(() => undefined);
+        }
+      }
+      notify('No other camera found on this device.');
+      flippingRef.current = false;
+      return;
+    }
+
+    const newTrack = nextStream.getVideoTracks()[0];
+    if (!newTrack) {
+      flippingRef.current = false;
+      return;
+    }
+    newTrack.enabled = wasEnabled;
+
+    const updated = new MediaStream([...local.current.getAudioTracks(), newTrack]);
+    local.current = updated;
+    setLocalStream(updated);
+
+    const pc = await pcPromise.current?.catch(() => null);
+    const sender = pc?.getSenders().find((s) => s.track?.kind === 'video');
+    if (sender) await sender.replaceTrack(newTrack).catch(() => undefined);
+
+    const reported = newTrack.getSettings().facingMode;
+    const resolvedFacing: CameraFacing = reported === 'user' || reported === 'environment' ? reported : nextFacing;
+    facingRef.current = resolvedFacing;
+    setFacing(resolvedFacing);
+    flippingRef.current = false;
+  }, [notify]);
+
   /* ---- signalling events ---- */
   useEffect(() => {
     if (!socket) return;
 
     const onIncoming = (p: { mode: CallMode }) => {
       if (phaseRef.current !== 'idle') return;
+      modeRef.current = p.mode;
       setMode(p.mode);
       setPhaseBoth('incoming');
       startRinging();
@@ -225,6 +425,10 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     const onSignal = async (d: SignalData) => {
       try {
         const pc = await getPc();
+        if (d.kind === 'restart') {
+          if (isCallerRef.current) void sendIceRestartOffer(pc);
+          return;
+        }
         if (d.kind === 'offer') {
           await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
           await flushCandidates(pc);
@@ -244,6 +448,18 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
       }
     };
 
+    const onSocketReconnect = () => {
+      if (phaseRef.current !== 'active' && phaseRef.current !== 'connecting') return;
+      void pcPromise.current?.then((pc) => {
+        const broken =
+          pc.connectionState === 'disconnected' ||
+          pc.connectionState === 'failed' ||
+          pc.iceConnectionState === 'disconnected' ||
+          pc.iceConnectionState === 'failed';
+        if (broken) scheduleRecovery(pc, true);
+      });
+    };
+
     const onMedia = (p: { audio: boolean; video: boolean }) => setRemoteMedia(p);
 
     const onEnded = (p: { reason: CallEndReason; durationSec: number }) => {
@@ -255,19 +471,57 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
       else if (p.reason === 'disconnected' || p.reason === 'failed') notify('The call ended unexpectedly.', 'error');
     };
 
+    socket.on('connect', onSocketReconnect);
     socket.on('call:incoming', onIncoming);
     socket.on('call:accepted', onAccepted);
     socket.on('call:signal', onSignal);
     socket.on('call:media', onMedia);
     socket.on('call:ended', onEnded);
     return () => {
+      socket.off('connect', onSocketReconnect);
       socket.off('call:incoming', onIncoming);
       socket.off('call:accepted', onAccepted);
       socket.off('call:signal', onSignal);
       socket.off('call:media', onMedia);
       socket.off('call:ended', onEnded);
     };
-  }, [socket, getPc, flushCandidates, cleanup, hangup, notify, setPhaseBoth]);
+  }, [socket, getPc, flushCandidates, sendIceRestartOffer, scheduleRecovery, cleanup, hangup, notify, setPhaseBoth]);
+
+  /* Keep the screen awake during active calls and notify the partner if the tab is actually closed. */
+  useEffect(() => {
+    if (phase !== 'connecting' && phase !== 'active') {
+      releaseWakeLock();
+      return;
+    }
+    const acquire = () => {
+      if (document.visibilityState !== 'visible') return;
+      void navigator.wakeLock?.request('screen').then((wl) => {
+        if (phaseRef.current === 'connecting' || phaseRef.current === 'active') wakeLockRef.current = wl;
+        else void wl.release().catch(() => undefined);
+      }).catch(() => undefined);
+    };
+    acquire();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') acquire();
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (phaseRef.current !== 'idle') {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    const onPageHide = () => {
+      if (phaseRef.current !== 'idle') socket?.emit('call:end');
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [phase, socket, releaseWakeLock]);
 
   /* leaving the page or losing the pair must never leave a camera light on */
   useEffect(() => {
@@ -275,5 +529,5 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   }, [enabled, cleanup]);
   useEffect(() => cleanup, [cleanup]);
 
-  return { phase, mode, startedAt, micOn, camOn, remoteMedia, localStream, remoteStream, start, accept, hangup, toggleMic, toggleCam, reset: cleanup };
+  return { phase, mode, startedAt, micOn, camOn, facing, reconnecting, remoteMedia, localStream, remoteStream, start, accept, hangup, toggleMic, toggleCam, flipCam, reset: cleanup };
 }

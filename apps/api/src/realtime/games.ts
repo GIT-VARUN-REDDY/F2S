@@ -2,14 +2,21 @@ import { z } from 'zod';
 import {
   GAME_META,
   PONG,
+  battleshipEngine,
+  checkersEngine,
   chessEngine,
   connect4Engine,
   createPong,
+  dotsEngine,
   gameInviteSchema,
   isOver,
+  mancalaEngine,
+  redactBattleship,
+  reversiEngine,
   setPongDir,
   stepPong,
   ticTacToeEngine,
+  type BattleshipState,
   type Engine,
   type GameInviteDTO,
   type GameSnapshot,
@@ -59,7 +66,16 @@ const invites = new Map<string, Invite>();
 const moveLimiter = createLimiter(10, 20);
 const inputLimiter = createLimiter(60, 120);
 
-const ENGINES = { tictactoe: ticTacToeEngine, connect4: connect4Engine, chess: chessEngine } as const;
+const ENGINES = {
+  tictactoe: ticTacToeEngine,
+  connect4: connect4Engine,
+  chess: chessEngine,
+  reversi: reversiEngine,
+  checkers: checkersEngine,
+  dots: dotsEngine,
+  mancala: mancalaEngine,
+  battleship: battleshipEngine,
+} as const;
 
 const moveSchemas = {
   tictactoe: z.object({ cell: z.number().int().min(0).max(8) }),
@@ -69,10 +85,31 @@ const moveSchemas = {
     to: z.string().regex(/^[a-h][1-8]$/),
     promotion: z.enum(['q', 'r', 'b', 'n']).optional(),
   }),
+  reversi: z.object({ cell: z.number().int().min(0).max(63) }),
+  checkers: z.object({ from: z.number().int().min(0).max(63), to: z.number().int().min(0).max(63) }),
+  dots: z.object({ kind: z.enum(['h', 'v']), idx: z.number().int().min(0).max(19) }),
+  mancala: z.object({ pit: z.number().int().min(0).max(12) }),
+  battleship: z.object({ cell: z.number().int().min(0).max(48) }),
 } as const;
 
-const snapshot = (s: Session): GameSnapshot =>
-  ({ type: s.type, players: s.players, startedAt: s.startedAt, round: s.round, status: s.status, state: s.state }) as GameSnapshot;
+const snapshotFor = (s: Session, viewerIdx: PlayerIdx): GameSnapshot =>
+  ({
+    type: s.type,
+    players: s.players,
+    startedAt: s.startedAt,
+    round: s.round,
+    status: s.status,
+    state: s.type === 'battleship' ? redactBattleship(s.state as BattleshipState, viewerIdx) : s.state,
+  }) as GameSnapshot;
+
+function broadcastState(pairId: string, s: Session) {
+  if (s.type === 'battleship') {
+    emitToUser(s.players[0], 'game:state', snapshotFor(s, 0));
+    emitToUser(s.players[1], 'game:state', snapshotFor(s, 1));
+  } else {
+    emitToPair(pairId, 'game:state', snapshotFor(s, 0));
+  }
+}
 
 function freshState(type: GameType): AnyState {
   return type === 'pong' ? createPong(0) : (ENGINES[type] as Engine<Outcome, unknown>).create(0) as AnyState;
@@ -137,7 +174,7 @@ function settle(pairId: string, s: Session) {
     s.status = 'over';
     stopTimers(s);
   }
-  emitToPair(pairId, 'game:state', snapshot(s));
+  broadcastState(pairId, s);
   if (s.status === 'over') void recordResult(pairId, s).catch((err) => logger.error({ err }, 'recording game result failed'));
 }
 
@@ -176,7 +213,7 @@ function begin(io: F2SServer, pairId: string, type: GameType, players: [string, 
   };
   sessions.set(pairId, s);
   if (type === 'pong') startPong(io, pairId, s);
-  emitToPair(pairId, 'game:state', snapshot(s));
+  broadcastState(pairId, s);
   return s;
 }
 
@@ -218,8 +255,9 @@ export function registerGames(io: F2SServer, socket: F2SSocket) {
         if (!ctx) return fail(ack, 'You need a pair to play');
         const s = sessions.get(ctx.pairId);
         const inv = invites.get(ctx.pairId);
+        const idx = s ? (s.players.indexOf(ctx.userId) as -1 | PlayerIdx) : -1;
         succeed(ack, {
-          session: s ? snapshot(s) : null,
+          session: s ? snapshotFor(s, idx === 1 ? 1 : 0) : null,
           invite: inv ? { game: inv.game, by: inv.by, at: inv.at } : null,
         });
       },
