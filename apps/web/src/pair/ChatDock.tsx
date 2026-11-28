@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { GAME_META, ICEBREAKERS, MESSAGE_MAX, type MessageDTO } from '@f2s/shared';
+import { GAME_META, ICEBREAKERS, MESSAGE_MAX, MOODS, type MessageDTO } from '@f2s/shared';
 import { clock, cx, dayLabel, timeOfDay } from '../lib/format';
 import { useMedia } from '../lib/media';
 import { navigate } from '../lib/router';
@@ -366,7 +366,10 @@ function ChatPanel() {
   });
 
   const callBusy = call.phase !== 'idle';
-  const status = partnerTyping ? 'Typing…' : partner.online ? 'Online' : 'Offline';
+  const mood = MOODS.find((m) => m.id === partner.mood);
+  const status = partnerTyping
+    ? 'Typing…'
+    : `${partner.online ? 'Online' : 'Offline'}${mood ? ` · ${mood.emoji} ${mood.label}` : ''}`;
 
   return (
     <section className="chat glass glass--solid glass--xl" role="dialog" aria-label={`Chat with ${partner.name}`} onKeyDown={(e) => e.key === 'Escape' && setChatOpen(false)}>
@@ -374,7 +377,7 @@ function ChatPanel() {
         <Avatar name={partner.name} photo={partner.photo} size={40} online={partner.online} />
         <div className="grow">
           <p className="chat__name truncate">{partner.name}</p>
-          <p className={cx('chat__status', partnerTyping && 'is-typing')} aria-live="polite">
+          <p className={cx('chat__status truncate', partnerTyping && 'is-typing')} aria-live="polite">
             {status}
           </p>
         </div>

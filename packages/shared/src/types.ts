@@ -255,6 +255,7 @@ export interface ServerToClientEvents {
   'pair:ended': (p: { by: string | null }) => void;
   'pair:stats': (s: PairDTO['stats']) => void;
   'presence:update': (p: { userId: string; online: boolean }) => void;
+  'partner:mood': (p: { userId: string; mood: MoodId | null }) => void;
 
   'chat:message': (m: MessageDTO) => void;
   'chat:message:update': (m: MessageDTO) => void;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EMOJI_BURSTS, MOODS } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { cx, daysTogether, plural } from '../lib/format';
@@ -34,7 +34,11 @@ function streakText(holder: 'me' | 'partner' | null, count: number, partner: str
 export default function PairSpace() {
   useSeo({ title: 'Pair Space', noindex: true });
   const { user } = useAuth();
-  const { pair, ready, connected, incoming, outgoing, sendBurst, setBellOpen, setChatOpen, endPair } = useLive();
+  const { pair, ready, connected, incoming, outgoing, sendBurst, setBellOpen, setChatOpen, endPair, refreshPair } = useLive();
+
+  useEffect(() => {
+    void refreshPair();
+  }, [refreshPair]);
   const toast = useToast();
   const params = useSearchParams();
   const [confirm, setConfirm] = useState<'unpair' | 'block' | null>(null);

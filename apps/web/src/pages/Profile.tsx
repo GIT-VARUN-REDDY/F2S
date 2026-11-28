@@ -218,6 +218,7 @@ function MoodPanel({ user }: { user: MeDTO }) {
       try {
         const { user: next } = await endpoints.setMood(id);
         setUser(next);
+        toast.show(id ? 'Mood updated.' : 'Mood cleared.');
       } catch (err) {
         toast.error((err as Error).message);
       }

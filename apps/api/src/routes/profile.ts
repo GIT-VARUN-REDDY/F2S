@@ -4,6 +4,7 @@ import {
   profileUpdateSchema,
   settingsSchema,
   verificationSubmitSchema,
+  type MoodId,
   type ProfileUpdateInput,
 } from '@f2s/shared';
 import { destroyAssets } from '../config/cloudinary';
@@ -14,6 +15,7 @@ import { ownsPublicId, verifyImageUpload } from '../lib/uploads';
 import { requireAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { User } from '../models/User';
+import { emitToPair } from '../realtime/bus';
 
 export const profileRouter = Router();
 profileRouter.use(requireAuth);
@@ -62,9 +64,12 @@ profileRouter.patch(
   '/mood',
   validate(moodSchema),
   asyncHandler(async (req, res) => {
-    const { mood } = req.body as { mood: string | null };
+    const { mood } = req.body as { mood: MoodId | null };
     req.user!.set('mood', mood);
     await req.user!.save();
+    if (req.user!.pairId) {
+      emitToPair(String(req.user!.pairId), 'partner:mood', { userId: String(req.user!._id), mood });
+    }
     res.json({ user: toMe(req.user!) });
   }),
 );

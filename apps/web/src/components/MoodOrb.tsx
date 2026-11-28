@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { MOODS, type MoodId } from '@twyne/shared';
+import { MOODS, type MoodId } from '@f2s/shared';
 import { cx } from '../lib/format';
 
 type FaceStyle = 'curious' | 'happy' | 'love' | 'surprised' | 'angry' | 'sleepy';

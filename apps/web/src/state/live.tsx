@@ -12,6 +12,7 @@ import {
   GAME_META,
   type GameInviteDTO,
   type MessageDTO,
+  type MoodId,
   type NotificationDTO,
   type PairDTO,
   type PairRequestDTO,
@@ -56,6 +57,7 @@ export interface LiveApi {
   clearNotifications: () => Promise<void>;
   sendBurst: (emoji: string) => void;
   setDnd: (on: boolean) => Promise<void>;
+  refreshPair: () => Promise<void>;
 }
 
 const noop = async () => undefined;
@@ -82,6 +84,7 @@ const IDLE_LIVE: LiveApi = {
   clearNotifications: noop,
   sendBurst: () => undefined,
   setDnd: noop,
+  refreshPair: noop,
 };
 
 const LiveCtx = createContext<LiveApi>(IDLE_LIVE);
@@ -255,6 +258,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     const onPresence = (e: { userId: string; online: boolean }) =>
       setPair((p) => (p && p.partner.id === e.userId ? { ...p, partner: { ...p.partner, online: e.online } } : p));
 
+    const onMood = (e: { userId: string; mood: MoodId | null }) =>
+      setPair((p) => (p && p.partner.id === e.userId ? { ...p, partner: { ...p.partner, mood: e.mood } } : p));
+
     const onBurst = (b: Burst) => {
       setBursts((l) => (l.some((x) => x.id === b.id) ? l : [...l, b].slice(-24)));
       window.setTimeout(() => setBursts((l) => l.filter((x) => x.id !== b.id)), 3400);
@@ -283,6 +289,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     socket.on('pair:ended', onEnded);
     socket.on('pair:stats', onStats);
     socket.on('presence:update', onPresence);
+    socket.on('partner:mood', onMood);
     socket.on('emoji:burst', onBurst);
     socket.on('game:invite', onInvite);
     socket.on('chat:message', onMessage);
@@ -292,6 +299,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       socket.off('pair:ended', onEnded);
       socket.off('pair:stats', onStats);
       socket.off('presence:update', onPresence);
+      socket.off('partner:mood', onMood);
       socket.off('emoji:burst', onBurst);
       socket.off('game:invite', onInvite);
       socket.off('chat:message', onMessage);
@@ -381,6 +389,13 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     [setUser],
   );
 
+  const refreshPair = useCallback<LiveApi['refreshPair']>(async () => {
+    await endpoints
+      .pairCurrent()
+      .then((r) => applyPair(r.pair))
+      .catch(() => undefined);
+  }, [applyPair]);
+
   const unread = useMemo(() => notifications.filter((n) => !n.readAt).length, [notifications]);
 
   const live = useMemo<LiveApi>(
@@ -407,6 +422,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       clearNotifications,
       sendBurst,
       setDnd,
+      refreshPair,
     }),
     [
       socket,
@@ -429,6 +445,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       clearNotifications,
       sendBurst,
       setDnd,
+      refreshPair,
     ],
   );
 
