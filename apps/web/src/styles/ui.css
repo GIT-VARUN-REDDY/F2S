@@ -120,6 +120,7 @@
     box-shadow var(--dur-2) var(--ease),
     opacity var(--dur-2) var(--ease);
   user-select: none;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 .btn:active:not(:disabled) {
@@ -263,27 +264,32 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  min-height: 34px;
-  padding: 0 0.85rem;
+  min-height: 40px;
+  padding: 0 0.95rem;
   border-radius: var(--r-pill);
   font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--ink-2);
   background: var(--glass);
   border: 1px solid var(--edge);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
   transition:
-    background var(--dur-2) var(--ease),
-    border-color var(--dur-2) var(--ease),
-    color var(--dur-2) var(--ease),
-    transform var(--dur-2) var(--ease);
+    border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    transform var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
   -webkit-tap-highlight-color: transparent;
 }
-button.chip:hover {
-  background: var(--glass-2);
-  color: var(--ink);
+@media (hover: hover) {
+  button.chip:hover {
+    background: var(--glass-2);
+    color: var(--ink);
+  }
 }
 button.chip:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 .chip[aria-pressed='true'],
 .chip.is-on {
@@ -291,6 +297,7 @@ button.chip:active {
   background: var(--grad);
   border-color: transparent;
   font-weight: 600;
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--cross) 75%, transparent);
 }
 .chip--shared {
   color: var(--ink);
@@ -775,14 +782,40 @@ button.chip:active {
   color: var(--tide);
 }
 
-/* ---- misc ---- */
+/* ---- 4D 2-dot horizontal revolving loader ---- */
 .spinner {
-  width: 28px;
-  height: 28px;
+  position: relative;
+  width: 52px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 160px;
+}
+.spinner__dot {
+  position: absolute;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  border: 3px solid var(--glass-3);
-  border-top-color: var(--cross);
-  animation: spin 0.8s linear infinite;
+  will-change: transform, opacity;
+}
+.spinner__dot--a {
+  background: var(--tide);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--tide) 75%, transparent);
+  animation: orbit-a 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.spinner__dot--b {
+  background: var(--ember);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--ember) 75%, transparent);
+  animation: orbit-b 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.btn .spinner {
+  width: 36px;
+  height: 18px;
+}
+.btn .spinner__dot {
+  width: 8px;
+  height: 8px;
 }
 .skeleton {
   border-radius: var(--r-sm);
@@ -838,6 +871,52 @@ button.chip:active {
 }
 
 /* ---- keyframes ---- */
+@keyframes orbit-a {
+  0%,
+  100% {
+    transform: translate3d(-15px, 0, 0) scale(0.92);
+    opacity: 0.92;
+    z-index: 2;
+  }
+  25% {
+    transform: translate3d(0, 0, 26px) scale(1.26);
+    opacity: 1;
+    z-index: 3;
+  }
+  50% {
+    transform: translate3d(15px, 0, 0) scale(0.92);
+    opacity: 0.92;
+    z-index: 1;
+  }
+  75% {
+    transform: translate3d(0, 0, -26px) scale(0.64);
+    opacity: 0.52;
+    z-index: 1;
+  }
+}
+@keyframes orbit-b {
+  0%,
+  100% {
+    transform: translate3d(15px, 0, 0) scale(0.92);
+    opacity: 0.92;
+    z-index: 1;
+  }
+  25% {
+    transform: translate3d(0, 0, -26px) scale(0.64);
+    opacity: 0.52;
+    z-index: 1;
+  }
+  50% {
+    transform: translate3d(-15px, 0, 0) scale(0.92);
+    opacity: 0.92;
+    z-index: 2;
+  }
+  75% {
+    transform: translate3d(0, 0, 26px) scale(1.26);
+    opacity: 1;
+    z-index: 3;
+  }
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);

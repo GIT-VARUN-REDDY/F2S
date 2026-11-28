@@ -59,6 +59,11 @@
 }
 
 /* ---- layout ---- */
+html,
+body {
+  overflow-x: clip;
+}
+
 #root {
   position: relative;
   z-index: var(--z-content);
@@ -333,26 +338,47 @@
 }
 
 @media (max-width: 860px) {
+  .nav {
+    padding: 8px 10px 0;
+  }
+
   .nav__links {
     display: none;
   }
 
   .nav__inner {
-    padding-inline: 12px;
+    height: 54px;
+    padding: 0 8px 0 12px;
+    gap: 6px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .nav__brand {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+
+  .nav__actions {
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   .tabbar {
     position: fixed;
-    z-index: var(--z-nav);
-    left: 12px;
-    right: 12px;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 55;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
     height: var(--tabbar-h);
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
     padding: 6px;
     border-radius: var(--r-xl);
+    background: var(--glass-solid);
+    touch-action: manipulation;
   }
 
   .tabbar__item {
@@ -366,6 +392,7 @@
     font-size: 0.68rem;
     font-weight: 600;
     color: var(--ink-3);
+    touch-action: manipulation;
     transition: color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
   }
 
@@ -385,7 +412,7 @@
   }
 
   .has-tabbar .main {
-    padding-bottom: calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--tabbar-h) + 32px + env(safe-area-inset-bottom, 0px));
   }
 
   .page {
@@ -394,6 +421,29 @@
 
   .page__title {
     font-size: var(--fs-2xl);
+  }
+}
+
+@media (max-width: 480px) {
+  .logo {
+    gap: 7px;
+  }
+
+  .logo__word {
+    font-size: 1.08rem;
+  }
+
+  .logo__sub {
+    font-size: 0.55rem;
+  }
+
+  .nav__actions .iconbtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .nav__user {
+    padding: 2px;
   }
 }
 

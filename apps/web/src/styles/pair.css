@@ -1548,10 +1548,10 @@
   border-radius: var(--r-md);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .dock {
     right: 14px;
-    bottom: calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--tabbar-h) + 22px + env(safe-area-inset-bottom, 0px));
   }
   .dock--open .dock__fab {
     display: none;
@@ -1720,9 +1720,9 @@
 .call--full .call__local {
   width: min(220px, 26vw);
 }
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .call--video:not(.call--full) {
-    inset: auto auto calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom, 0px)) 12px;
+    inset: auto auto calc(var(--tabbar-h) + 22px + env(safe-area-inset-bottom, 0px)) 12px;
     width: min(230px, 52vw);
   }
   .call--video:not(.call--full) .call__name,

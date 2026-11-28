@@ -295,7 +295,12 @@ export const MenuSep = () => <div className="menu__sep" role="separator" />;
 /* ------------------------------------------------------------------ */
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
-  return <div className="spinner" role="status" aria-label={label} />;
+  return (
+    <div className="spinner" role="status" aria-label={label}>
+      <span className="spinner__dot spinner__dot--a" aria-hidden="true" />
+      <span className="spinner__dot spinner__dot--b" aria-hidden="true" />
+    </div>
+  );
 }
 
 export function Empty({ art, title, children, action }: { art: string; title: string; children?: ReactNode; action?: ReactNode }) {
