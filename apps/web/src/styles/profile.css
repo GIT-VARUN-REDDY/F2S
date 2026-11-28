@@ -172,3 +172,177 @@
     align-items: flex-start;
   }
 }
+
+/* ---- mochi emotion orb ---- */
+.mochi-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-bottom: var(--sp-4);
+}
+.mochi-stage {
+  position: relative;
+  width: 100%;
+  height: 240px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--cross) 16%, transparent), transparent 72%);
+}
+.mochi-shadow {
+  position: absolute;
+  top: calc(50% + 76px);
+  width: 112px;
+  height: 18px;
+  background: rgba(0, 0, 0, 0.48);
+  filter: blur(8px);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.mochi {
+  position: absolute;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 23%, #ffffff, var(--mochi-light) 14%, var(--mochi-base) 49%, var(--mochi-dark) 85%);
+  box-shadow:
+    inset -10px -14px 24px rgba(0, 0, 0, 0.35),
+    inset 4px 5px 15px rgba(255, 255, 255, 0.45),
+    0 0 48px var(--mochi-glow);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+}
+.mochi:active {
+  cursor: grabbing;
+}
+.mochi__face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+}
+.mochi__eye {
+  width: 30px;
+  height: 40px;
+  background: #14141e;
+  border-radius: 48%;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.22s ease;
+}
+.mochi__pupil {
+  position: absolute;
+  width: 10px;
+  height: 13px;
+  background: #ffffff;
+  border-radius: 50%;
+  left: 9px;
+  top: 8px;
+  box-shadow: 5px 12px 0 -3px rgba(255, 255, 255, 0.4);
+}
+.mochi__mouth {
+  position: absolute;
+  top: 91px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 9px;
+  border-bottom: 3px solid #252437;
+  border-radius: 50%;
+  transition: all 0.25s ease;
+  pointer-events: none;
+}
+.mochi--happy .mochi__eye {
+  height: 18px;
+  background: transparent;
+  border: 4px solid #191924;
+  border-bottom: 0;
+  border-radius: 32px 32px 0 0;
+}
+.mochi--happy .mochi__pupil,
+.mochi--sleepy .mochi__pupil,
+.mochi--love .mochi__pupil {
+  opacity: 0;
+}
+.mochi--happy .mochi__mouth {
+  height: 14px;
+  width: 22px;
+  left: calc(50% - 11px);
+  background: #252437;
+  border: 0;
+  border-radius: 0 0 24px 24px;
+}
+.mochi--angry .mochi__eye:first-child {
+  transform: rotate(22deg);
+}
+.mochi--angry .mochi__eye:last-child {
+  transform: rotate(-22deg);
+}
+.mochi--angry .mochi__eye {
+  height: 30px;
+  border-radius: 12% 12% 50% 50%;
+}
+.mochi--angry .mochi__mouth {
+  border-bottom: 0;
+  border-top: 3px solid #252437;
+  top: 98px;
+}
+.mochi--surprised .mochi__eye {
+  height: 46px;
+  width: 35px;
+}
+.mochi--surprised .mochi__mouth {
+  width: 18px;
+  height: 20px;
+  left: calc(50% - 9px);
+  background: #252437;
+  border: 0;
+  top: 89px;
+}
+.mochi--sleepy .mochi__eye {
+  height: 4px;
+  width: 34px;
+}
+.mochi--sleepy .mochi__mouth {
+  height: 6px;
+  width: 8px;
+  left: calc(50% - 4px);
+  background: #252437;
+  border: 0;
+}
+.mochi--love .mochi__eye {
+  width: 28px;
+  height: 28px;
+  background: #b31d59;
+  clip-path: path('M14 26 C9 21 0 15 0 8 C0 -1 11 -2 14 5 C17 -2 28 -1 28 8 C28 15 19 21 14 26 Z');
+}
+.mochi--curious .mochi__eye:first-child {
+  height: 45px;
+  width: 34px;
+}
+.mochi--curious .mochi__eye:last-child {
+  height: 29px;
+  width: 25px;
+}
+.mochi.is-blink .mochi__eye {
+  scale: 1 0.08;
+}
+.mochi-hint {
+  position: absolute;
+  bottom: 10px;
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.mochi-caption {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
