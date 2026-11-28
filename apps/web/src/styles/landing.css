@@ -9,9 +9,9 @@
 
 /* ---- hero ---- */
 .hero {
-  min-height: min(100dvh, 920px);
-  padding-top: calc(var(--nav-h) + var(--sp-7));
-  padding-bottom: var(--sp-8);
+  min-height: min(calc(100dvh / 0.9), 1020px);
+  padding-top: calc(var(--nav-h) / 0.9 + var(--sp-8));
+  padding-bottom: var(--sp-7);
   display: flex;
   align-items: center;
 }
