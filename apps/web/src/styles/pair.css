@@ -2820,6 +2820,36 @@
   object-fit: contain;
 }
 
+@media (min-width: 861px) {
+  .call--full.call--remote-portrait {
+    inset: 12px;
+    width: auto;
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+    max-width: calc(100vw - 24px);
+    aspect-ratio: 9 / 16;
+    margin: auto;
+  }
+
+  .call--full.call--remote-portrait .call__bar {
+    padding: 28px 12px 12px;
+    gap: 8px;
+  }
+
+  .call--full.call--remote-portrait .call__name {
+    max-width: 12ch;
+  }
+
+  .call--full.call--remote-portrait .call__actions {
+    gap: 6px;
+  }
+
+  .call--full.call--remote-portrait .call__actions .iconbtn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 .call--full .call__name {
   max-width: 28ch;
 }
