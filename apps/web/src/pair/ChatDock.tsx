@@ -465,7 +465,7 @@ function MessageRow({
 /* Panel                                                               */
 /* ------------------------------------------------------------------ */
 
-function ChatPanel() {
+function ChatPanel({ open }: { open: boolean }) {
   const { pair, connected, setChatOpen } = useLive();
   const { user } = useAuth();
   const chat = useChatState();
@@ -495,9 +495,10 @@ function ChatPanel() {
   const { messages, partnerTyping } = chat;
   const starters = useMemo(() => [...ICEBREAKERS].sort(() => Math.random() - 0.5).slice(0, 3), [pair!.id]);
 
+  // Focus the input whenever the panel becomes visible
   useEffect(() => {
-    field.current?.focus({ preventScroll: true });
-  }, []);
+    if (open) field.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const resize = () => {
     const el = field.current;
@@ -665,7 +666,7 @@ function ChatPanel() {
     : `${partner.online ? 'Online' : 'Offline'}${mood ? ` · ${mood.emoji} ${mood.label}` : ''}`;
 
   return (
-    <section className="chat glass glass--solid glass--xl" role="dialog" aria-label={`Chat with ${partner.name}`} onKeyDown={(e) => e.key === 'Escape' && setChatOpen(false)}>
+    <section className={cx('chat glass glass--solid glass--xl', !open && 'chat--hidden')} role="dialog" aria-label={`Chat with ${partner.name}`} aria-hidden={!open} onKeyDown={(e) => e.key === 'Escape' && setChatOpen(false)}>
       <header className="chat__head">
         <Avatar name={partner.name} photo={partner.photo} size={40} online={partner.online} />
         <div className="grow">
@@ -938,7 +939,7 @@ export function ChatDock() {
   if (!pair) return null;
   return (
     <div className={cx('dock', chatOpen && 'dock--open')}>
-      {chatOpen ? <ChatPanel /> : null}
+      <ChatPanel open={chatOpen} />
       <button
         ref={fab}
         type="button"

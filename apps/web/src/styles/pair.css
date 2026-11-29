@@ -2181,14 +2181,30 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--r-xl);
-  animation: chat-in var(--dur-3) var(--ease);
   transform-origin: bottom right;
+  /* animation applied only when visible (not --hidden) */
+  animation: chat-in var(--dur-3) var(--ease);
+}
+
+.chat--hidden {
+  /* Keep panel in DOM to avoid flicker-on-open, but visually hidden */
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
+  opacity: 0;
+  /* Reset so animation replays cleanly next time it becomes visible */
+  transform: translateY(14px) scale(0.96);
+  transition: none;
 }
 
 @keyframes chat-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.96);
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
