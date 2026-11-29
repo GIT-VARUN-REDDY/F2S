@@ -168,6 +168,7 @@ html {
   text-size-adjust: 100%;
   scroll-behavior: smooth;
   overscroll-behavior-y: contain;
+  background-color: var(--bg);
 }
 body {
   min-height: 100vh;
@@ -180,6 +181,7 @@ body {
     radial-gradient(1000px 600px at 12% -10%, color-mix(in srgb, var(--tide) 22%, transparent), transparent 60%),
     radial-gradient(900px 600px at 95% 105%, color-mix(in srgb, var(--ember) 20%, transparent), transparent 60%),
     var(--bg);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
