@@ -36,7 +36,7 @@ export function buildChatMessageDTO(pairId: string, senderId: string, p: ChatSen
     pairId,
     senderId,
     kind: p.kind,
-    text: p.kind === 'text' ? p.text : '',
+    text: p.kind === 'text' || p.kind === 'sticker' || p.kind === 'gif' ? p.text : '',
     createdAt: new Date().toISOString(),
     readAt: null,
     ...(p.clientId ? { clientId: p.clientId } : {}),

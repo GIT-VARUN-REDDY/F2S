@@ -152,7 +152,7 @@ const replyRefSchema = z
   .object({
     id: z.string().min(1).max(80),
     senderId: z.string().max(80).nullable(),
-    kind: z.enum(['text', 'image', 'voice', 'game_invite', 'system']),
+    kind: z.enum(['text', 'image', 'voice', 'sticker', 'gif', 'game_invite', 'system']),
     text: z.string().max(200),
   })
   .nullable()
@@ -162,6 +162,18 @@ export const chatSendSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('text'),
     text: z.string().trim().min(1).max(MESSAGE_MAX),
+    clientId: z.string().max(64).optional(),
+    replyTo: replyRefSchema,
+  }),
+  z.object({
+    kind: z.literal('sticker'),
+    text: z.string().trim().min(1).max(64),
+    clientId: z.string().max(64).optional(),
+    replyTo: replyRefSchema,
+  }),
+  z.object({
+    kind: z.literal('gif'),
+    text: z.string().trim().url().max(500),
     clientId: z.string().max(64).optional(),
     replyTo: replyRefSchema,
   }),

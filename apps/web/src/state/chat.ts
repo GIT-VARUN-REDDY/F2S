@@ -16,6 +16,8 @@ export interface ChatApi {
   /** clientIds that failed; the UI offers a retry. */
   failed: ReadonlySet<string>;
   sendText: (text: string, replyTo?: ReplyRef | null) => void;
+  sendSticker: (id: string, replyTo?: ReplyRef | null) => void;
+  sendGif: (url: string, replyTo?: ReplyRef | null) => void;
   sendImage: (file: File, replyTo?: ReplyRef | null) => Promise<void>;
   sendVoice: (blob: Blob, seconds: number, replyTo?: ReplyRef | null) => Promise<void>;
   editMessage: (id: string, text: string) => void;
@@ -37,6 +39,8 @@ export const EMPTY_CHAT: ChatApi = {
   pending: new Set(),
   failed: new Set(),
   sendText: () => undefined,
+  sendSticker: () => undefined,
+  sendGif: () => undefined,
   sendImage: async () => undefined,
   sendVoice: async () => undefined,
   editMessage: () => undefined,
@@ -263,6 +267,28 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     [addLocal, dispatch],
   );
 
+  const sendSticker = useCallback(
+    (id: string, replyTo?: ReplyRef | null) => {
+      const text = id.trim();
+      if (!text) return;
+      const clientId = uid();
+      addLocal(clientId, { kind: 'sticker', text, ...(replyTo ? { replyTo } : {}) });
+      dispatch({ kind: 'sticker', text, clientId, ...(replyTo ? { replyTo } : {}) });
+    },
+    [addLocal, dispatch],
+  );
+
+  const sendGif = useCallback(
+    (rawUrl: string, replyTo?: ReplyRef | null) => {
+      const text = rawUrl.trim();
+      if (!text) return;
+      const clientId = uid();
+      addLocal(clientId, { kind: 'gif', text, ...(replyTo ? { replyTo } : {}) });
+      dispatch({ kind: 'gif', text, clientId, ...(replyTo ? { replyTo } : {}) });
+    },
+    [addLocal, dispatch],
+  );
+
   const sendImage = useCallback(
     async (file: File, replyTo?: ReplyRef | null) => {
       const clientId = uid();
@@ -390,5 +416,5 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     return () => window.clearInterval(t);
   }, [pairId, socket, load]);
 
-  return { messages, hasMore, loading, unread, partnerTyping, pending, failed, sendText, sendImage, sendVoice, editMessage, deleteMessage, reactMessage, retry, loadOlder, setTyping, markRead, reset };
+  return { messages, hasMore, loading, unread, partnerTyping, pending, failed, sendText, sendSticker, sendGif, sendImage, sendVoice, editMessage, deleteMessage, reactMessage, retry, loadOlder, setTyping, markRead, reset };
 }

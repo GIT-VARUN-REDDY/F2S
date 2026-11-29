@@ -197,6 +197,8 @@ export interface MessagePage {
 
 export type ChatSendPayload =
   | { kind: 'text'; text: string; clientId?: string; replyTo?: ReplyRef | null }
+  | { kind: 'sticker'; text: string; clientId?: string; replyTo?: ReplyRef | null }
+  | { kind: 'gif'; text: string; clientId?: string; replyTo?: ReplyRef | null }
   | { kind: 'image'; media: { publicId: string; width: number; height: number }; clientId?: string; replyTo?: ReplyRef | null }
   | { kind: 'voice'; media: { publicId: string; duration: number }; clientId?: string; replyTo?: ReplyRef | null };
 
@@ -222,9 +224,9 @@ export type SignalData =
   | { kind: 'answer'; sdp: string }
   | { kind: 'restart' }
   | {
-      kind: 'candidate';
-      candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null; usernameFragment?: string | null };
-    };
+    kind: 'candidate';
+    candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null; usernameFragment?: string | null };
+  };
 
 export interface IceConfig {
   iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }>;

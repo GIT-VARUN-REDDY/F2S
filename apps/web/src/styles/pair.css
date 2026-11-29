@@ -2513,6 +2513,30 @@
   color: var(--ink);
 }
 
+.chat__tray {
+  border-top: 1px solid var(--edge);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.chat__tray-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 12px 2px;
+}
+
+.chat__tray-tab {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.chat__tray-tab.is-on {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+
 .chat__emojis {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -2520,9 +2544,117 @@
   padding: 8px 12px;
   max-height: 148px;
   overflow-y: auto;
-  border-top: 1px solid var(--edge);
-  background: rgba(255, 255, 255, 0.03);
 }
+
+.chat__stickers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 12px;
+  max-height: 164px;
+  overflow-y: auto;
+}
+
+.chat__sticker-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.72rem;
+  color: var(--ink-2);
+  transition: transform 140ms var(--ease), background-color 140ms var(--ease);
+}
+
+.chat__sticker-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+}
+
+.chat__sticker-btn .sticker__emoji {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+.chat__gifs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.chat__gif-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.chat__gif-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: var(--fs-xs);
+}
+
+.bubble--sticker {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 4px 2px !important;
+}
+
+.sticker {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 16px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(56, 189, 248, 0.2), rgba(167, 139, 250, 0.22));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.sticker__emoji {
+  display: inline-block;
+  font-size: 2.6rem;
+  line-height: 1.05;
+}
+
+.sticker__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+
+@keyframes st-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+@keyframes st-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes st-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-9deg); }
+  75% { transform: rotate(9deg); }
+}
+@keyframes st-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.04); }
+}
+
+.sticker--pulse .sticker__emoji,
+.sticker__emoji.sticker--pulse { animation: st-pulse 1.8s ease-in-out infinite; }
+.sticker--bounce .sticker__emoji,
+.sticker__emoji.sticker--bounce { animation: st-bounce 1.4s ease-in-out infinite; }
+.sticker--wiggle .sticker__emoji,
+.sticker__emoji.sticker--wiggle { animation: st-wiggle 1.6s ease-in-out infinite; }
+.sticker--float .sticker__emoji,
+.sticker__emoji.sticker--float { animation: st-float 2.2s ease-in-out infinite; }
 
 .chat__emoji-btn {
   height: 34px;

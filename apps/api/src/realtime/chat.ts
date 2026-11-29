@@ -27,7 +27,7 @@ export function registerChat(socket: F2SSocket) {
         const parsed = chatSendSchema.safeParse(raw);
         if (!parsed.success) return fail(ack, parsed.error.issues[0]?.message ?? 'Invalid message');
         const p = parsed.data;
-        if (p.kind !== 'text' && !ownsPublicId(p.media.publicId, `f2s/chat/${ctx.pairId}`)) {
+        if ((p.kind === 'image' || p.kind === 'voice') && !ownsPublicId(p.media.publicId, `f2s/chat/${ctx.pairId}`)) {
           return fail(ack, 'Invalid media');
         }
 
@@ -39,7 +39,7 @@ export function registerChat(socket: F2SSocket) {
           const sender = await User.findById(ctx.userId).select('name').lean();
           void sendPush(ctx.partnerId, {
             title: sender?.name ?? 'Your pair',
-            body: p.kind === 'text' ? p.text.slice(0, 120) : p.kind === 'image' ? 'Sent a photo' : 'Sent a voice note',
+            body: p.kind === 'text' ? p.text.slice(0, 120) : p.kind === 'image' ? 'Sent a photo' : p.kind === 'voice' ? 'Sent a voice note' : p.kind === 'sticker' ? 'Sent a sticker' : 'Sent a GIF',
             url: '/pair',
             tag: 'chat',
           }).catch((err) => logger.debug({ err }, 'chat push failed'));

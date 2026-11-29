@@ -18,6 +18,7 @@ const MAX_EDGE = 2400;
  */
 export async function prepareImage(file: File): Promise<Blob> {
   if (file.size > MAX_IMAGE_BYTES * 2) throw new Error('That photo is too large. Choose one under 24 MB.');
+  if (file.type === 'image/gif' && file.size <= MAX_IMAGE_BYTES) return file;
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));

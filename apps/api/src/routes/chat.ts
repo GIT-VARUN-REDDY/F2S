@@ -32,7 +32,7 @@ chatRouter.post(
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const p = req.body as z.infer<typeof chatSendSchema>;
-    if (p.kind !== 'text' && !ownsPublicId(p.media.publicId, `f2s/chat/${String(user.pairId)}`)) {
+    if ((p.kind === 'image' || p.kind === 'voice') && !ownsPublicId(p.media.publicId, `f2s/chat/${String(user.pairId)}`)) {
       throw badRequest('Invalid media');
     }
     const dto = buildChatMessageDTO(String(user.pairId!), String(user._id), p);

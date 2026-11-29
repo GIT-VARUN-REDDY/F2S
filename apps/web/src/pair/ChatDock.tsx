@@ -194,6 +194,8 @@ function GameInviteCard({ message, mine }: { message: MessageDTO; mine: boolean 
 function replyPreviewText(m: { kind: MessageDTO['kind']; text: string }): string {
   if (m.kind === 'image') return 'Photo';
   if (m.kind === 'voice') return 'Voice note';
+  if (m.kind === 'sticker') return 'Sticker';
+  if (m.kind === 'gif') return 'GIF';
   if (m.kind === 'game_invite') return 'Game invite';
   return m.text.slice(0, 120);
 }
@@ -237,6 +239,30 @@ function Bubble({
       </div>
     );
   }
+  if (message.kind === 'sticker') {
+    const st = CHAT_STICKERS.find((s) => s.id === message.text) ?? { id: message.text, emoji: '✨', label: 'Sticker', anim: 'pulse' as const };
+    return (
+      <div className="bubble bubble--sticker">
+        {quote}
+        <div className={cx('sticker', `sticker--${st.anim}`)}>
+          <span className="sticker__emoji" aria-hidden="true">
+            {st.emoji}
+          </span>
+          <span className="sticker__label">{st.label}</span>
+        </div>
+      </div>
+    );
+  }
+  if (message.kind === 'gif') {
+    return (
+      <div className="bubble bubble--wrap">
+        {quote}
+        <button type="button" className="bubble--media" onClick={() => onOpenImage(message.text)} aria-label="Open GIF">
+          <img src={message.text} alt="GIF" loading="lazy" decoding="async" />
+        </button>
+      </div>
+    );
+  }
   if (message.kind === 'game_invite' && message.game) {
     return (
       <div className="bubble bubble--invite">
@@ -261,6 +287,21 @@ const CHAT_EMOJIS = [
   '🎉', '💯', '👏', '🙌', '👍', '👎', '🫶', '🙏',
   '☕', '🍕', '🍿', '🍫', '🌸', '🌙', '⭐', '🎵',
 ];
+
+const CHAT_STICKERS = [
+  { id: 'love', emoji: '💖', label: 'Love u', anim: 'pulse' },
+  { id: 'hug', emoji: '🫂', label: 'Big hug', anim: 'bounce' },
+  { id: 'haha', emoji: '🤣', label: 'Haha!', anim: 'wiggle' },
+  { id: 'yay', emoji: '🥳', label: 'Yay!!', anim: 'bounce' },
+  { id: 'fire', emoji: '🔥', label: 'On fire', anim: 'pulse' },
+  { id: 'kiss', emoji: '😘', label: 'Mwah', anim: 'float' },
+  { id: 'wow', emoji: '🤩', label: 'Amazing', anim: 'bounce' },
+  { id: 'clap', emoji: '👏', label: 'Bravo!', anim: 'wiggle' },
+  { id: 'sleepy', emoji: '🌙', label: 'Goodnight', anim: 'float' },
+  { id: 'coffee', emoji: '☕', label: 'Coffee?', anim: 'float' },
+  { id: 'sorry', emoji: '🥹', label: 'Sorry', anim: 'pulse' },
+  { id: 'hi', emoji: '👋', label: 'Hey!', anim: 'wiggle' },
+] as const;
 
 function MessageRow({
   message,
@@ -435,11 +476,14 @@ function ChatPanel() {
   const [text, setText] = useState('');
   const [ice, setIce] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [trayTab, setTrayTab] = useState<'emojis' | 'stickers' | 'gifs'>('emojis');
+  const [gifUrl, setGifUrl] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const [editing, setEditing] = useState<MessageDTO | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  const gifFiles = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const prepend = useRef<{ h: number; top: number } | null>(null);
@@ -691,12 +735,87 @@ function ChatPanel() {
       ) : null}
 
       {emojiOpen ? (
-        <div className="chat__emojis" role="group" aria-label="Emojis">
-          {CHAT_EMOJIS.map((em) => (
-            <button key={em} type="button" className="chat__emoji-btn" onClick={() => insertEmoji(em)} aria-label={`Insert ${em}`}>
-              {em}
-            </button>
-          ))}
+        <div className="chat__tray" role="group" aria-label="Emojis, Stickers and GIFs">
+          <div className="chat__tray-tabs" role="tablist">
+            {(['emojis', 'stickers', 'gifs'] as const).map((t) => (
+              <button key={t} type="button" role="tab" aria-selected={trayTab === t} className={cx('chat__tray-tab', trayTab === t && 'is-on')} onClick={() => setTrayTab(t)}>
+                {t === 'emojis' ? 'Emojis' : t === 'stickers' ? 'Stickers' : 'GIFs'}
+              </button>
+            ))}
+          </div>
+          {trayTab === 'emojis' ? (
+            <div className="chat__emojis">
+              {CHAT_EMOJIS.map((em) => (
+                <button key={em} type="button" className="chat__emoji-btn" onClick={() => insertEmoji(em)} aria-label={`Insert ${em}`}>
+                  {em}
+                </button>
+              ))}
+            </div>
+          ) : trayTab === 'stickers' ? (
+            <div className="chat__stickers">
+              {CHAT_STICKERS.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  className="chat__sticker-btn"
+                  onClick={() => {
+                    chat.sendSticker(st.id, replyTo);
+                    setReplyTo(null);
+                    setEmojiOpen(false);
+                  }}
+                >
+                  <span className={cx('sticker__emoji', `sticker--${st.anim}`)} aria-hidden="true">
+                    {st.emoji}
+                  </span>
+                  <span>{st.label}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="chat__gifs">
+              <div className="chat__gif-row">
+                <input
+                  type="url"
+                  className="input chat__gif-input"
+                  placeholder="Paste any GIF link (https://...)"
+                  value={gifUrl}
+                  onChange={(e) => setGifUrl(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!gifUrl.trim()}
+                  onClick={() => {
+                    const u = gifUrl.trim();
+                    if (!/^https?:\/\/.+/i.test(u)) {
+                      toast.error('Enter a valid https:// GIF link.');
+                      return;
+                    }
+                    chat.sendGif(u, replyTo);
+                    setReplyTo(null);
+                    setGifUrl('');
+                    setEmojiOpen(false);
+                  }}
+                >
+                  Send
+                </Button>
+              </div>
+              <Button size="sm" variant="glass" onClick={() => gifFiles.current?.click()}>
+                Upload GIF from device
+              </Button>
+              <input
+                ref={gifFiles}
+                type="file"
+                accept="image/gif"
+                hidden
+                onChange={(e) => {
+                  void onFile(e.target.files?.[0]);
+                  e.target.value = '';
+                  setEmojiOpen(false);
+                }}
+              />
+            </div>
+          )}
         </div>
       ) : null}
 

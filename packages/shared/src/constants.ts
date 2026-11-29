@@ -151,7 +151,7 @@ export const NOTIFICATION_TYPES = [
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-export const MESSAGE_KINDS = ['text', 'image', 'voice', 'system', 'game_invite'] as const;
+export const MESSAGE_KINDS = ['text', 'image', 'voice', 'sticker', 'gif', 'system', 'game_invite'] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 export const REACTION_KINDS = ['wave', 'heart'] as const;
