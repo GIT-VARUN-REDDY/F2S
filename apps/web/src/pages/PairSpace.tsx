@@ -11,15 +11,13 @@ import { ReportDialog } from '../components/ReportDialog';
 import { Avatar, Button, Empty, IconButton, Menu, MenuItem, MenuSep, Modal, Tabs, Verified } from '../ui/kit';
 import { Icon, type IconName } from '../ui/icons';
 import { GamesHub } from '../pair/GamesHub';
-import { SharedBrowser } from '../pair/SharedBrowser';
 import { WatchTogether } from '../pair/WatchTogether';
 import { Whiteboard } from '../pair/Whiteboard';
 
-type Tab = 'games' | 'browser' | 'draw' | 'watch';
+type Tab = 'games' | 'draw' | 'watch';
 
 const TABS: Array<{ id: Tab; label: string; icon: IconName }> = [
   { id: 'games', label: 'Games', icon: 'gamepad' },
-  { id: 'browser', label: 'Browser', icon: 'globe' },
   { id: 'draw', label: 'Draw', icon: 'pencil' },
   { id: 'watch', label: 'Watch', icon: 'play' },
 ];
@@ -77,13 +75,12 @@ export default function PairSpace() {
               </div>
             }
           >
-            Games, a shared browser, a drawing board and a private chat unlock the moment someone accepts your request.
+            Games, a drawing board, watch parties and a private chat unlock the moment someone accepts your request.
             {outgoing.length > 0 ? ` You have ${plural(outgoing.length, 'request')} out right now.` : ''}
           </Empty>
           <ul className="ps__perks" aria-label="What's inside">
             {[
               ['🎮', 'Two-player games'],
-              ['🌐', 'One shared browser'],
               ['✏️', 'A drawing board'],
               ['🍿', 'Watch together'],
               ['💬', 'Chat and calls'],
@@ -202,7 +199,6 @@ export default function PairSpace() {
 
       <div className="ps__panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'games' ? <GamesHub /> : null}
-        {tab === 'browser' ? <SharedBrowser onOpenWatch={() => setTab('watch')} /> : null}
         {tab === 'draw' ? <Whiteboard /> : null}
         {tab === 'watch' ? <WatchTogether /> : null}
       </div>

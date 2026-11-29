@@ -58,7 +58,7 @@ export default function Auth({ mode }: { mode: Mode }) {
 
   useSeo(
     signup
-      ? { title: 'Create your account', description: 'Join F2S (Find2Some), meet your pair, and unlock a private space for games, a shared browser, chat and calls.', path: '/signup' }
+      ? { title: 'Create your account', description: 'Join F2S (Find2Some), meet your pair, and unlock a private space for games, watch parties, chat and calls.', path: '/signup' }
       : { title: 'Sign in', description: 'Sign in to F2S to find your pair.', path: '/signin', noindex: true },
   );
 

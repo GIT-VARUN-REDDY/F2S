@@ -1,5 +1,4 @@
 import type {
-  BrowserSessionResponse,
   ChatSendPayload,
   DiscoverPage,
   IceConfig,
@@ -188,7 +187,6 @@ export const endpoints = {
 
   /* realtime helpers */
   ice: () => get<IceConfig>('/calls/ice'),
-  browserSession: () => post<BrowserSessionResponse>('/browser/session'),
 
   /* admin / moderation */
   adminVerifications: () =>

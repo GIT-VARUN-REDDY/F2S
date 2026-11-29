@@ -99,7 +99,6 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
         <h2>What we do not keep</h2>
         <ul>
           <li>We do not record voice or video calls. Calls travel directly between you and your pair where possible, or through a relay server that passes encrypted media along.</li>
-          <li>We do not store the pages you view in the shared browser, and we do not record it. Each pair gets an isolated browser session that is closed when you leave.</li>
         </ul>
         <p>Chat messages are stored on our servers so your conversation is there when you come back. They are not end-to-end encrypted.</p>
 
@@ -139,7 +138,6 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
           <li>Be respectful. No harassment, hate, threats, or unwanted sexual content.</li>
           <li>Do not impersonate anyone, run scams, spam people, or ask for money.</li>
           <li>Do not share illegal content or anything involving minors.</li>
-          <li>Do not misuse the shared browser: it must not be used to access illegal content, to attack other sites or services, or to reach private networks.</li>
           <li>Do not try to break, probe or overload F2S, or collect other people’s data.</li>
         </ul>
 
@@ -156,7 +154,7 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
         <p>You can delete your account at any time in Settings. We may suspend or end accounts that violate these terms or put others at risk.</p>
 
         <h2>The service</h2>
-        <p>We work hard to keep F2S running, but it is provided “as is”. Features such as calls and the shared browser depend on your connection and device, and may not always be available. To the extent the law allows, F2S is not liable for indirect or consequential losses.</p>
+        <p>We work hard to keep F2S running, but it is provided “as is”. Features such as calls and watch parties depend on your connection and device, and may not always be available. To the extent the law allows, F2S is not liable for indirect or consequential losses.</p>
 
         <h2>Changes</h2>
         <p>We may update these terms. If a change is significant we will tell you in the app. Continuing to use F2S after a change means you accept it.</p>
