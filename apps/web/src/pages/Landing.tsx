@@ -26,7 +26,7 @@ const GROUPS: FeatureGroup[] = [
     items: [
       { icon: 'compass', title: 'A 3D deck of real people', text: 'Scroll through profiles stacked in depth, with original photos and the details that matter.' },
       { icon: 'sliders', title: 'Filters that work', text: 'Narrow by gender, age, distance, interests, who is online now, or verified profiles only.' },
-      { icon: 'sparkles', title: 'Compatibility and Daily Pick', text: 'See what you share at a glance, plus one standout match chosen for you each day.' },
+      { icon: 'sparkles', title: 'Compatibility', text: 'See what you share at a glance before you ask to pair.' },
       { icon: 'wave', title: 'Wave or send a heart', text: 'A light way to say hello before you ask to pair.' },
       { icon: 'undo', title: 'Undo a skip', text: 'Moved past someone by accident? Bring them straight back.' },
       { icon: 'badge', title: 'Verified badge', text: 'Profiles that passed a selfie check are marked, and you can filter to them.' },

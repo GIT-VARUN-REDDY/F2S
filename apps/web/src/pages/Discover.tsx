@@ -6,7 +6,7 @@ import { navigate } from '../lib/router';
 import { useSeo } from '../lib/seo';
 import { useLive } from '../state/live';
 import { useToast } from '../state/toast';
-import { Avatar, Badge, Button, Empty, IconButton, Menu, MenuItem, Modal, Spinner } from '../ui/kit';
+import { Badge, Button, Empty, IconButton, Menu, MenuItem, Modal, Spinner } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { CardDeck } from '../components/CardDeck';
 import { activeCount, DEFAULT_FILTERS, FiltersPanel, isDefault, loadFilters, saveFilters } from '../components/FiltersPanel';
@@ -29,7 +29,6 @@ export default function Discover() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locationMissing, setLocationMissing] = useState(false);
-  const [daily, setDaily] = useState<ProfileDTO | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [requestFor, setRequestFor] = useState<ProfileDTO | null>(null);
@@ -74,13 +73,6 @@ export default function Discover() {
   useEffect(() => {
     void reload(applied);
   }, [applied, reload]);
-
-  useEffect(() => {
-    endpoints
-      .daily()
-      .then((r) => setDaily(r.profile))
-      .catch(() => undefined);
-  }, []);
 
   /* keep a few cards ahead of the reader */
   useEffect(() => {
@@ -192,13 +184,6 @@ export default function Discover() {
     }
   };
 
-  const showDaily = () => {
-    if (!daily) return;
-    setItems((l) => [daily, ...l.slice(index).filter((p) => p.id !== daily.id)]);
-    setIndex(0);
-    setSkipped([]);
-  };
-
   const pairLabel = useMemo(() => {
     if (!current) return 'Pair';
     const r = relationOf(current);
@@ -210,7 +195,6 @@ export default function Discover() {
   const filtersNode = <FiltersPanel value={filters} onChange={setFilters} locationMissing={locationMissing} />;
   const filterCount = activeCount(filters);
   const atEnd = !loading && !error && count > 0 && index >= count && !cursor;
-  const dailyHere = daily && current?.id !== daily.id;
 
   return (
     <div className="page container discover">
@@ -250,21 +234,6 @@ export default function Discover() {
         ) : null}
 
         <section className="discover__main" aria-label="Discover">
-          {dailyHere && !loading ? (
-            <button type="button" className="daily glass glass--md" onClick={showDaily}>
-              <Avatar name={daily.name} photo={daily.photos[0]} size={44} online={daily.online} />
-              <span className="daily__text">
-                <strong>Daily Pick: {daily.name}</strong>
-                <small>
-                  {daily.compat}% match{daily.sharedInterests.length ? ` · ${daily.sharedInterests.length} shared interests` : ''}
-                </small>
-              </span>
-              <span className="daily__go">
-                <Icon name="sparkles" /> Meet
-              </span>
-            </button>
-          ) : null}
-
           {loading ? (
             <div className="deck deck--loading" aria-busy="true">
               <div className="deck__stage">
