@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import {
   GAME_META,
@@ -22,15 +23,15 @@ import {
   type GameSnapshot,
   type GameStateMap,
   type GameType,
+  type MessageDTO,
   type Outcome,
   type PlayerIdx,
   type PongState,
 } from '@f2s/shared';
 import { logger } from '../config/logger';
 import { oid } from '../lib/ids';
-import { postSystemMessage, toMessageDTO } from '../lib/messages';
+import { postSystemMessage } from '../lib/messages';
 import { serializePair } from '../lib/pairing';
-import { Message } from '../models/Content';
 import { Pair } from '../models/Pair';
 import { User } from '../models/User';
 import { emitToPair, emitToUser, onPairEnded, type F2SServer } from './bus';
@@ -57,6 +58,7 @@ interface Invite extends GameInviteDTO {
   /** The person being invited. */
   to: string;
   messageId: string;
+  messageDto: MessageDTO;
   timer: NodeJS.Timeout;
 }
 
@@ -220,12 +222,11 @@ function begin(io: F2SServer, pairId: string, type: GameType, players: [string, 
 async function resolveInvite(io: F2SServer, pairId: string, accepted: boolean) {
   const inv = clearInvite(pairId);
   if (!inv) return;
-  const msg = await Message.findByIdAndUpdate(
-    inv.messageId,
-    { $set: { 'game.status': accepted ? 'accepted' : 'declined' } },
-    { new: true },
-  );
-  if (msg) emitToPair(pairId, 'chat:message:update', toMessageDTO(msg.toObject()));
+  const updated: MessageDTO = {
+    ...inv.messageDto,
+    game: { type: inv.game, status: accepted ? 'accepted' : 'declined' },
+  };
+  emitToPair(pairId, 'chat:message:update', updated);
   emitToPair(pairId, 'game:invite:resolved', { accepted });
   if (accepted) {
     const order: [string, string] = Math.random() < 0.5 ? [inv.by, inv.to] : [inv.to, inv.by];
@@ -280,19 +281,23 @@ export function registerGames(io: F2SServer, socket: F2SSocket) {
         if (existing) closeSession(ctx.pairId, ctx.userId, false);
 
         const game = parsed.data.game;
-        const msg = await Message.create({
-          pair: ctx.pairId,
-          sender: ctx.userId,
+        const at = Date.now();
+        const messageId = new Types.ObjectId().toString();
+        const messageDto: MessageDTO = {
+          id: messageId,
+          pairId: ctx.pairId,
+          senderId: ctx.userId,
           kind: 'game_invite',
           text: '',
+          createdAt: new Date(at).toISOString(),
+          readAt: null,
           game: { type: game, status: 'pending' },
-        });
-        const at = Date.now();
+        };
         const timer = setTimeout(() => void resolveInvite(io, ctx.pairId, false).catch(() => undefined), INVITE_TTL_MS);
         timer.unref();
-        invites.set(ctx.pairId, { game, by: ctx.userId, to: ctx.partnerId, at, messageId: String(msg._id), timer });
+        invites.set(ctx.pairId, { game, by: ctx.userId, to: ctx.partnerId, at, messageId, messageDto, timer });
 
-        emitToPair(ctx.pairId, 'chat:message', toMessageDTO(msg.toObject()));
+        emitToPair(ctx.pairId, 'chat:message', messageDto);
         emitToUser(ctx.partnerId, 'game:invite', { game, by: ctx.userId, at });
         succeed(ack);
       },

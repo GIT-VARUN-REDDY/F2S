@@ -44,6 +44,30 @@ export const EMPTY_CHAT: ChatApi = {
 };
 
 const isLocal = (id: string) => id.startsWith('local-');
+const MAX_LOCAL_CHATS = 200;
+const chatKey = (pairId: string) => `f2s-chat:${pairId}`;
+
+function readStoredMessages(pairId: string | null): MessageDTO[] {
+  if (!pairId) return [];
+  try {
+    const raw = localStorage.getItem(chatKey(pairId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as MessageDTO[]).filter((m) => m && typeof m.id === 'string' && !isLocal(m.id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredMessages(pairId: string | null, list: MessageDTO[]) {
+  if (!pairId) return;
+  try {
+    const persisted = list.filter((m) => !isLocal(m.id)).slice(-MAX_LOCAL_CHATS);
+    localStorage.setItem(chatKey(pairId), JSON.stringify(persisted));
+  } catch {
+    /* storage quota or private mode */
+  }
+}
 
 /** Replace by id, or by clientId (that's how an optimistic message becomes the real one), else append. */
 function merge(list: MessageDTO[], m: MessageDTO): MessageDTO[] {
@@ -56,7 +80,7 @@ function merge(list: MessageDTO[], m: MessageDTO): MessageDTO[] {
 
 export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: string | undefined, onError: (m: string) => void): ChatApi {
   const pairId = pair?.id ?? null;
-  const [messages, setMessages] = useState<MessageDTO[]>([]);
+  const [messages, setMessages] = useState<MessageDTO[]>(() => readStoredMessages(pairId));
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -70,15 +94,19 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
   const typingState = useRef({ on: false, at: 0 });
   const typingTimer = useRef<number | undefined>(undefined);
 
+  useEffect(() => {
+    writeStoredMessages(pairId, messages);
+  }, [pairId, messages]);
+
   const reset = useCallback(() => {
-    setMessages([]);
+    setMessages(readStoredMessages(pairId));
     setHasMore(false);
     setUnread(0);
     setPartnerTyping(false);
     setPending(new Set());
     setFailed(new Set());
     outbox.current.clear();
-  }, []);
+  }, [pairId]);
 
   /* initial history, and again after every reconnect so nothing sent while offline is missed */
   const load = useCallback(async () => {
@@ -86,14 +114,11 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     setLoading(true);
     try {
       const page = await endpoints.history();
-      setMessages((cur) => {
-        const localOnly = cur.filter((m) => isLocal(m.id));
-        return localOnly.reduce(merge, page.items);
-      });
+      setMessages((cur) => page.items.reduce(merge, cur));
       setHasMore(page.hasMore);
-      setUnread(page.unread);
+      if (page.unread > 0) setUnread(page.unread);
     } catch {
-      /* the thread simply shows empty until the next reconnect */
+      /* browser-stored messages remain available even offline */
     } finally {
       setLoading(false);
     }

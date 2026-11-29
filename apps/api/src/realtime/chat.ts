@@ -1,10 +1,9 @@
 import { chatSendSchema } from '@f2s/shared';
 import { logger } from '../config/logger';
-import { isObjectId, oid } from '../lib/ids';
-import { toMessageDTO } from '../lib/messages';
+import { isObjectId } from '../lib/ids';
+import { buildChatMessageDTO } from '../lib/messages';
 import { sendPush } from '../lib/push';
 import { ownsPublicId } from '../lib/uploads';
-import { Message, type IMessage } from '../models/Content';
 import { User } from '../models/User';
 import { emitToPair, isUserOnline } from './bus';
 import { pairCtx, pairRoom, type F2SSocket } from './context';
@@ -28,36 +27,11 @@ export function registerChat(socket: F2SSocket) {
         const parsed = chatSendSchema.safeParse(raw);
         if (!parsed.success) return fail(ack, parsed.error.issues[0]?.message ?? 'Invalid message');
         const p = parsed.data;
-
-        const base = { pair: oid(ctx.pairId), sender: oid(ctx.userId), clientId: p.clientId };
-        let doc: Partial<IMessage>;
-        if (p.kind === 'text') {
-          doc = { ...base, kind: 'text', text: p.text };
-        } else {
-          if (!ownsPublicId(p.media.publicId, `f2s/chat/${ctx.pairId}`)) return fail(ack, 'Invalid media');
-          doc = {
-            ...base,
-            kind: p.kind,
-            text: '',
-            media:
-              p.kind === 'image'
-                ? { kind: 'image', publicId: p.media.publicId, width: p.media.width, height: p.media.height }
-                : { kind: 'voice', publicId: p.media.publicId, duration: p.media.duration },
-          };
+        if (p.kind !== 'text' && !ownsPublicId(p.media.publicId, `f2s/chat/${ctx.pairId}`)) {
+          return fail(ack, 'Invalid media');
         }
 
-        let msg;
-        try {
-          msg = await Message.create(doc);
-        } catch (err) {
-          // A retried send with the same clientId is idempotent: return the original.
-          if ((err as { code?: number }).code === 11000 && p.clientId) {
-            msg = await Message.findOne({ pair: ctx.pairId, sender: ctx.userId, clientId: p.clientId });
-          }
-          if (!msg) throw err;
-        }
-
-        const dto = toMessageDTO(msg.toObject());
+        const dto = buildChatMessageDTO(ctx.pairId, ctx.userId, p);
         emitToPair(ctx.pairId, 'chat:message', dto);
         succeed(ack, dto);
 
@@ -89,14 +63,7 @@ export function registerChat(socket: F2SSocket) {
     guarded('chat:read', async (p: { upTo?: unknown }) => {
       const ctx = await pairCtx(socket);
       if (!ctx || !isObjectId(p?.upTo)) return;
-      const at = new Date();
-      const res = await Message.updateMany(
-        { pair: ctx.pairId, sender: { $ne: ctx.userId }, readAt: null, _id: { $lte: p.upTo } },
-        { $set: { readAt: at } },
-      );
-      if (res.modifiedCount > 0) {
-        socket.to(pairRoom(ctx.pairId)).emit('chat:read', { userId: ctx.userId, upTo: p.upTo, at: at.toISOString() });
-      }
+      socket.to(pairRoom(ctx.pairId)).emit('chat:read', { userId: ctx.userId, upTo: p.upTo, at: new Date().toISOString() });
     }),
   );
 }
