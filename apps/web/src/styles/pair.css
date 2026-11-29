@@ -214,6 +214,17 @@
   opacity: 0.45;
 }
 
+.ps__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.ps__nav > .iconbtn {
+  flex: none;
+}
+
 .ps__panel {
   margin-top: var(--sp-5);
 }
@@ -2922,9 +2933,9 @@
 
   .chat {
     position: fixed;
-    inset: 0;
+    inset: var(--chat-top, 0px) 0 auto;
     width: auto;
-    height: auto;
+    height: var(--chat-height, 100dvh);
     border-radius: 0;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -3020,6 +3031,25 @@
   pointer-events: none;
 }
 
+.call__reconnecting {
+  position: absolute;
+  z-index: 1;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  background: #211b38;
+  color: #fff;
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+.call:not(.call--video) .call__reconnecting {
+  top: 100%;
+  margin-top: 6px;
+}
 .call__bar {
   display: flex;
   align-items: center;

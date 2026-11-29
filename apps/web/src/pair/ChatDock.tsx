@@ -929,6 +929,27 @@ export function ChatDock() {
   const { pair, chatOpen, setChatOpen } = useLive();
   const { unread } = useChatState();
   const fab = useRef<HTMLButtonElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const mobile = useMedia('(max-width: 860px)');
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = dock.current;
+    if (!chatOpen || !mobile || !viewport || !element) return;
+    const sync = () => {
+      element.style.setProperty('--chat-top', `${viewport.offsetTop}px`);
+      element.style.setProperty('--chat-height', `${viewport.height}px`);
+    };
+    sync();
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    return () => {
+      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('scroll', sync);
+      element.style.removeProperty('--chat-top');
+      element.style.removeProperty('--chat-height');
+    };
+  }, [chatOpen, mobile]);
   const wasOpen = useRef(false);
 
   useEffect(() => {
@@ -938,7 +959,7 @@ export function ChatDock() {
 
   if (!pair) return null;
   return (
-    <div className={cx('dock', chatOpen && 'dock--open')}>
+    <div ref={dock} className={cx('dock', chatOpen && 'dock--open')}>
       <ChatPanel open={chatOpen} />
       <button
         ref={fab}

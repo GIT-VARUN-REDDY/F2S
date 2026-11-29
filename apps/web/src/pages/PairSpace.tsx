@@ -42,6 +42,23 @@ export default function PairSpace() {
   const [confirm, setConfirm] = useState<'unpair' | 'block' | null>(null);
   const [report, setReport] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    sync();
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      toast.error('Fullscreen is unavailable on this device.');
+    }
+  };
 
   const requested = params.get('tab');
   const tab: Tab = isTab(requested) ? requested : 'games';
@@ -182,8 +199,8 @@ export default function PairSpace() {
             ))}
           </div>
           <div className="row">
-            <Button icon="chat" className="ps__chat" onClick={() => setChatOpen(true)}>
-              Chat
+            <Button icon="chat" variant="primary" className="ps__chat" onClick={() => setChatOpen(true)}>
+              {daysTogether(pair.createdAt) <= 1 && stats.games === 0 ? 'Say hi' : 'Open chat'}
             </Button>
             <Menu
               label="Pair options"
@@ -204,7 +221,17 @@ export default function PairSpace() {
         </div>
       </header>
 
-      <Tabs value={tab} onChange={setTab} items={TABS} label="Pair Space" />
+      <div className="ps__nav">
+        <Tabs value={tab} onChange={setTab} items={TABS} label="Pair Space" />
+        {document.fullscreenEnabled ? (
+          <IconButton
+            icon={fullscreen ? 'minimize' : 'expand'}
+            label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            tone="glass"
+            onClick={() => void toggleFullscreen()}
+          />
+        ) : null}
+      </div>
 
       <div key={tab} className="ps__panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'games' ? <GamesHub /> : null}

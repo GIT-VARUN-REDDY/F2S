@@ -185,9 +185,9 @@ export default function Discover() {
   };
 
   const pairLabel = useMemo(() => {
-    if (!current) return 'Pair';
+    if (!current) return 'Request to pair';
     const r = relationOf(current);
-    return r === 'received' ? 'Accept request' : r === 'sent' ? 'Cancel request' : 'Pair';
+    return r === 'received' ? 'Accept request' : r === 'sent' ? 'Cancel request' : 'Request to pair';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, incoming, outgoing]);
   const pairDisabled = !current || (!!pair && relationOf(current) !== 'sent');
@@ -312,8 +312,8 @@ export default function Discover() {
               ) : (
                 <div className="actions" role="toolbar" aria-label="Actions for this person">
                   <IconButton icon="undo" tone="glass" round label={previousIsSkip ? 'Undo skip' : 'Previous person'} disabled={index <= 0 || busy === 'undo'} onClick={() => void previous()} />
-                  <IconButton icon="x" tone="glass" round label="Skip" onClick={skip} disabled={!current} />
-                  <IconButton icon="wave" tone="glass" round label="Wave" on={current?.reaction === 'wave'} onClick={() => void react('wave')} disabled={!current || busy === 'wave'} />
+                  <Button icon="x" className="actions__label" onClick={skip} disabled={!current}>Skip</Button>
+                  <Button icon="wave" className={cx('actions__label', current?.reaction === 'wave' && 'is-on')} aria-pressed={current?.reaction === 'wave'} onClick={() => void react('wave')} disabled={!current || busy === 'wave'}>Wave</Button>
                   <IconButton icon="heart" tone="glass" round label="Send a heart" on={current?.reaction === 'heart'} className="actions__heart" onClick={() => void react('heart')} disabled={!current || busy === 'heart'} />
                   <Button
                     variant={current && relationOf(current) === 'sent' ? 'glass' : 'primary'}

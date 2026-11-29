@@ -774,11 +774,12 @@ export function CallOverlay() {
           </div>
         ) : null}
 
+        {call.reconnecting ? <p className="call__reconnecting" role="status">Reconnecting to {partner.name}…</p> : null}
         <div ref={barRef} className="call__bar">
           <div className="call__who">
             <span className="call__name truncate">{partner.name}</span>
             <span className="call__time" aria-live="off">
-              {call.reconnecting ? 'Reconnecting…' : call.phase === 'connecting' ? 'Connecting…' : elapsed}
+              {call.phase === 'connecting' ? 'Connecting…' : elapsed}
               {!call.remoteMedia.audio && live ? ' · muted' : ''}
             </span>
           </div>

@@ -418,13 +418,17 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  width: min(100%, 440px);
+  width: min(100%, 540px);
 }
 .actions .iconbtn {
   flex: none;
   width: 54px;
   height: 54px;
   font-size: 1.3rem;
+}
+.actions__label.is-on {
+  color: var(--ink);
+  background: var(--glass-3);
 }
 .actions__heart.is-on {
   color: var(--ember);
@@ -474,7 +478,22 @@
 }
 @media (max-width: 480px) {
   .actions {
-    gap: 8px;
+    position: sticky;
+    z-index: 3;
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px);
+    display: grid;
+    grid-template-columns: auto repeat(2, minmax(0, 1fr)) auto;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-lg);
+    background: var(--glass-solid);
+  }
+  .actions__label {
+    padding-inline: 4px;
+  }
+  .actions__pair {
+    grid-column: 1 / -1;
   }
   .actions .iconbtn {
     width: 48px;

@@ -208,7 +208,7 @@ export default function Landing() {
               <Link to={primary.to} className="btn btn--primary btn--lg">
                 {primary.label}
               </Link>
-              <Link to={secondary.to} className="btn btn--glass btn--lg">
+              <Link to={secondary.to} className="hero__secondary">
                 {secondary.label}
               </Link>
             </div>
