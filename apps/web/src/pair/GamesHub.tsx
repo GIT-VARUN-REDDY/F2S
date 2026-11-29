@@ -314,9 +314,9 @@ export function GamesHub() {
           const meta = GAME_META[g];
           return (
             <li key={g} className={cx('gamecard glass', `gamecard--${meta.accent}`)}>
-              <span className="gamecard__art" aria-hidden="true">
-                {meta.emoji}
-              </span>
+              <div className="gamecard__art" aria-hidden="true">
+                <img src={`/images/games/${g}.jpg`} alt="" loading="lazy" />
+              </div>
               <h3>{meta.label}</h3>
               <p>{meta.blurb}</p>
               <Button variant="primary" block loading={busy === g} disabled={!!invite} onClick={() => void sendInvite(g)}>

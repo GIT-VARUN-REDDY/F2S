@@ -268,9 +268,7 @@ export function WatchTogether() {
         </div>
       ) : (
         <div className="watch__empty glass glass--md">
-          <span className="watch__empty-art" aria-hidden="true">
-            🍿
-          </span>
+          <img className="watch__empty-img" src="/images/watch-party.jpg" alt="" loading="lazy" />
           <h2>{loading ? 'Getting ready…' : 'Pick something to watch'}</h2>
           <p>Paste a YouTube link and you'll both watch the same moment. Anyone can play, pause or skip for both of you.</p>
         </div>
