@@ -303,12 +303,14 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
   );
 }
 
-export function Empty({ art, title, children, action }: { art: string; title: string; children?: ReactNode; action?: ReactNode }) {
+export function Empty({ art, title, children, action }: { art?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      <div className="empty__art" aria-hidden="true">
-        {art}
-      </div>
+      {art ? (
+        <div className="empty__art" aria-hidden="true">
+          {art}
+        </div>
+      ) : null}
       <h2>{title}</h2>
       {children ? <p>{children}</p> : null}
       {action}

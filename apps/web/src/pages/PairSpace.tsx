@@ -61,7 +61,6 @@ export default function PairSpace() {
         <div className="glass glass--xl ps__locked">
           <img className="ps__locked-img" src="/images/pair-space.jpg" alt="" loading="lazy" />
           <Empty
-            art=""
             title="Your Pair Space opens when you're paired"
             action={
               <div className="row row--wrap" style={{ justifyContent: 'center', marginTop: 'var(--sp-3)' }}>
