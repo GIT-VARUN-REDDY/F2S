@@ -20,6 +20,7 @@ export interface ChatApi {
   sendVoice: (blob: Blob, seconds: number, replyTo?: ReplyRef | null) => Promise<void>;
   editMessage: (id: string, text: string) => void;
   deleteMessage: (id: string) => void;
+  reactMessage: (id: string, emoji: string) => void;
   retry: (clientId: string) => void;
   loadOlder: () => Promise<void>;
   setTyping: (typing: boolean) => void;
@@ -40,6 +41,7 @@ export const EMPTY_CHAT: ChatApi = {
   sendVoice: async () => undefined,
   editMessage: () => undefined,
   deleteMessage: () => undefined,
+  reactMessage: () => undefined,
   retry: () => undefined,
   loadOlder: async () => undefined,
   setTyping: () => undefined,
@@ -71,6 +73,19 @@ function writeStoredMessages(pairId: string | null, list: MessageDTO[]) {
   } catch {
     /* storage quota or private mode */
   }
+}
+
+function toggleReactionMap(prev: Record<string, string[]> | undefined, userId: string, emoji: string): Record<string, string[]> {
+  const next: Record<string, string[]> = { ...(prev ?? {}) };
+  const users = next[emoji] ?? [];
+  if (users.includes(userId)) {
+    const filtered = users.filter((u) => u !== userId);
+    if (filtered.length) next[emoji] = filtered;
+    else delete next[emoji];
+  } else {
+    next[emoji] = [...users, userId];
+  }
+  return next;
 }
 
 /** Replace by id, or by clientId (that's how an optimistic message becomes the real one), else append. */
@@ -147,6 +162,10 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     const onDelete = (p: { id: string; senderId: string }) => {
       setMessages((l) => l.filter((x) => !(x.id === p.id && x.senderId === p.senderId)));
     };
+    const onReact = (p: { id: string; userId: string; emoji: string }) => {
+      if (p.userId === meId) return;
+      setMessages((l) => l.map((x) => (x.id === p.id ? { ...x, reactions: toggleReactionMap(x.reactions, p.userId, p.emoji) } : x)));
+    };
     const onTyping = (p: { userId: string; typing: boolean }) => {
       if (p.userId === meId) return;
       setPartnerTyping(p.typing);
@@ -161,6 +180,7 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     socket.on('chat:message:update', onUpdate);
     socket.on('chat:message:patch', onPatch);
     socket.on('chat:message:delete', onDelete);
+    socket.on('chat:message:react', onReact);
     socket.on('chat:typing', onTyping);
     socket.on('chat:read', onRead);
     socket.io.on('reconnect', load);
@@ -169,6 +189,7 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
       socket.off('chat:message:update', onUpdate);
       socket.off('chat:message:patch', onPatch);
       socket.off('chat:message:delete', onDelete);
+      socket.off('chat:message:react', onReact);
       socket.off('chat:typing', onTyping);
       socket.off('chat:read', onRead);
       socket.io.off('reconnect', load);
@@ -295,6 +316,15 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     [meId, socket],
   );
 
+  const reactMessage = useCallback(
+    (id: string, emoji: string) => {
+      if (!meId) return;
+      setMessages((l) => l.map((m) => (m.id === id ? { ...m, reactions: toggleReactionMap(m.reactions, meId, emoji) } : m)));
+      socket?.emit('chat:react', { id, emoji });
+    },
+    [meId, socket],
+  );
+
   const retry = useCallback(
     (clientId: string) => {
       const payload = outbox.current.get(clientId);
@@ -360,5 +390,5 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     return () => window.clearInterval(t);
   }, [pairId, socket, load]);
 
-  return { messages, hasMore, loading, unread, partnerTyping, pending, failed, sendText, sendImage, sendVoice, editMessage, deleteMessage, retry, loadOlder, setTyping, markRead, reset };
+  return { messages, hasMore, loading, unread, partnerTyping, pending, failed, sendText, sendImage, sendVoice, editMessage, deleteMessage, reactMessage, retry, loadOlder, setTyping, markRead, reset };
 }

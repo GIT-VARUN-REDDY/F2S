@@ -253,6 +253,8 @@ function Bubble({
   );
 }
 
+const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+
 function MessageRow({
   message,
   mine,
@@ -266,6 +268,7 @@ function MessageRow({
   onReply,
   onEdit,
   onDelete,
+  onReact,
   onRetry,
 }: {
   message: MessageDTO;
@@ -280,6 +283,7 @@ function MessageRow({
   onReply: (m: MessageDTO) => void;
   onEdit: (m: MessageDTO) => void;
   onDelete: (id: string) => void;
+  onReact: (id: string, emoji: string) => void;
   onRetry: (cid: string) => void;
 }) {
   const dragRef = useRef<{ id: number; startX: number; startY: number; active: boolean } | null>(null);
@@ -343,6 +347,21 @@ function MessageRow({
             align={mine ? 'right' : 'left'}
             trigger={({ toggle, props }) => <IconButton icon="more" label="Message options" className="msg__act" onClick={toggle} {...props} />}
           >
+            {!message.id.startsWith('local-') ? (
+              <div className="msg__react-bar" role="group" aria-label="React to message">
+                {QUICK_REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={cx('msg__react-opt', message.reactions?.[emoji]?.includes(me) && 'is-on')}
+                    onClick={() => onReact(message.id, emoji)}
+                    aria-label={`React with ${emoji}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <MenuItem icon="reply" onClick={() => onReply(message)}>
               Reply
             </MenuItem>
@@ -359,6 +378,21 @@ function MessageRow({
           </Menu>
         </div>
       </div>
+      {message.reactions && Object.keys(message.reactions).length > 0 ? (
+        <div className="msg__reacts" role="group" aria-label="Message reactions">
+          {Object.entries(message.reactions).map(([emoji, users]) => (
+            <button
+              key={emoji}
+              type="button"
+              className={cx('msg__react-pill', users.includes(me) && 'is-on')}
+              onClick={() => onReact(message.id, emoji)}
+            >
+              <span>{emoji}</span>
+              {users.length > 1 ? <span>{users.length}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {isFailed ? (
         <span className="msg__meta msg__meta--error">
           Not sent.{' '}
@@ -552,6 +586,7 @@ function ChatPanel() {
         onReply={startReply}
         onEdit={startEdit}
         onDelete={chat.deleteMessage}
+        onReact={chat.reactMessage}
         onRetry={chat.retry}
       />,
     );

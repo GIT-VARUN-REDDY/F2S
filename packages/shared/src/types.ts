@@ -174,6 +174,7 @@ export interface MessageDTO {
   text: string;
   replyTo?: ReplyRef | null;
   editedAt?: string | null;
+  reactions?: Record<string, string[]>;
   media?: {
     kind: 'image' | 'voice';
     publicId: string;
@@ -275,6 +276,7 @@ export interface ServerToClientEvents {
   'chat:message:update': (m: MessageDTO) => void;
   'chat:message:patch': (p: { id: string; senderId: string; text: string; editedAt: string }) => void;
   'chat:message:delete': (p: { id: string; senderId: string }) => void;
+  'chat:message:react': (p: { id: string; userId: string; emoji: string }) => void;
   'chat:typing': (p: { userId: string; typing: boolean }) => void;
   'chat:read': (p: { userId: string; upTo: string; at: string }) => void;
 
@@ -304,6 +306,7 @@ export interface ClientToServerEvents {
   'chat:send': (p: ChatSendPayload, ack: Ack<MessageDTO>) => void;
   'chat:edit': (p: { id: string; text: string }) => void;
   'chat:delete': (p: { id: string }) => void;
+  'chat:react': (p: { id: string; emoji: string }) => void;
   'chat:typing': (p: { typing: boolean }) => void;
   'chat:read': (p: { upTo: string }) => void;
 

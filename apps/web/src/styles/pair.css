@@ -2463,6 +2463,56 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.msg__react-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 4px;
+}
+
+.msg__react-opt {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  transition: transform 140ms var(--ease), background-color 140ms var(--ease);
+}
+
+.msg__react-opt:hover,
+.msg__react-opt.is-on {
+  background: rgba(255, 255, 255, 0.14);
+  transform: scale(1.14);
+}
+
+.msg__reacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.msg__react-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: var(--glass-2);
+  border: 1px solid var(--edge);
+  color: var(--ink-2);
+}
+
+.msg__react-pill.is-on {
+  border-color: var(--tide);
+  background: color-mix(in srgb, var(--tide) 18%, var(--glass-2));
+  color: var(--ink);
+}
+
 .bubble--media {
   padding: 0;
   overflow: hidden;

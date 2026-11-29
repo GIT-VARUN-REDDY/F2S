@@ -91,4 +91,15 @@ export function registerChat(socket: F2SSocket) {
       emitToPair(ctx.pairId, 'chat:message:delete', { id: p.id, senderId: ctx.userId });
     }),
   );
+
+  socket.on(
+    'chat:react',
+    guarded('chat:react', async (p: { id?: unknown; emoji?: unknown }) => {
+      const ctx = await pairCtx(socket);
+      if (!ctx || typeof p?.id !== 'string' || typeof p?.emoji !== 'string') return;
+      const emoji = p.emoji.trim();
+      if (!emoji || emoji.length > 16) return;
+      emitToPair(ctx.pairId, 'chat:message:react', { id: p.id, userId: ctx.userId, emoji });
+    }),
+  );
 }
