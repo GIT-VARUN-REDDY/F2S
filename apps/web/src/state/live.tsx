@@ -270,7 +270,15 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       if (inv.by === userRef.current?.id || quiet()) return;
       chime();
       toast.show(`${pairRef.current?.partner.name ?? 'Your pair'} invited you to play ${GAME_META[inv.game].label}`, {
-        action: { label: 'Play', onClick: () => navigate('/pair?tab=games') },
+        action: {
+          label: 'Play now',
+          onClick: () => {
+            navigate('/pair?tab=games');
+            socket.emit('game:respond', { accept: true }, (res: { ok: boolean; error?: string }) => {
+              if (res && !res.ok && res.error) toast.error(res.error);
+            });
+          },
+        },
       });
     };
 
