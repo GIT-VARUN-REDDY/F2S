@@ -59,7 +59,16 @@ export default function PairSpace() {
     return (
       <div className="page container ps">
         <div className="glass glass--xl ps__locked">
-          <img className="ps__locked-img" src="/images/pair-space.jpg" alt="" loading="lazy" />
+          <img
+            className="ps__locked-img img-fade"
+            src="/images/pair-space.jpg"
+            alt=""
+            decoding="async"
+            ref={(el) => {
+              if (el?.complete) el.classList.add('is-loaded');
+            }}
+            onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
+          />
           <Empty
             title="Your Pair Space opens when you're paired"
             action={

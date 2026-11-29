@@ -332,7 +332,16 @@ export function GamesHub() {
           return (
             <li key={g} className={cx('gamecard glass', `gamecard--${meta.accent}`)}>
               <div className="gamecard__art" aria-hidden="true">
-                <img src={`/images/games/${g}.jpg`} alt="" loading="lazy" />
+                <img
+                  className="img-fade"
+                  src={`/images/games/${g}.jpg`}
+                  alt=""
+                  decoding="async"
+                  ref={(el) => {
+                    if (el?.complete) el.classList.add('is-loaded');
+                  }}
+                  onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
+                />
               </div>
               <h3>{meta.label}</h3>
               <p>{meta.blurb}</p>

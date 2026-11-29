@@ -55,6 +55,15 @@
   transform: scale(0.96);
   transition-duration: 70ms;
 }
+
+.img-fade {
+  opacity: 0;
+  transition: opacity 280ms var(--ease);
+}
+
+.img-fade.is-loaded {
+  opacity: 1;
+}
 :root[data-theme='light'] .glass {
   background-image:
     radial-gradient(460px circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.75), transparent 60%),
