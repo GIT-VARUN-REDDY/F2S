@@ -191,8 +191,12 @@ export default function Landing() {
   return (
     <div className="landing">
       <section className="hero" aria-labelledby="hero-title">
-        <div className="container hero__grid">
-          <div>
+        <picture className="hero__art" aria-hidden="true">
+          <source media="(max-width: 760px), (max-aspect-ratio: 1/1)" srcSet="/images/f2s-connection-mobile.webp" />
+          <img src="/images/f2s-connection.webp" width={1862} height={845} alt="" fetchPriority="high" />
+        </picture>
+        <div className="container hero__content">
+          <div className="hero__copy">
             <h1 className="hero__title" id="hero-title">
               <span>Meet one person.</span>
               <span>Share one space.</span>
@@ -210,17 +214,19 @@ export default function Landing() {
             </div>
             <p className={cx('hero__note', pending && 'is-pending')}>{user ? `Welcome back, ${user.name.split(' ')[0]}.` : 'Free to join. 18 and over only.'}</p>
           </div>
-          <PairSpacePreview />
         </div>
       </section>
 
       <section className="section" id="features" aria-labelledby="features-title">
         <div className="container">
-          <div className="section__head">
-            <h2 className="section__title" id="features-title">
-              Everything two people need, in one place
-            </h2>
-            <p className="section__lead">From the first hello to the fifth rematch, F2S covers the whole path.</p>
+          <div className="features__intro">
+            <div>
+              <h2 className="section__title" id="features-title">
+                Everything two people need, in one place
+              </h2>
+              <p className="section__lead">From the first hello to the fifth rematch, F2S covers the whole path.</p>
+            </div>
+            <PairSpacePreview />
           </div>
           {GROUPS.map((g) => (
             <div className="fgroup" key={g.id}>

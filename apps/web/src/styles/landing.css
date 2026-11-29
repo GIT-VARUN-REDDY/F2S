@@ -1,6 +1,5 @@
 /* ==========================================================================
    Landing page
-   One loud thing: the liquid strands and the hero headline. Everything else is quiet.
    ========================================================================== */
 
 .landing section {
@@ -9,20 +8,47 @@
 
 /* ---- hero ---- */
 .hero {
-  min-height: min(calc(100dvh / 0.9), 1020px);
-  padding-top: calc(var(--nav-h) / 0.9 + var(--sp-8));
-  padding-bottom: var(--sp-7);
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(600px, calc(100svh / 0.9), 1040px);
+  padding-block: calc(var(--nav-h) / 0.9 + var(--sp-7)) var(--sp-7);
   display: flex;
   align-items: center;
+  background: #0c0c26;
+  color: #fbfaff;
+  --glass-2: rgba(24, 21, 53, 0.70);
+  --glass-3: rgba(48, 42, 80, 0.85);
+  --edge: rgba(255, 255, 255, 0.32);
+  --edge-strong: rgba(255, 255, 255, 0.58);
 }
-.hero__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: clamp(32px, 5vw, 80px);
-  align-items: center;
+.hero__art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.hero__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 66% 48%;
+}
+.hero__art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(7, 8, 31, 0.91), rgba(9, 9, 34, 0.75) 28%, transparent 57%),
+    linear-gradient(to top, rgba(11, 9, 34, 0.48), transparent 19%);
+}
+.hero__content {
+  max-width: 1540px;
+  padding-inline: clamp(var(--gutter), 5vw, 90px);
+}
+.hero__copy {
+  max-width: min(47%, 38rem);
 }
 .hero__title {
-  font-size: var(--fs-hero);
+  font-size: clamp(2.65rem, 5.1vw, 5rem);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.045em;
@@ -34,8 +60,8 @@
   margin-top: var(--sp-5);
   font-size: var(--fs-lg);
   line-height: 1.6;
-  color: var(--ink-2);
-  max-width: 46ch;
+  color: #e4e1f1;
+  max-width: 39ch;
 }
 .hero__cta {
   display: flex;
@@ -46,10 +72,17 @@
 .hero__note {
   margin-top: var(--sp-4);
   font-size: var(--fs-sm);
-  color: var(--ink-3);
+  color: #c7c3da;
 }
 
-/* ---- pair space preview (hero) ---- */
+/* ---- pair space preview ---- */
+.features__intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(32px, 7vw, 96px);
+  align-items: center;
+  margin-bottom: var(--sp-8);
+}
 .preview {
   position: relative;
   border-radius: var(--r-xl);
@@ -501,10 +534,7 @@
 }
 
 @media (max-width: 980px) {
-  .hero {
-    min-height: 0;
-  }
-  .hero__grid,
+  .features__intro,
   .showcase,
   .fgroup {
     grid-template-columns: 1fr;
@@ -514,6 +544,7 @@
   }
   .preview {
     transform: none;
+    width: 100%;
     max-width: 520px;
   }
   .steps {
@@ -522,6 +553,33 @@
   }
   .steps::before {
     display: none;
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .hero {
+    display: block;
+    min-height: 0;
+    padding-block: calc(var(--nav-h) / 0.9) var(--sp-7);
+  }
+  .hero__art {
+    position: relative;
+    display: block;
+    height: clamp(200px, 60vw, 390px);
+  }
+  .hero__art img {
+    object-position: center 42%;
+  }
+  .hero__art::after {
+    background: linear-gradient(to bottom, transparent 68%, #0c0c26);
+  }
+  .hero__content {
+    margin-top: -10px;
+  }
+  .hero__copy {
+    max-width: 38rem;
+  }
+  .hero__lead {
+    margin-top: var(--sp-4);
   }
 }
 @media (max-width: 600px) {
