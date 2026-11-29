@@ -2513,6 +2513,31 @@
   color: var(--ink);
 }
 
+.chat__emojis {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px 12px;
+  max-height: 148px;
+  overflow-y: auto;
+  border-top: 1px solid var(--edge);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.chat__emoji-btn {
+  height: 34px;
+  border-radius: var(--r-xs);
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  transition: transform 120ms var(--ease), background-color 120ms var(--ease);
+}
+
+.chat__emoji-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: scale(1.14);
+}
+
 .bubble--media {
   padding: 0;
   overflow: hidden;

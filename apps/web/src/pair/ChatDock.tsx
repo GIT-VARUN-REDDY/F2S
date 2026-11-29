@@ -254,6 +254,13 @@ function Bubble({
 }
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+const CHAT_EMOJIS = [
+  '😀', '😂', '🥹', '😍', '🥰', '😘', '😜', '🤩',
+  '🥳', '😎', '🤔', '😴', '😭', '😮', '🤗', '🙈',
+  '❤️', '🩷', '🧡', '💜', '🩵', '💔', '✨', '🔥',
+  '🎉', '💯', '👏', '🙌', '👍', '👎', '🫶', '🙏',
+  '☕', '🍕', '🍿', '🍫', '🌸', '🌙', '⭐', '🎵',
+];
 
 function MessageRow({
   message,
@@ -427,6 +434,7 @@ function ChatPanel() {
 
   const [text, setText] = useState('');
   const [ice, setIce] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const [editing, setEditing] = useState<MessageDTO | null>(null);
@@ -540,6 +548,20 @@ function ChatPanel() {
     requestAnimationFrame(() => {
       resize();
       field.current?.focus();
+    });
+  };
+
+  const insertEmoji = (emoji: string) => {
+    const el = field.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const next = text.slice(0, start) + emoji + text.slice(end);
+    onChange(next.slice(0, MESSAGE_MAX));
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = Math.min(start + emoji.length, MESSAGE_MAX);
+      el.setSelectionRange(pos, pos);
     });
   };
 
@@ -657,12 +679,23 @@ function ChatPanel() {
             <Chip
               key={s}
               onClick={() => {
-                chat.sendText(s);
+                chat.sendText(s, replyTo);
+                setReplyTo(null);
                 setIce(false);
               }}
             >
               {s}
             </Chip>
+          ))}
+        </div>
+      ) : null}
+
+      {emojiOpen ? (
+        <div className="chat__emojis" role="group" aria-label="Emojis">
+          {CHAT_EMOJIS.map((em) => (
+            <button key={em} type="button" className="chat__emoji-btn" onClick={() => insertEmoji(em)} aria-label={`Insert ${em}`}>
+              {em}
+            </button>
           ))}
         </div>
       ) : null}
@@ -708,7 +741,26 @@ function ChatPanel() {
             submit();
           }}
         >
-          <IconButton icon="sparkles" label="Icebreakers" on={ice} aria-pressed={ice} onClick={() => setIce((v) => !v)} />
+          <IconButton
+            icon="sparkles"
+            label="Icebreakers"
+            on={ice}
+            aria-pressed={ice}
+            onClick={() => {
+              setIce((v) => !v);
+              setEmojiOpen(false);
+            }}
+          />
+          <IconButton
+            icon="smile"
+            label="Emojis"
+            on={emojiOpen}
+            aria-pressed={emojiOpen}
+            onClick={() => {
+              setEmojiOpen((v) => !v);
+              setIce(false);
+            }}
+          />
           <IconButton icon="image" label="Send a photo" onClick={() => files.current?.click()} />
           <input
             ref={files}
