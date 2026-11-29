@@ -1,10 +1,11 @@
 {
   "name": "F2S — Find2Some",
   "short_name": "F2S",
-  "description": "Meet your pair, then play, browse, chat and call together.",
+  "description": "Meet your pair, then play, draw, watch, chat and call together.",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "background_color": "#090818",
   "theme_color": "#090818",
   "icons": [

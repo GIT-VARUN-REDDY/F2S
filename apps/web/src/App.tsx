@@ -79,6 +79,49 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, []);
 
+  /* Enter native-feel fullscreen automatically (or on first gesture when browser policy blocks load-time fullscreen). */
+  useEffect(() => {
+    const root = document.documentElement;
+    if (typeof root.requestFullscreen !== 'function') return;
+    const isPwa =
+      window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (isPwa) return;
+
+    let userExited = false;
+    let enteredOnce = !!document.fullscreenElement;
+
+    const enter = () => {
+      if (userExited || document.fullscreenElement) return;
+      void root.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
+    };
+
+    const onChange = () => {
+      if (document.fullscreenElement) {
+        enteredOnce = true;
+      } else if (enteredOnce) {
+        userExited = true;
+        cleanup();
+      }
+    };
+
+    const onGesture = () => {
+      enter();
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      document.removeEventListener('fullscreenchange', onChange);
+    };
+
+    enter();
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGesture, { capture: true, passive: true });
+    document.addEventListener('fullscreenchange', onChange);
+    return cleanup;
+  }, []);
+
   /* Live specular meniscus light tracking across 3D liquid glass cards & buttons. */
   useEffect(() => {
     if (window.matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches) return;
