@@ -86,8 +86,8 @@
   width: min(100%, 440px);
   height: var(--deck-h);
   perspective: 1400px;
-  perspective-origin: 50% 36%;
-  touch-action: none;
+  perspective-origin: 50% 45%;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   outline: none;
@@ -101,35 +101,56 @@
   position: absolute;
   inset: 0;
   border-radius: var(--r-xl);
-  transform-origin: 50% 100%;
-  transform: translate3d(0, calc(var(--o) * -26px + var(--dy, 0px)), calc(var(--o) * -120px));
-  opacity: calc(1 - var(--o) * 0.24);
-  filter: brightness(calc(1 - var(--o) * 0.14));
+  transform-origin: 50% 60%;
+  transform: translate3d(calc(var(--o) * 26px + var(--dx, 0px)), 0, calc(var(--o) * -110px)) rotate(calc(var(--dx, 0px) * 0.025deg));
+  opacity: calc(1 - var(--o) * 0.22);
+  filter: brightness(calc(1 - var(--o) * 0.12));
   box-shadow: var(--shadow-pop);
   will-change: transform, opacity;
   transition:
-    transform 640ms var(--ease),
-    opacity 420ms var(--ease),
-    filter 420ms var(--ease);
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms var(--ease),
+    filter 320ms var(--ease);
 }
-/* the card you just passed flies forward, past the viewer */
+/* the card you just passed slides off to the left */
 .dcard[data-state='past'] {
-  transform: translate3d(0, 5%, 360px) scale(1.06);
+  transform: translate3d(-112%, 0, 80px) rotate(-6deg) scale(0.95);
   opacity: 0;
   pointer-events: none;
 }
 .deck__stage.is-dragging .dcard[data-state='front'] {
-  transition: opacity 420ms var(--ease);
-  cursor: default;
+  transition: opacity 320ms var(--ease);
+  cursor: grabbing;
 }
 .dcard[data-state='front'] {
-  cursor: default;
+  cursor: grab;
 }
 .dcard.skeleton {
   background: var(--glass-2);
 }
+.deck__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.deck__arrow {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--ink);
+}
+.deck__arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .deck__count {
   min-height: 1.4em;
+  min-width: 5.5ch;
+  text-align: center;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--ink-3);
