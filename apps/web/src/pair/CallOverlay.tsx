@@ -383,8 +383,11 @@ export function CallOverlay() {
     setPipPos(cornerPoint(best, cw, ch, pw, ph, barH));
   };
 
+  const hasRemoteVideoTrack = !!call.remoteStream && call.remoteStream.getVideoTracks().length > 0;
+  const isVideo = call.mode === 'video' || call.sharing || (call.remoteMedia.video && hasRemoteVideoTrack);
+
   useEffect(() => {
-    if (call.phase === 'idle' || call.mode !== 'video' || expanded) return;
+    if (call.phase === 'idle' || !isVideo || expanded) return;
     const sync = () => {
       const el = callRef.current;
       if (!el) return;
@@ -393,10 +396,10 @@ export function CallOverlay() {
     sync();
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
-  }, [call.phase, call.mode, expanded, remotePortrait, cardAnchor]);
+  }, [call.phase, isVideo, expanded, remotePortrait, cardAnchor]);
 
   const onCardDown = (e: ReactPointerEvent<HTMLElement>) => {
-    if (expanded || call.mode !== 'video' || !callRef.current) return;
+    if (expanded || !isVideo || !callRef.current) return;
     if ((e.target as HTMLElement).closest('button')) return;
     const el = callRef.current;
     el.setPointerCapture(e.pointerId);
@@ -445,6 +448,10 @@ export function CallOverlay() {
     const el = callRef.current;
     if (!d || d.id !== e.pointerId || !el) return;
     cardDragRef.current = null;
+    if (e.type === 'pointerup' && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 6) {
+      expand();
+      return;
+    }
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const w = el.offsetWidth;
@@ -471,8 +478,7 @@ export function CallOverlay() {
 
   if (call.phase === 'idle' || !pair) return null;
   const partner = pair.partner;
-  const hasRemoteVideoTrack = !!call.remoteStream && call.remoteStream.getVideoTracks().length > 0;
-  const video = call.mode === 'video' || call.sharing || (call.remoteMedia.video && hasRemoteVideoTrack);
+  const video = isVideo;
   const canScreenShare = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const live = call.phase === 'connecting' || call.phase === 'active';
 
