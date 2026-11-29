@@ -151,23 +151,14 @@ export function CardDeck({ items, index, onIndex, renderMenu }: Props) {
             <ProfileCard profile={profile} front={o === 0} menu={o === 0 ? renderMenu(profile) : undefined} />
           </article>
         ))}
-      </div>
-      <div className="deck__nav">
-        <button type="button" className="deck__arrow glass" onClick={() => go(-1)} disabled={index <= 0} aria-label="Previous person">
+        <button type="button" className="deck__arrow deck__arrow--prev glass" onClick={() => go(-1)} disabled={index <= 0} aria-label="Previous person">
           ‹
         </button>
-        <p className="deck__count" aria-live="polite">
-          {current ? (
-            <>
-              <span className="sr-only">{`${current.name}, ${current.age}. `}</span>
-              {index + 1} of {count}
-            </>
-          ) : null}
-        </p>
-        <button type="button" className="deck__arrow glass" onClick={() => go(1)} disabled={index >= count - 1} aria-label="Next person">
+        <button type="button" className="deck__arrow deck__arrow--next glass" onClick={() => go(1)} disabled={index >= count - 1} aria-label="Next person">
           ›
         </button>
       </div>
+      {current ? <span className="sr-only" aria-live="polite">{`${current.name}, ${current.age}, ${index + 1} of ${count}`}</span> : null}
     </div>
   );
 }
