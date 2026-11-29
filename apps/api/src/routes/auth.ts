@@ -266,7 +266,18 @@ authRouter.post(
       throw unauthorized('Session ended', 'NO_REFRESH');
     }
     if (row.revokedAt || row.expiresAt.getTime() < Date.now()) {
-      if (row.revokedAt) await RefreshToken.updateMany({ user: row.user, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      if (row.revokedAt) {
+        // Allow a short grace window for concurrent tabs/requests racing on the same refresh token.
+        if (Date.now() - row.revokedAt.getTime() < 15_000 && row.expiresAt.getTime() >= Date.now()) {
+          const exists = await User.exists({ _id: row.user });
+          if (exists) {
+            setAccessCookie(res, String(row.user));
+            res.json({ ok: true });
+            return;
+          }
+        }
+        await RefreshToken.updateMany({ user: row.user, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      }
       clearSessionCookies(res);
       throw unauthorized('Session ended', 'NO_REFRESH');
     }

@@ -22,7 +22,7 @@ const schema = z
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
     ACCESS_TTL_MIN: z.coerce.number().int().min(1).default(15),
-    REFRESH_TTL_DAYS: z.coerce.number().int().min(1).default(30),
+    REFRESH_TTL_DAYS: z.coerce.number().int().min(1).default(7),
 
     COOKIE_DOMAIN: z.string().optional(),
     COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),

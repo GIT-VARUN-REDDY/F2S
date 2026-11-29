@@ -58,11 +58,21 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   });
 }
 
+const NO_REFRESH_PATHS = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/verify-email',
+  '/auth/resend-verification',
+  '/auth/google',
+  '/auth/refresh',
+  '/auth/logout',
+]);
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await send(method, path, body);
-    if (res.status === 401 && !path.startsWith('/auth/')) {
+    if (res.status === 401 && !NO_REFRESH_PATHS.has(path)) {
       if (await refreshSession()) res = await send(method, path, body);
       else onSessionExpired?.();
     }
