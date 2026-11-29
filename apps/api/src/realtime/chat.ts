@@ -66,4 +66,29 @@ export function registerChat(socket: F2SSocket) {
       socket.to(pairRoom(ctx.pairId)).emit('chat:read', { userId: ctx.userId, upTo: p.upTo, at: new Date().toISOString() });
     }),
   );
+
+  socket.on(
+    'chat:edit',
+    guarded('chat:edit', async (p: { id?: unknown; text?: unknown }) => {
+      const ctx = await pairCtx(socket);
+      if (!ctx || typeof p?.id !== 'string' || typeof p?.text !== 'string') return;
+      const text = p.text.trim();
+      if (!text || text.length > 2000) return;
+      emitToPair(ctx.pairId, 'chat:message:patch', {
+        id: p.id,
+        senderId: ctx.userId,
+        text,
+        editedAt: new Date().toISOString(),
+      });
+    }),
+  );
+
+  socket.on(
+    'chat:delete',
+    guarded('chat:delete', async (p: { id?: unknown }) => {
+      const ctx = await pairCtx(socket);
+      if (!ctx || typeof p?.id !== 'string') return;
+      emitToPair(ctx.pairId, 'chat:message:delete', { id: p.id, senderId: ctx.userId });
+    }),
+  );
 }

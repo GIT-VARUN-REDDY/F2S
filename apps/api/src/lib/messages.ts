@@ -40,6 +40,7 @@ export function buildChatMessageDTO(pairId: string, senderId: string, p: ChatSen
     createdAt: new Date().toISOString(),
     readAt: null,
     ...(p.clientId ? { clientId: p.clientId } : {}),
+    ...(p.replyTo ? { replyTo: p.replyTo } : {}),
   };
   if (p.kind === 'image') {
     dto.media = {

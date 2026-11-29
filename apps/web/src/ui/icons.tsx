@@ -58,6 +58,7 @@ const PATHS = {
   check: <path d="m5 12.500 4.500 4.500L19 7.500" />,
   plus: <path d="M12 5v14M5 12h14" />,
   send: <path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" />,
+  reply: <path d="M9 17 4 12l5-5M4 12h11a4 4 0 0 1 4 4v2" />,
   image: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="3" />

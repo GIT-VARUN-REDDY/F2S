@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChatSendPayload, MessageDTO, PairDTO } from '@f2s/shared';
+import type { ChatSendPayload, MessageDTO, PairDTO, ReplyRef } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { uid } from '../lib/format';
 import { prepareImage, uploadToCloudinary } from '../lib/cloudinary';
@@ -15,9 +15,11 @@ export interface ChatApi {
   pending: ReadonlySet<string>;
   /** clientIds that failed; the UI offers a retry. */
   failed: ReadonlySet<string>;
-  sendText: (text: string) => void;
-  sendImage: (file: File) => Promise<void>;
-  sendVoice: (blob: Blob, seconds: number) => Promise<void>;
+  sendText: (text: string, replyTo?: ReplyRef | null) => void;
+  sendImage: (file: File, replyTo?: ReplyRef | null) => Promise<void>;
+  sendVoice: (blob: Blob, seconds: number, replyTo?: ReplyRef | null) => Promise<void>;
+  editMessage: (id: string, text: string) => void;
+  deleteMessage: (id: string) => void;
   retry: (clientId: string) => void;
   loadOlder: () => Promise<void>;
   setTyping: (typing: boolean) => void;
@@ -36,6 +38,8 @@ export const EMPTY_CHAT: ChatApi = {
   sendText: () => undefined,
   sendImage: async () => undefined,
   sendVoice: async () => undefined,
+  editMessage: () => undefined,
+  deleteMessage: () => undefined,
   retry: () => undefined,
   loadOlder: async () => undefined,
   setTyping: () => undefined,
@@ -137,6 +141,12 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
       if (m.senderId !== meId) setPartnerTyping(false);
     };
     const onUpdate = (m: MessageDTO) => setMessages((l) => l.map((x) => (x.id === m.id ? m : x)));
+    const onPatch = (p: { id: string; senderId: string; text: string; editedAt: string }) => {
+      setMessages((l) => l.map((x) => (x.id === p.id && x.senderId === p.senderId ? { ...x, text: p.text, editedAt: p.editedAt } : x)));
+    };
+    const onDelete = (p: { id: string; senderId: string }) => {
+      setMessages((l) => l.filter((x) => !(x.id === p.id && x.senderId === p.senderId)));
+    };
     const onTyping = (p: { userId: string; typing: boolean }) => {
       if (p.userId === meId) return;
       setPartnerTyping(p.typing);
@@ -149,12 +159,16 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     };
     socket.on('chat:message', onMsg);
     socket.on('chat:message:update', onUpdate);
+    socket.on('chat:message:patch', onPatch);
+    socket.on('chat:message:delete', onDelete);
     socket.on('chat:typing', onTyping);
     socket.on('chat:read', onRead);
     socket.io.on('reconnect', load);
     return () => {
       socket.off('chat:message', onMsg);
       socket.off('chat:message:update', onUpdate);
+      socket.off('chat:message:patch', onPatch);
+      socket.off('chat:message:delete', onDelete);
       socket.off('chat:typing', onTyping);
       socket.off('chat:read', onRead);
       socket.io.off('reconnect', load);
@@ -218,25 +232,25 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
   );
 
   const sendText = useCallback(
-    (raw: string) => {
+    (raw: string, replyTo?: ReplyRef | null) => {
       const text = raw.trim();
       if (!text) return;
       const clientId = uid();
-      addLocal(clientId, { kind: 'text', text });
-      dispatch({ kind: 'text', text, clientId });
+      addLocal(clientId, { kind: 'text', text, ...(replyTo ? { replyTo } : {}) });
+      dispatch({ kind: 'text', text, clientId, ...(replyTo ? { replyTo } : {}) });
     },
     [addLocal, dispatch],
   );
 
   const sendImage = useCallback(
-    async (file: File) => {
+    async (file: File, replyTo?: ReplyRef | null) => {
       const clientId = uid();
       const preview = URL.createObjectURL(file);
-      addLocal(clientId, { kind: 'image', media: { kind: 'image', publicId: '', url: preview } });
+      addLocal(clientId, { kind: 'image', media: { kind: 'image', publicId: '', url: preview }, ...(replyTo ? { replyTo } : {}) });
       setPending((s) => new Set(s).add(clientId));
       try {
         const up = await uploadToCloudinary('chat_image', await prepareImage(file));
-        dispatch({ kind: 'image', media: { publicId: up.publicId, width: up.width, height: up.height }, clientId });
+        dispatch({ kind: 'image', media: { publicId: up.publicId, width: up.width, height: up.height }, clientId, ...(replyTo ? { replyTo } : {}) });
       } catch (err) {
         settle(clientId, false);
         onError((err as Error).message);
@@ -246,19 +260,39 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
   );
 
   const sendVoice = useCallback(
-    async (blob: Blob, seconds: number) => {
+    async (blob: Blob, seconds: number, replyTo?: ReplyRef | null) => {
       const clientId = uid();
-      addLocal(clientId, { kind: 'voice', media: { kind: 'voice', publicId: '', url: URL.createObjectURL(blob), duration: seconds } });
+      addLocal(clientId, { kind: 'voice', media: { kind: 'voice', publicId: '', url: URL.createObjectURL(blob), duration: seconds }, ...(replyTo ? { replyTo } : {}) });
       setPending((s) => new Set(s).add(clientId));
       try {
         const up = await uploadToCloudinary('chat_voice', blob);
-        dispatch({ kind: 'voice', media: { publicId: up.publicId, duration: Math.max(0.3, up.duration ?? seconds) }, clientId });
+        dispatch({ kind: 'voice', media: { publicId: up.publicId, duration: Math.max(0.3, up.duration ?? seconds) }, clientId, ...(replyTo ? { replyTo } : {}) });
       } catch (err) {
         settle(clientId, false);
         onError((err as Error).message);
       }
     },
     [addLocal, dispatch, settle, onError],
+  );
+
+  const editMessage = useCallback(
+    (id: string, raw: string) => {
+      const text = raw.trim();
+      if (!text || !meId) return;
+      const editedAt = new Date().toISOString();
+      setMessages((l) => l.map((m) => (m.id === id && m.senderId === meId ? { ...m, text, editedAt } : m)));
+      socket?.emit('chat:edit', { id, text });
+    },
+    [meId, socket],
+  );
+
+  const deleteMessage = useCallback(
+    (id: string) => {
+      if (!meId) return;
+      setMessages((l) => l.filter((m) => !(m.id === id && m.senderId === meId)));
+      socket?.emit('chat:delete', { id });
+    },
+    [meId, socket],
   );
 
   const retry = useCallback(
@@ -326,5 +360,5 @@ export function useChat(socket: ApiSocket | null, pair: PairDTO | null, meId: st
     return () => window.clearInterval(t);
   }, [pairId, socket, load]);
 
-  return { messages, hasMore, loading, unread, partnerTyping, pending, failed, sendText, sendImage, sendVoice, retry, loadOlder, setTyping, markRead, reset };
+  return { messages, hasMore, loading, unread, partnerTyping, pending, failed, sendText, sendImage, sendVoice, editMessage, deleteMessage, retry, loadOlder, setTyping, markRead, reset };
 }

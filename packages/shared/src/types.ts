@@ -159,12 +159,21 @@ export interface NotificationList {
 /* Chat                                                                */
 /* ------------------------------------------------------------------ */
 
+export interface ReplyRef {
+  id: string;
+  senderId: string | null;
+  kind: MessageKind;
+  text: string;
+}
+
 export interface MessageDTO {
   id: string;
   pairId: string;
   senderId: string | null;
   kind: MessageKind;
   text: string;
+  replyTo?: ReplyRef | null;
+  editedAt?: string | null;
   media?: {
     kind: 'image' | 'voice';
     publicId: string;
@@ -186,9 +195,9 @@ export interface MessagePage {
 }
 
 export type ChatSendPayload =
-  | { kind: 'text'; text: string; clientId?: string }
-  | { kind: 'image'; media: { publicId: string; width: number; height: number }; clientId?: string }
-  | { kind: 'voice'; media: { publicId: string; duration: number }; clientId?: string };
+  | { kind: 'text'; text: string; clientId?: string; replyTo?: ReplyRef | null }
+  | { kind: 'image'; media: { publicId: string; width: number; height: number }; clientId?: string; replyTo?: ReplyRef | null }
+  | { kind: 'voice'; media: { publicId: string; duration: number }; clientId?: string; replyTo?: ReplyRef | null };
 
 /* ------------------------------------------------------------------ */
 /* Uploads                                                             */
@@ -264,6 +273,8 @@ export interface ServerToClientEvents {
 
   'chat:message': (m: MessageDTO) => void;
   'chat:message:update': (m: MessageDTO) => void;
+  'chat:message:patch': (p: { id: string; senderId: string; text: string; editedAt: string }) => void;
+  'chat:message:delete': (p: { id: string; senderId: string }) => void;
   'chat:typing': (p: { userId: string; typing: boolean }) => void;
   'chat:read': (p: { userId: string; upTo: string; at: string }) => void;
 
@@ -291,6 +302,8 @@ export interface ClientToServerEvents {
   'presence:ping': () => void;
 
   'chat:send': (p: ChatSendPayload, ack: Ack<MessageDTO>) => void;
+  'chat:edit': (p: { id: string; text: string }) => void;
+  'chat:delete': (p: { id: string }) => void;
   'chat:typing': (p: { typing: boolean }) => void;
   'chat:read': (p: { upTo: string }) => void;
 

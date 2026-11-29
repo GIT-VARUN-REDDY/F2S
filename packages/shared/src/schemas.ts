@@ -148,11 +148,22 @@ export const blockSchema = z.object({ userId: idSchema });
 
 export const uploadSignSchema = z.object({ kind: z.enum(UPLOAD_KINDS) });
 
+const replyRefSchema = z
+  .object({
+    id: z.string().min(1).max(80),
+    senderId: z.string().max(80).nullable(),
+    kind: z.enum(['text', 'image', 'voice', 'game_invite', 'system']),
+    text: z.string().max(200),
+  })
+  .nullable()
+  .optional();
+
 export const chatSendSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('text'),
     text: z.string().trim().min(1).max(MESSAGE_MAX),
     clientId: z.string().max(64).optional(),
+    replyTo: replyRefSchema,
   }),
   z.object({
     kind: z.literal('image'),
@@ -162,11 +173,13 @@ export const chatSendSchema = z.discriminatedUnion('kind', [
       height: z.number().int().positive().max(30000),
     }),
     clientId: z.string().max(64).optional(),
+    replyTo: replyRefSchema,
   }),
   z.object({
     kind: z.literal('voice'),
     media: z.object({ publicId: z.string().min(3).max(200), duration: z.number().min(0.3).max(300) }),
     clientId: z.string().max(64).optional(),
+    replyTo: replyRefSchema,
   }),
 ]);
 

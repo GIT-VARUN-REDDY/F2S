@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { GAME_META, ICEBREAKERS, MESSAGE_MAX, MOODS, type MessageDTO } from '@f2s/shared';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { GAME_META, ICEBREAKERS, MESSAGE_MAX, MOODS, type MessageDTO, type ReplyRef } from '@f2s/shared';
 import { clock, cx, dayLabel, timeOfDay } from '../lib/format';
 import { useMedia } from '../lib/media';
 import { navigate } from '../lib/router';
@@ -7,7 +7,7 @@ import { ask } from '../lib/socket';
 import { useAuth } from '../state/auth';
 import { useCallState, useChatState, useLive } from '../state/live';
 import { useToast } from '../state/toast';
-import { Avatar, Badge, Button, Chip, IconButton, Modal } from '../ui/kit';
+import { Avatar, Badge, Button, Chip, IconButton, Menu, MenuItem, Modal } from '../ui/kit';
 import { Icon } from '../ui/icons';
 
 /* ------------------------------------------------------------------ */
@@ -191,18 +191,48 @@ function GameInviteCard({ message, mine }: { message: MessageDTO; mine: boolean 
   );
 }
 
-function Bubble({ message, mine, onOpenImage }: { message: MessageDTO; mine: boolean; onOpenImage: (url: string) => void }) {
+function replyPreviewText(m: { kind: MessageDTO['kind']; text: string }): string {
+  if (m.kind === 'image') return 'Photo';
+  if (m.kind === 'voice') return 'Voice note';
+  if (m.kind === 'game_invite') return 'Game invite';
+  return m.text.slice(0, 120);
+}
+
+function Bubble({
+  message,
+  mine,
+  me,
+  partnerFirst,
+  onOpenImage,
+}: {
+  message: MessageDTO;
+  mine: boolean;
+  me: string;
+  partnerFirst: string;
+  onOpenImage: (url: string) => void;
+}) {
+  const quote = message.replyTo ? (
+    <div className="msg__reply-quote">
+      <strong>{message.replyTo.senderId === me ? 'You' : partnerFirst}</strong>
+      <span className="truncate">{replyPreviewText(message.replyTo)}</span>
+    </div>
+  ) : null;
+
   if (message.kind === 'image' && message.media) {
     const { url, width, height } = message.media;
     return (
-      <button type="button" className="bubble bubble--media" onClick={() => onOpenImage(url)} aria-label="Open photo">
-        <img src={url} width={width || undefined} height={height || undefined} alt="Shared photo" loading="lazy" decoding="async" />
-      </button>
+      <div className="bubble bubble--wrap">
+        {quote}
+        <button type="button" className="bubble--media" onClick={() => onOpenImage(url)} aria-label="Open photo">
+          <img src={url} width={width || undefined} height={height || undefined} alt="Shared photo" loading="lazy" decoding="async" />
+        </button>
+      </div>
     );
   }
   if (message.kind === 'voice' && message.media) {
     return (
       <div className="bubble bubble--voice">
+        {quote}
         <VoiceNote url={message.media.url} duration={message.media.duration ?? 0} />
       </div>
     );
@@ -210,11 +240,143 @@ function Bubble({ message, mine, onOpenImage }: { message: MessageDTO; mine: boo
   if (message.kind === 'game_invite' && message.game) {
     return (
       <div className="bubble bubble--invite">
+        {quote}
         <GameInviteCard message={message} mine={mine} />
       </div>
     );
   }
-  return <div className="bubble">{message.text}</div>;
+  return (
+    <div className="bubble">
+      {quote}
+      <span>{message.text}</span>
+    </div>
+  );
+}
+
+function MessageRow({
+  message,
+  mine,
+  me,
+  partnerFirst,
+  isPending,
+  isFailed,
+  endsGroup,
+  status,
+  onOpenImage,
+  onReply,
+  onEdit,
+  onDelete,
+  onRetry,
+}: {
+  message: MessageDTO;
+  mine: boolean;
+  me: string;
+  partnerFirst: string;
+  isPending: boolean;
+  isFailed: boolean;
+  endsGroup: boolean;
+  status: string | null;
+  onOpenImage: (url: string) => void;
+  onReply: (m: MessageDTO) => void;
+  onEdit: (m: MessageDTO) => void;
+  onDelete: (id: string) => void;
+  onRetry: (cid: string) => void;
+}) {
+  const dragRef = useRef<{ id: number; startX: number; startY: number; active: boolean } | null>(null);
+  const [dx, setDx] = useState(0);
+  const canMutate = mine && !message.id.startsWith('local-') && message.kind !== 'game_invite';
+
+  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button, a, audio, .menu')) return;
+    dragRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, active: false };
+  };
+
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const rawX = e.clientX - d.startX;
+    const rawY = e.clientY - d.startY;
+    if (!d.active) {
+      if (rawX < 8) return;
+      if (Math.abs(rawY) > Math.abs(rawX) * 1.1) {
+        dragRef.current = null;
+        return;
+      }
+      d.active = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    setDx(Math.min(64, Math.max(0, rawX)));
+  };
+
+  const onEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    if (d.active && e.type === 'pointerup' && dx >= 42) {
+      onReply(message);
+    }
+    setDx(0);
+  };
+
+  const cid = message.clientId ?? '';
+
+  return (
+    <li className={cx('msg', mine ? 'msg--mine' : 'msg--theirs', isFailed && 'is-failed', isPending && 'is-pending')}>
+      <div
+        className={cx('msg__row', dx > 0 && 'is-swiping')}
+        style={dx > 0 ? { transform: `translate3d(${dx}px, 0, 0)` } : undefined}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onEnd}
+        onPointerCancel={onEnd}
+      >
+        {dx > 10 ? (
+          <span className="msg__swipe-hint" style={{ opacity: Math.min(1, dx / 42) }} aria-hidden="true">
+            <Icon name="reply" size={16} />
+          </span>
+        ) : null}
+        <Bubble message={message} mine={mine} me={me} partnerFirst={partnerFirst} onOpenImage={onOpenImage} />
+        <div className="msg__actions">
+          <IconButton icon="reply" label="Reply" className="msg__act" onClick={() => onReply(message)} />
+          <Menu
+            label="Message options"
+            align={mine ? 'right' : 'left'}
+            trigger={({ toggle, props }) => <IconButton icon="more" label="Message options" className="msg__act" onClick={toggle} {...props} />}
+          >
+            <MenuItem icon="reply" onClick={() => onReply(message)}>
+              Reply
+            </MenuItem>
+            {canMutate && message.kind === 'text' ? (
+              <MenuItem icon="pencil" onClick={() => onEdit(message)}>
+                Edit
+              </MenuItem>
+            ) : null}
+            {canMutate ? (
+              <MenuItem icon="trash" danger onClick={() => onDelete(message.id)}>
+                Delete
+              </MenuItem>
+            ) : null}
+          </Menu>
+        </div>
+      </div>
+      {isFailed ? (
+        <span className="msg__meta msg__meta--error">
+          Not sent.{' '}
+          <button type="button" onClick={() => onRetry(cid)}>
+            Try again
+          </button>
+        </span>
+      ) : endsGroup || status || message.editedAt ? (
+        <span className="msg__meta">
+          {message.editedAt ? 'edited' : ''}
+          {message.editedAt && (endsGroup || status) ? ' · ' : ''}
+          {endsGroup ? timeOfDay(message.createdAt) : ''}
+          {endsGroup && status ? ' · ' : ''}
+          {status}
+        </span>
+      ) : null}
+    </li>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -232,6 +394,8 @@ function ChatPanel() {
   const [text, setText] = useState('');
   const [ice, setIce] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
+  const [editing, setEditing] = useState<MessageDTO | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -258,7 +422,13 @@ function ChatPanel() {
 
   const submit = () => {
     if (!text.trim()) return;
-    chat.sendText(text);
+    if (editing) {
+      chat.editMessage(editing.id, text);
+      setEditing(null);
+    } else {
+      chat.sendText(text, replyTo);
+      setReplyTo(null);
+    }
     setText('');
     chat.setTyping(false);
     window.clearTimeout(idle.current);
@@ -301,8 +471,12 @@ function ChatPanel() {
 
   const sendVoice = useCallback(async () => {
     const r = await voice.stop();
-    if (r) await chat.sendVoice(r.blob, r.seconds);
-  }, [voice, chat]);
+    if (r) {
+      const ref = replyTo;
+      setReplyTo(null);
+      await chat.sendVoice(r.blob, r.seconds, ref);
+    }
+  }, [voice, chat, replyTo]);
 
   useEffect(() => {
     if (voice.seconds >= MAX_VOICE_SECONDS) void sendVoice();
@@ -314,9 +488,28 @@ function ChatPanel() {
       toast.error('Choose an image file.');
       return;
     }
-    await chat.sendImage(file);
+    const ref = replyTo;
+    setReplyTo(null);
+    await chat.sendImage(file, ref);
   };
 
+  const startReply = (m: MessageDTO) => {
+    setEditing(null);
+    setReplyTo({ id: m.id, senderId: m.senderId, kind: m.kind, text: replyPreviewText(m) });
+    field.current?.focus();
+  };
+
+  const startEdit = (m: MessageDTO) => {
+    setReplyTo(null);
+    setEditing(m);
+    setText(m.text);
+    requestAnimationFrame(() => {
+      resize();
+      field.current?.focus();
+    });
+  };
+
+  const partnerFirst = partner.name.split(' ')[0];
   const lastMineId = useMemo(() => [...messages].reverse().find((m) => m.senderId === me && !m.id.startsWith('local-'))?.id, [messages, me]);
 
   const items: ReactNode[] = [];
@@ -345,23 +538,22 @@ function ChatPanel() {
     const endsGroup = !next || next.senderId !== m.senderId || next.kind === 'system' || new Date(next.createdAt).getTime() - new Date(m.createdAt).getTime() > 180_000;
     const status = isFailed ? null : isPending || m.id.startsWith('local-') ? 'Sending…' : m.id === lastMineId ? (m.readAt ? `Seen ${timeOfDay(m.readAt)}` : 'Delivered') : null;
     items.push(
-      <li key={m.id} className={cx('msg', mine ? 'msg--mine' : 'msg--theirs', isFailed && 'is-failed', isPending && 'is-pending')}>
-        <Bubble message={m} mine={mine} onOpenImage={setPhoto} />
-        {isFailed ? (
-          <span className="msg__meta msg__meta--error">
-            Not sent.{' '}
-            <button type="button" onClick={() => chat.retry(cid)}>
-              Try again
-            </button>
-          </span>
-        ) : endsGroup || status ? (
-          <span className="msg__meta">
-            {endsGroup ? timeOfDay(m.createdAt) : ''}
-            {endsGroup && status ? ' · ' : ''}
-            {status}
-          </span>
-        ) : null}
-      </li>,
+      <MessageRow
+        key={m.id}
+        message={m}
+        mine={mine}
+        me={me}
+        partnerFirst={partnerFirst}
+        isPending={isPending}
+        isFailed={isFailed}
+        endsGroup={endsGroup}
+        status={status}
+        onOpenImage={setPhoto}
+        onReply={startReply}
+        onEdit={startEdit}
+        onDelete={chat.deleteMessage}
+        onRetry={chat.retry}
+      />,
     );
   });
 
@@ -437,6 +629,30 @@ function ChatPanel() {
               {s}
             </Chip>
           ))}
+        </div>
+      ) : null}
+
+      {replyTo || editing ? (
+        <div className="chat__banner" role="status">
+          <Icon name={editing ? 'pencil' : 'reply'} size={16} />
+          <div className="grow truncate">
+            <strong>{editing ? 'Editing message' : `Replying to ${replyTo!.senderId === me ? 'yourself' : partnerFirst}`}</strong>
+            <span className="truncate">{editing ? editing.text : replyPreviewText(replyTo!)}</span>
+          </div>
+          <button
+            type="button"
+            className="chat__banner-close"
+            aria-label={editing ? 'Cancel editing' : 'Cancel reply'}
+            onClick={() => {
+              if (editing) {
+                setEditing(null);
+                setText('');
+              }
+              setReplyTo(null);
+            }}
+          >
+            ✕
+          </button>
         </div>
       ) : null}
 
