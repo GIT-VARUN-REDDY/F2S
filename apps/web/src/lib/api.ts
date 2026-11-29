@@ -170,7 +170,7 @@ export const endpoints = {
   clearNotifications: () => del<Ok>('/notifications'),
 
   /* chat */
-  history: (before?: string) => get<MessagePage>(`/chat/messages?limit=30${before ? `&before=${before}` : ''}`),
+  history: (before?: string) => get<MessagePage>(`/chat/messages?limit=${before ? 30 : 2}${before ? `&before=${before}` : ''}`),
   sendMessage: (b: ChatSendPayload) => post<{ message: MessageDTO }>('/chat/messages', b),
   markChatRead: () => post<Ok>('/chat/read'),
 
