@@ -2812,7 +2812,12 @@
   width: auto;
   max-width: none;
   aspect-ratio: auto;
+  background: #070a12;
   z-index: var(--z-modal);
+}
+
+.call--full .call__remote {
+  object-fit: contain;
 }
 
 .call--full .call__name {

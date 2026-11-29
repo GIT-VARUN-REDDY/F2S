@@ -479,7 +479,6 @@ export function CallOverlay() {
   if (call.phase === 'idle' || !pair) return null;
   const partner = pair.partner;
   const video = isVideo;
-  const canScreenShare = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const live = call.phase === 'connecting' || call.phase === 'active';
 
   const leaveModal = (
@@ -624,7 +623,7 @@ export function CallOverlay() {
             {call.mode === 'video' && call.camOn && !call.sharing ? (
               <IconButton icon="flipCam" label="Switch camera" tone="glass" round onClick={() => void call.flipCam()} />
             ) : null}
-            {canScreenShare && live ? (
+            {live ? (
               <IconButton icon="screenShare" label={call.sharing ? 'Stop sharing screen' : 'Share screen'} tone="glass" round on={call.sharing} onClick={() => void call.toggleScreenShare()} aria-pressed={call.sharing} />
             ) : null}
             {video && !expanded ? <IconButton icon="expand" label="Enlarge video" tone="glass" round onClick={expand} /> : null}

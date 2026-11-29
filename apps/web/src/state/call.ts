@@ -60,6 +60,33 @@ const mediaErrorText = (err: unknown) => {
   return "We couldn't start your microphone or camera.";
 };
 
+function isMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  return coarse || uaMobile;
+}
+
+function cameraConstraints(extra: MediaTrackConstraints = {}): MediaTrackConstraints {
+  const mobile = isMobileDevice();
+  return {
+    width: { ideal: mobile ? 720 : 1280 },
+    height: { ideal: mobile ? 1280 : 720 },
+    aspectRatio: { ideal: mobile ? 9 / 16 : 16 / 9 },
+    ...extra,
+  };
+}
+
+function screenConstraints(): MediaTrackConstraints {
+  const mobile = isMobileDevice();
+  return {
+    width: { ideal: mobile ? 1080 : 1920, max: mobile ? 1440 : 2560 },
+    height: { ideal: mobile ? 1920 : 1080, max: mobile ? 2560 : 1440 },
+    aspectRatio: { ideal: mobile ? 9 / 16 : 16 / 9 },
+    frameRate: { ideal: 60, max: 60 },
+  };
+}
+
 /**
  * 1:1 WebRTC. The server only relays signalling and ICE servers; media flows peer to peer (or via TURN).
  * The caller creates the offer after the callee accepts, so both sides always have their media ready.
@@ -155,7 +182,7 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: m === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false,
+          video: m === 'video' ? cameraConstraints({ facingMode: 'user' }) : false,
         });
         local.current = stream;
         setLocalStream(stream);
@@ -357,7 +384,7 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     oldTrack.stop();
 
     const tryVideo = async (constraints: MediaTrackConstraints) =>
-      navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...constraints } });
+      navigator.mediaDevices.getUserMedia({ audio: false, video: cameraConstraints(constraints) });
 
     let nextStream: MediaStream | null = null;
     try {
@@ -485,11 +512,7 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     let displayStream: MediaStream;
     try {
       displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          width: { ideal: 1920, max: 2560 },
-          height: { ideal: 1080, max: 1440 },
-          frameRate: { ideal: 60, max: 60 },
-        },
+        video: screenConstraints(),
         audio: false,
       });
     } catch (err) {
