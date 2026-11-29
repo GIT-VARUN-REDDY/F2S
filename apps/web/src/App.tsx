@@ -7,7 +7,6 @@ import { EmojiLayer } from './pair/EmojiLayer';
 import { cx } from './lib/format';
 import { matchPath, Redirect, useLocation } from './lib/router';
 import { useAuth } from './state/auth';
-import { CustomCursor } from './ui/CustomCursor';
 import { LiquidBackground } from './ui/LiquidBackground';
 import { Spinner } from './ui/kit';
 import Auth from './pages/Auth';
@@ -130,7 +129,6 @@ export default function App() {
   return (
     <div className={cx('app', full && 'has-tabbar')}>
       <LiquidBackground />
-      <CustomCursor />
       <Navbar />
       <main className="main" id="main" tabIndex={-1}>
         <Suspense fallback={<Boot />}>{body}</Suspense>
