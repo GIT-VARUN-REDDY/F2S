@@ -3,7 +3,7 @@ export function LogoMark({ size = 32 }: { size?: number }) {
   return <img className="logo__mark" src="/logo.png" alt="" width={size} height={size} style={{ width: 'auto', height: size }} />;
 }
 
-export function Logo({ size = 34 }: { size?: number }) {
+export function Logo({ size = 38 }: { size?: number }) {
   return (
     <span className="logo">
       <img className="logo__img" src="/logo.png" alt="F2S" style={{ height: size, width: 'auto' }} />
