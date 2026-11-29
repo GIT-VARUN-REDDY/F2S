@@ -112,9 +112,31 @@ export function CallOverlay() {
     vy: number;
   } | null>(null);
 
+  const [zoom, setZoom] = useState({ scale: 1, x: 0, y: 0 });
+  const [zoomActive, setZoomActive] = useState(false);
+  const zoomRef = useRef({ scale: 1, x: 0, y: 0 });
+  const zoomPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ startDist: number; startScale: number; startX: number; startY: number; midX: number; midY: number } | null>(null);
+  const panRef = useRef<{ id: number; startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
+  const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
+
   const setRemoteEl = useAttachedStream(call.remoteStream);
   const setLocalEl = useAttachedStream(call.localStream);
   const elapsed = useElapsed(call.startedAt);
+
+  const applyZoom = useCallback((next: { scale: number; x: number; y: number }) => {
+    zoomRef.current = next;
+    setZoom(next);
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    zoomPointersRef.current.clear();
+    pinchRef.current = null;
+    panRef.current = null;
+    lastTapRef.current = null;
+    setZoomActive(false);
+    applyZoom({ scale: 1, x: 0, y: 0 });
+  }, [applyZoom]);
 
   const captureRect = useCallback(() => {
     prevRect.current = callRef.current?.getBoundingClientRect() ?? null;
@@ -137,12 +159,13 @@ export function CallOverlay() {
     expandedRef.current = false;
     setDragPos(null);
     dragRef.current = null;
+    resetZoom();
     setExpanded(false);
     if (pushedHistory.current) {
       pushedHistory.current = false;
       window.history.back();
     }
-  }, [captureRect]);
+  }, [captureRect, resetZoom]);
 
   const stayInCall = useCallback(() => {
     setLeavePrompt(false);
@@ -180,6 +203,7 @@ export function CallOverlay() {
         expandedRef.current = false;
         setDragPos(null);
         dragRef.current = null;
+        resetZoom();
         setExpanded(false);
         return;
       }
@@ -215,6 +239,7 @@ export function CallOverlay() {
     guardArmedRef.current = false;
     setDragPos(null);
     dragRef.current = null;
+    resetZoom();
     setCorner('tr');
     if (pushedHistory.current) {
       pushedHistory.current = false;
@@ -476,6 +501,138 @@ export function CallOverlay() {
     setCardPos(target);
   };
 
+  const clampPan = (x: number, y: number, scale: number, el: HTMLElement) => {
+    const maxX = ((scale - 1) * el.clientWidth) / 2;
+    const maxY = ((scale - 1) * el.clientHeight) / 2;
+    return { x: clamp(x, -maxX, maxX), y: clamp(y, -maxY, maxY) };
+  };
+
+  const toggleDoubleTapZoom = (clientX: number, clientY: number, el: HTMLElement) => {
+    setZoomActive(false);
+    if (zoomRef.current.scale > 1.05) {
+      applyZoom({ scale: 1, x: 0, y: 0 });
+      return;
+    }
+    const nextScale = 2.2;
+    const rect = el.getBoundingClientRect();
+    const cx = clientX - (rect.left + rect.width / 2);
+    const cy = clientY - (rect.top + rect.height / 2);
+    const clamped = clampPan(-cx * (nextScale - 1), -cy * (nextScale - 1), nextScale, el);
+    applyZoom({ scale: nextScale, ...clamped });
+  };
+
+  const onRemoteDown = (e: ReactPointerEvent<HTMLVideoElement>) => {
+    if (!expanded || !showRemoteVideo) return;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    zoomPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (zoomPointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(zoomPointersRef.current.values());
+      const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      panRef.current = null;
+      lastTapRef.current = null;
+      pinchRef.current = {
+        startDist: dist,
+        startScale: zoomRef.current.scale,
+        startX: zoomRef.current.x,
+        startY: zoomRef.current.y,
+        midX: (p1.x + p2.x) / 2,
+        midY: (p1.y + p2.y) / 2,
+      };
+      setZoomActive(true);
+    } else if (zoomPointersRef.current.size === 1 && zoomRef.current.scale > 1.05) {
+      panRef.current = {
+        id: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        originX: zoomRef.current.x,
+        originY: zoomRef.current.y,
+        moved: false,
+      };
+      setZoomActive(true);
+    }
+  };
+
+  const onRemoteMove = (e: ReactPointerEvent<HTMLVideoElement>) => {
+    if (!expanded || !showRemoteVideo) return;
+    if (!zoomPointersRef.current.has(e.pointerId)) return;
+    zoomPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const el = e.currentTarget;
+
+    if (zoomPointersRef.current.size >= 2 && pinchRef.current) {
+      const [p1, p2] = Array.from(zoomPointersRef.current.values());
+      const curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const curMidX = (p1.x + p2.x) / 2;
+      const curMidY = (p1.y + p2.y) / 2;
+      const pinch = pinchRef.current;
+      const nextScale = clamp(pinch.startScale * (curDist / pinch.startDist), 1, 4);
+      const ratio = nextScale / pinch.startScale;
+      const rect = el.getBoundingClientRect();
+      const offX = pinch.midX - (rect.left + rect.width / 2);
+      const offY = pinch.midY - (rect.top + rect.height / 2);
+      const rawX = pinch.startX * ratio + (curMidX - pinch.midX) - offX * (ratio - 1);
+      const rawY = pinch.startY * ratio + (curMidY - pinch.midY) - offY * (ratio - 1);
+      const clamped = clampPan(rawX, rawY, nextScale, el);
+      applyZoom({ scale: nextScale, ...clamped });
+      return;
+    }
+
+    const pan = panRef.current;
+    if (pan && pan.id === e.pointerId && zoomRef.current.scale > 1.05) {
+      const dx = e.clientX - pan.startX;
+      const dy = e.clientY - pan.startY;
+      if (Math.hypot(dx, dy) > 4) pan.moved = true;
+      const clamped = clampPan(pan.originX + dx, pan.originY + dy, zoomRef.current.scale, el);
+      applyZoom({ scale: zoomRef.current.scale, ...clamped });
+    }
+  };
+
+  const onRemoteEnd = (e: ReactPointerEvent<HTMLVideoElement>) => {
+    if (!expanded || !showRemoteVideo) return;
+    const wasPinch = pinchRef.current !== null;
+    const wasMovedPan = panRef.current?.id === e.pointerId && panRef.current.moved;
+    zoomPointersRef.current.delete(e.pointerId);
+    if (zoomPointersRef.current.size < 2) pinchRef.current = null;
+    if (panRef.current?.id === e.pointerId) panRef.current = null;
+
+    if (zoomPointersRef.current.size === 0) {
+      setZoomActive(false);
+      if (zoomRef.current.scale < 1.06) {
+        applyZoom({ scale: 1, x: 0, y: 0 });
+      }
+      if (e.type === 'pointerup' && !wasPinch && !wasMovedPan) {
+        const now = performance.now();
+        const prev = lastTapRef.current;
+        if (prev && now - prev.t < 300 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 32) {
+          lastTapRef.current = null;
+          toggleDoubleTapZoom(e.clientX, e.clientY, e.currentTarget);
+        } else {
+          lastTapRef.current = { t: now, x: e.clientX, y: e.clientY };
+        }
+      }
+    }
+  };
+
+  const onRemoteWheel = (e: React.WheelEvent<HTMLVideoElement>) => {
+    if (!expanded || !showRemoteVideo || !e.ctrlKey) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const nextScale = clamp(zoomRef.current.scale * (1 - e.deltaY * 0.01), 1, 4);
+    if (nextScale < 1.03) {
+      applyZoom({ scale: 1, x: 0, y: 0 });
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const offX = e.clientX - (rect.left + rect.width / 2);
+    const offY = e.clientY - (rect.top + rect.height / 2);
+    const ratio = nextScale / zoomRef.current.scale;
+    const rawX = zoomRef.current.x * ratio - offX * (ratio - 1);
+    const rawY = zoomRef.current.y * ratio - offY * (ratio - 1);
+    const clamped = clampPan(rawX, rawY, nextScale, el);
+    applyZoom({ scale: nextScale, ...clamped });
+  };
+
   if (call.phase === 'idle' || !pair) return null;
   const partner = pair.partner;
   const video = isVideo;
@@ -563,9 +720,19 @@ export function CallOverlay() {
         {/* the remote element is always mounted so voice calls are audible too */}
         <video
           ref={setRemoteEl}
-          className={cx('call__remote', !showRemoteVideo && 'is-hidden')}
+          className={cx('call__remote', !showRemoteVideo && 'is-hidden', expanded && zoomActive && 'is-zooming')}
+          style={
+            expanded && (zoom.scale !== 1 || zoom.x !== 0 || zoom.y !== 0)
+              ? { transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.scale})` }
+              : undefined
+          }
           autoPlay
           playsInline
+          onPointerDown={onRemoteDown}
+          onPointerMove={onRemoteMove}
+          onPointerUp={onRemoteEnd}
+          onPointerCancel={onRemoteEnd}
+          onWheel={onRemoteWheel}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             if (v.videoWidth && v.videoHeight) setRemotePortrait(v.videoHeight > v.videoWidth);
