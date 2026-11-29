@@ -471,7 +471,9 @@ export function CallOverlay() {
 
   if (call.phase === 'idle' || !pair) return null;
   const partner = pair.partner;
-  const video = call.mode === 'video';
+  const hasRemoteVideoTrack = !!call.remoteStream && call.remoteStream.getVideoTracks().length > 0;
+  const video = call.mode === 'video' || call.sharing || (call.remoteMedia.video && hasRemoteVideoTrack);
+  const canScreenShare = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const live = call.phase === 'connecting' || call.phase === 'active';
 
   const leaveModal = (
@@ -530,8 +532,8 @@ export function CallOverlay() {
     );
   }
 
-  const showRemoteVideo = video && call.remoteMedia.video && call.remoteStream;
-  const showLocalVideo = video && call.camOn && !!call.localStream;
+  const showRemoteVideo = video && call.remoteMedia.video && !!call.remoteStream && (call.mode === 'video' || hasRemoteVideoTrack);
+  const showLocalVideo = (call.sharing || (call.mode === 'video' && call.camOn)) && !!call.localStream;
   const activePip = dragPos ?? pipPos;
   const pipStyle =
     expanded && activePip
@@ -589,7 +591,14 @@ export function CallOverlay() {
             onPointerUp={onPipEnd}
             onPointerCancel={onPipEnd}
           >
-            <video ref={setLocalEl} className={cx('call__local', call.facing === 'environment' && 'is-rear')} autoPlay playsInline muted aria-label="Your camera" />
+            <video
+              ref={setLocalEl}
+              className={cx('call__local', call.facing === 'environment' && 'is-rear', call.sharing && 'is-screen')}
+              autoPlay
+              playsInline
+              muted
+              aria-label={call.sharing ? 'Your shared screen' : 'Your camera'}
+            />
           </div>
         ) : null}
 
@@ -603,11 +612,14 @@ export function CallOverlay() {
           </div>
           <div className="call__actions">
             <IconButton icon={call.micOn ? 'mic' : 'micOff'} label={call.micOn ? 'Mute microphone' : 'Unmute microphone'} tone="glass" round on={!call.micOn} onClick={call.toggleMic} aria-pressed={!call.micOn} />
-            {video ? (
+            {call.mode === 'video' && !call.sharing ? (
               <IconButton icon={call.camOn ? 'video' : 'videoOff'} label={call.camOn ? 'Turn camera off' : 'Turn camera on'} tone="glass" round on={!call.camOn} onClick={call.toggleCam} aria-pressed={!call.camOn} />
             ) : null}
-            {video && call.camOn ? (
+            {call.mode === 'video' && call.camOn && !call.sharing ? (
               <IconButton icon="flipCam" label="Switch camera" tone="glass" round onClick={() => void call.flipCam()} />
+            ) : null}
+            {canScreenShare && live ? (
+              <IconButton icon="screenShare" label={call.sharing ? 'Stop sharing screen' : 'Share screen'} tone="glass" round on={call.sharing} onClick={() => void call.toggleScreenShare()} aria-pressed={call.sharing} />
             ) : null}
             {video && !expanded ? <IconButton icon="expand" label="Enlarge video" tone="glass" round onClick={expand} /> : null}
             <IconButton icon="phoneOff" label="End call" tone="danger" round className="call__end" onClick={call.hangup} />

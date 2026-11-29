@@ -2764,6 +2764,12 @@
   transform: none;
 }
 
+.call__local.is-screen {
+  transform: none;
+  object-fit: contain;
+  background: #070a12;
+}
+
 .call__min {
   position: absolute;
   top: max(14px, env(safe-area-inset-top, 14px));

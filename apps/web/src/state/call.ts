@@ -13,6 +13,7 @@ export interface CallApi {
   startedAt: number | null;
   micOn: boolean;
   camOn: boolean;
+  sharing: boolean;
   facing: CameraFacing;
   reconnecting: boolean;
   remoteMedia: { audio: boolean; video: boolean };
@@ -24,6 +25,7 @@ export interface CallApi {
   toggleMic: () => void;
   toggleCam: () => void;
   flipCam: () => Promise<void>;
+  toggleScreenShare: () => Promise<void>;
   reset: () => void;
 }
 
@@ -33,6 +35,7 @@ export const IDLE_CALL: CallApi = {
   startedAt: null,
   micOn: true,
   camOn: true,
+  sharing: false,
   facing: 'user',
   reconnecting: false,
   remoteMedia: { audio: true, video: true },
@@ -44,6 +47,7 @@ export const IDLE_CALL: CallApi = {
   toggleMic: () => undefined,
   toggleCam: () => undefined,
   flipCam: async () => undefined,
+  toggleScreenShare: async () => undefined,
   reset: () => undefined,
 };
 
@@ -66,6 +70,7 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  const [sharing, setSharing] = useState(false);
   const [facing, setFacing] = useState<CameraFacing>('user');
   const [reconnecting, setReconnecting] = useState(false);
   const [remoteMedia, setRemoteMedia] = useState({ audio: true, video: true });
@@ -76,6 +81,10 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   const modeRef = useRef<CallMode>('audio');
   const facingRef = useRef<CameraFacing>('user');
   const flippingRef = useRef(false);
+  const sharingRef = useRef(false);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const savedCamTrackRef = useRef<MediaStreamTrack | null>(null);
+  const savedCamEnabledRef = useRef(true);
   const isCallerRef = useRef(false);
   const restartingRef = useRef(false);
   const restartAttemptsRef = useRef(0);
@@ -117,6 +126,12 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     void pc?.then((c) => c.close()).catch(() => undefined);
     local.current?.getTracks().forEach((t) => t.stop());
     local.current = null;
+    screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+    screenStreamRef.current = null;
+    savedCamTrackRef.current?.stop();
+    savedCamTrackRef.current = null;
+    savedCamEnabledRef.current = true;
+    sharingRef.current = false;
     queued.current = [];
     facingRef.current = 'user';
     flippingRef.current = false;
@@ -128,6 +143,7 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     setStartedAt(null);
     setMicOn(true);
     setCamOn(true);
+    setSharing(false);
     setFacing('user');
     setReconnecting(false);
     setRemoteMedia({ audio: true, video: true });
@@ -323,7 +339,7 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   }, [socket]);
 
   const flipCam = useCallback(async () => {
-    if (modeRef.current !== 'video' || !local.current || flippingRef.current) return;
+    if (modeRef.current !== 'video' || !local.current || flippingRef.current || sharingRef.current) return;
     const oldTrack = local.current.getVideoTracks()[0];
     if (!oldTrack) return;
 
@@ -395,6 +411,151 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
     setFacing(resolvedFacing);
     flippingRef.current = false;
   }, [notify]);
+
+  const tuneVideoSender = useCallback(async (sender: RTCRtpSender | undefined, screen: boolean) => {
+    if (!sender) return;
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings?.length) params.encodings = [{}];
+      params.encodings[0].maxBitrate = screen ? 4_000_000 : 1_800_000;
+      params.encodings[0].maxFramerate = screen ? 60 : 30;
+      params.degradationPreference = screen ? 'maintain-framerate' : 'balanced';
+      await sender.setParameters(params);
+    } catch {
+      /* setParameters fields vary across browsers; keep default encoding if rejected */
+    }
+  }, []);
+
+  const findVideoSender = (pc: RTCPeerConnection | null | undefined) =>
+    pc?.getSenders().find((s) => s.track?.kind === 'video') ??
+    pc?.getTransceivers().find((t) => t.sender.track?.kind === 'video' || t.receiver.track?.kind === 'video')?.sender;
+
+  const stopScreenShare = useCallback(async () => {
+    if (!sharingRef.current) return;
+    sharingRef.current = false;
+    setSharing(false);
+
+    const screenStream = screenStreamRef.current;
+    screenStreamRef.current = null;
+    screenStream?.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
+
+    const audioTracks = local.current?.getAudioTracks() ?? [];
+    const audioOn = audioTracks.some((t) => t.enabled);
+    const savedCam = savedCamTrackRef.current;
+    savedCamTrackRef.current = null;
+
+    const pc = await pcPromise.current?.catch(() => null);
+    const sender = findVideoSender(pc);
+
+    if (savedCam && savedCam.readyState === 'live') {
+      savedCam.enabled = savedCamEnabledRef.current;
+      const rebuilt = new MediaStream([...audioTracks, savedCam]);
+      local.current = rebuilt;
+      setLocalStream(rebuilt);
+      setCamOn(savedCam.enabled);
+      await sender?.replaceTrack(savedCam).catch(() => undefined);
+      await tuneVideoSender(sender, false);
+      socket?.emit('call:media', { audio: audioOn, video: savedCam.enabled });
+      return;
+    }
+
+    const rebuilt = new MediaStream(audioTracks);
+    local.current = rebuilt;
+    setLocalStream(rebuilt);
+    if (modeRef.current === 'video') setCamOn(false);
+    await sender?.replaceTrack(null).catch(() => undefined);
+    await tuneVideoSender(sender, false);
+    socket?.emit('call:media', { audio: audioOn, video: false });
+  }, [socket, tuneVideoSender]);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (!socket || (phaseRef.current !== 'active' && phaseRef.current !== 'connecting')) return;
+    if (sharingRef.current) {
+      await stopScreenShare();
+      return;
+    }
+    if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') {
+      notify('Screen sharing is not supported in this browser.', 'error');
+      return;
+    }
+
+    let displayStream: MediaStream;
+    try {
+      displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          width: { ideal: 1920, max: 2560 },
+          height: { ideal: 1080, max: 1440 },
+          frameRate: { ideal: 60, max: 60 },
+        },
+        audio: false,
+      });
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      if (name !== 'NotAllowedError' && name !== 'AbortError') {
+        notify('Could not start screen sharing.', 'error');
+      }
+      return;
+    }
+
+    const screenTrack = displayStream.getVideoTracks()[0];
+    if (!screenTrack) {
+      displayStream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    if ('contentHint' in screenTrack) {
+      try {
+        screenTrack.contentHint = 'detail';
+      } catch {
+        /* ignore unsupported contentHint */
+      }
+    }
+
+    const currentCam = local.current?.getVideoTracks()[0] ?? null;
+    if (currentCam && currentCam.readyState === 'live') {
+      savedCamEnabledRef.current = currentCam.enabled;
+      currentCam.enabled = false;
+      savedCamTrackRef.current = currentCam;
+    }
+
+    screenStreamRef.current = displayStream;
+    sharingRef.current = true;
+    setSharing(true);
+
+    const audioTracks = local.current?.getAudioTracks() ?? [];
+    const updated = new MediaStream([...audioTracks, screenTrack]);
+    local.current = updated;
+    setLocalStream(updated);
+
+    screenTrack.onended = () => {
+      void stopScreenShare();
+    };
+
+    const pc = await pcPromise.current?.catch(() => null);
+    if (pc) {
+      const sender = findVideoSender(pc);
+      if (sender) {
+        await sender.replaceTrack(screenTrack).catch(() => undefined);
+        await tuneVideoSender(sender, true);
+      } else {
+        const added = pc.addTrack(screenTrack, updated);
+        await tuneVideoSender(added, true);
+        if (pc.signalingState === 'stable') {
+          try {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            socket.emit('call:signal', { kind: 'offer', sdp: offer.sdp ?? '' });
+          } catch {
+            /* connection recovery handles failed renegotiation */
+          }
+        }
+      }
+    }
+
+    socket.emit('call:media', { audio: audioTracks.some((t) => t.enabled), video: true });
+  }, [socket, stopScreenShare, tuneVideoSender, notify]);
 
   /* ---- signalling events ---- */
   useEffect(() => {
@@ -529,5 +690,5 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   }, [enabled, cleanup]);
   useEffect(() => cleanup, [cleanup]);
 
-  return { phase, mode, startedAt, micOn, camOn, facing, reconnecting, remoteMedia, localStream, remoteStream, start, accept, hangup, toggleMic, toggleCam, flipCam, reset: cleanup };
+  return { phase, mode, startedAt, micOn, camOn, sharing, facing, reconnecting, remoteMedia, localStream, remoteStream, start, accept, hangup, toggleMic, toggleCam, flipCam, toggleScreenShare, reset: cleanup };
 }
