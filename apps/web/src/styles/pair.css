@@ -2674,6 +2674,8 @@
   overflow: hidden;
   background: #0b0a1f;
   will-change: transform;
+  touch-action: none;
+  user-select: none;
 }
 
 .call--video.call--remote-portrait:not(.call--full) {

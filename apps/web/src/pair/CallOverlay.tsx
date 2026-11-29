@@ -6,7 +6,22 @@ import { Avatar, Button, IconButton, Modal } from '../ui/kit';
 
 type Corner = 'tr' | 'tl' | 'br' | 'bl';
 const CORNERS: readonly Corner[] = ['tr', 'tl', 'br', 'bl'];
+type Anchor = 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br';
+const ANCHORS: readonly Anchor[] = ['tl', 'tc', 'tr', 'ml', 'mr', 'bl', 'bc', 'br'];
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+
+function anchorPoint(anchor: Anchor, vw: number, vh: number, w: number, h: number) {
+  const pad = 12;
+  const topY = vw <= 860 ? 68 : 78;
+  const bottomY = Math.max(topY, vh - h - (vw <= 860 ? 94 : 16));
+  const midY = Math.round((topY + bottomY) / 2);
+  const leftX = pad;
+  const rightX = Math.max(pad, vw - w - pad);
+  const midX = Math.round((leftX + rightX) / 2);
+  const x = anchor === 'tl' || anchor === 'ml' || anchor === 'bl' ? leftX : anchor === 'tc' || anchor === 'bc' ? midX : rightX;
+  const y = anchor === 'tl' || anchor === 'tc' || anchor === 'tr' ? topY : anchor === 'ml' || anchor === 'mr' ? midY : bottomY;
+  return { x, y };
+}
 
 /** Attaches a MediaStream whenever the media element mounts or the stream changes. */
 function useAttachedStream(stream: MediaStream | null) {
@@ -55,6 +70,22 @@ export function CallOverlay() {
   const [corner, setCorner] = useState<Corner>('tr');
   const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [cardAnchor, setCardAnchor] = useState<Anchor>('bl');
+  const [cardPos, setCardPos] = useState<{ x: number; y: number } | null>(null);
+  const cardDragRef = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    curX: number;
+    curY: number;
+    lastX: number;
+    lastY: number;
+    lastT: number;
+    vx: number;
+    vy: number;
+  } | null>(null);
 
   const callRef = useRef<HTMLElement>(null);
   const localWrapRef = useRef<HTMLDivElement>(null);
@@ -352,6 +383,92 @@ export function CallOverlay() {
     setPipPos(cornerPoint(best, cw, ch, pw, ph, barH));
   };
 
+  useEffect(() => {
+    if (call.phase === 'idle' || call.mode !== 'video' || expanded) return;
+    const sync = () => {
+      const el = callRef.current;
+      if (!el) return;
+      setCardPos(anchorPoint(cardAnchor, window.innerWidth, window.innerHeight, el.offsetWidth, el.offsetHeight));
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, [call.phase, call.mode, expanded, remotePortrait, cardAnchor]);
+
+  const onCardDown = (e: ReactPointerEvent<HTMLElement>) => {
+    if (expanded || call.mode !== 'video' || !callRef.current) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const el = callRef.current;
+    el.setPointerCapture(e.pointerId);
+    const cur = cardPos ?? anchorPoint(cardAnchor, window.innerWidth, window.innerHeight, el.offsetWidth, el.offsetHeight);
+    el.style.transition = 'none';
+    cardDragRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: cur.x,
+      originY: cur.y,
+      curX: cur.x,
+      curY: cur.y,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      vx: 0,
+      vy: 0,
+    };
+  };
+
+  const onCardMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = cardDragRef.current;
+    const el = callRef.current;
+    if (!d || d.id !== e.pointerId || !el) return;
+    const pad = 8;
+    const maxX = Math.max(pad, window.innerWidth - el.offsetWidth - pad);
+    const maxY = Math.max(pad, window.innerHeight - el.offsetHeight - pad);
+    const nx = clamp(d.originX + (e.clientX - d.startX), pad, maxX);
+    const ny = clamp(d.originY + (e.clientY - d.startY), pad, maxY);
+
+    const now = performance.now();
+    const dt = Math.max(1, now - d.lastT);
+    d.vx = d.vx * 0.5 + ((e.clientX - d.lastX) / dt) * 0.5;
+    d.vy = d.vy * 0.5 + ((e.clientY - d.lastY) / dt) * 0.5;
+    d.lastX = e.clientX;
+    d.lastY = e.clientY;
+    d.lastT = now;
+    d.curX = nx;
+    d.curY = ny;
+    el.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
+  };
+
+  const onCardEnd = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = cardDragRef.current;
+    const el = callRef.current;
+    if (!d || d.id !== e.pointerId || !el) return;
+    cardDragRef.current = null;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const projX = d.curX + d.vx * 140;
+    const projY = d.curY + d.vy * 140;
+
+    let best: Anchor = cardAnchor;
+    let bestDist = Infinity;
+    for (const a of ANCHORS) {
+      const pt = anchorPoint(a, vw, vh, w, h);
+      const dist = Math.hypot(projX - pt.x, projY - pt.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = a;
+      }
+    }
+    const target = anchorPoint(best, vw, vh, w, h);
+    el.style.transition = 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transform = `translate3d(${target.x}px, ${target.y}px, 0)`;
+    setCardAnchor(best);
+    setCardPos(target);
+  };
+
   if (call.phase === 'idle' || !pair) return null;
   const partner = pair.partner;
   const video = call.mode === 'video';
@@ -429,6 +546,11 @@ export function CallOverlay() {
       <section
         ref={callRef}
         className={cx('call glass glass--solid glass--xl', video && 'call--video', remotePortrait && 'call--remote-portrait', expanded && 'call--full')}
+        style={!expanded && video && cardPos ? { top: 0, left: 0, bottom: 'auto', right: 'auto', transform: `translate3d(${cardPos.x}px, ${cardPos.y}px, 0)` } : undefined}
+        onPointerDown={onCardDown}
+        onPointerMove={onCardMove}
+        onPointerUp={onCardEnd}
+        onPointerCancel={onCardEnd}
         aria-label={`${video ? 'Video' : 'Voice'} call with ${partner.name}`}
       >
         {/* the remote element is always mounted so voice calls are audible too */}
