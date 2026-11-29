@@ -304,14 +304,14 @@
     inset -10px -14px 24px rgba(0, 0, 0, 0.35),
     inset 4px 5px 15px rgba(255, 255, 255, 0.45),
     0 0 48px var(--mochi-glow);
-  cursor: grab;
+  cursor: pointer;
   touch-action: none;
   user-select: none;
   will-change: transform;
   -webkit-tap-highlight-color: transparent;
 }
 .mochi:active {
-  cursor: grabbing;
+  cursor: pointer;
 }
 .mochi__face {
   position: absolute;

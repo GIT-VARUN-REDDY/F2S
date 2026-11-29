@@ -120,10 +120,10 @@
 }
 .deck__stage.is-dragging .dcard[data-state='front'] {
   transition: opacity 420ms var(--ease);
-  cursor: grabbing;
+  cursor: default;
 }
 .dcard[data-state='front'] {
-  cursor: grab;
+  cursor: default;
 }
 .dcard.skeleton {
   background: var(--glass-2);

@@ -590,7 +590,7 @@ button.chip:active {
   background: #fff;
   border: 0;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
-  cursor: grab;
+  cursor: pointer;
 }
 .range input[type='range']::-moz-range-thumb {
   pointer-events: auto;
@@ -600,7 +600,7 @@ button.chip:active {
   background: #fff;
   border: 0;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
-  cursor: grab;
+  cursor: pointer;
 }
 .range input[type='range']:focus-visible::-webkit-slider-thumb {
   outline: 3px solid var(--focus);

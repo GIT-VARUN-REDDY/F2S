@@ -883,7 +883,7 @@
   border-radius: var(--r-md);
   border: 1px solid var(--edge-strong);
   touch-action: none;
-  cursor: ns-resize;
+  cursor: default;
   background: rgba(8, 6, 26, 0.4);
 }
 
@@ -1598,7 +1598,7 @@
   margin-inline: auto;
   overflow: hidden;
   background: #0b0a1f;
-  cursor: crosshair;
+  cursor: default;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -1957,7 +1957,7 @@
   width: 100%;
   height: clamp(500px, calc(100dvh - 220px), 860px);
   touch-action: none;
-  cursor: crosshair;
+  cursor: default;
 }
 
 @media (max-width: 760px) {
