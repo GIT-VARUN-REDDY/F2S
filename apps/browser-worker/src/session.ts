@@ -58,6 +58,7 @@ export class BrowserSession {
   private stateTimer: NodeJS.Timeout | null = null;
   private pressed: keyof typeof BUTTON_MASK | null = null;
   private click = { at: 0, x: 0, y: 0, count: 0 };
+  private hostCache = new Map<string, { ok: boolean; at: number }>();
 
   constructor(
     private readonly browser: Browser,
@@ -76,12 +77,23 @@ export class BrowserSession {
       userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`,
     });
 
-    // Every request — not just top-level navigations — is vetted against the SSRF guard.
+    // Every request — not just top-level navigations — is vetted against the SSRF guard (cached per host for 60s).
     await this.context.route('**/*', async (route) => {
       const url = route.request().url();
       if (/^(data|blob|about):/i.test(url)) return route.continue().catch(() => undefined);
+      let host = '';
+      try {
+        host = new URL(url).host;
+      } catch {
+        return route.abort('blockedbyclient').catch(() => undefined);
+      }
+      const cached = this.hostCache.get(host);
+      if (cached && Date.now() - cached.at < 60_000) {
+        return (cached.ok ? route.continue() : route.abort('blockedbyclient')).catch(() => undefined);
+      }
       const verdict = await checkUrl(url, { allowPrivate: this.opts.allowPrivate });
       if (this.closed) return;
+      this.hostCache.set(host, { ok: verdict.ok, at: Date.now() });
       return (verdict.ok ? route.continue() : route.abort('blockedbyclient')).catch(() => undefined);
     });
 
@@ -133,9 +145,9 @@ export class BrowserSession {
       if (on) {
         await this.cdp.send('Page.startScreencast', {
           format: 'jpeg',
-          quality: this.opts.jpegQuality ?? 60,
-          maxWidth: this.width,
-          maxHeight: this.height,
+          quality: Math.min(this.opts.jpegQuality ?? 52, 52),
+          maxWidth: 960,
+          maxHeight: 540,
           everyNthFrame: 1,
         });
       } else {
