@@ -27,7 +27,7 @@ function toAddress(raw: string): string {
   if (!v) return '';
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(v)) return v;
   if (!/\s/.test(v) && /^[^\s/]+\.[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(v)) return `https://${v}`;
-  return `https://duckduckgo.com/?q=${encodeURIComponent(v)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(v)}`;
 }
 
 const BUTTONS = ['left', 'middle', 'right'] as const;

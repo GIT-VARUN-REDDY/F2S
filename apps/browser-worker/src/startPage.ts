@@ -33,7 +33,7 @@ export function startPageHtml(): string {
 </style></head><body><main>
 <h1>Browse together</h1>
 <p>Search or open a site. One of you drives, both of you see it live.</p>
-<form action="https://duckduckgo.com/" method="get"><input name="q" placeholder="Search the web or type an address" autocomplete="off"><button>Search</button></form>
+<form action="https://www.google.com/search" method="get"><input name="q" placeholder="Search the web or type an address" autocomplete="off"><button>Search</button></form>
 <div class="grid">${tiles}</div>
 <small>This browser has no sound. For videos with audio, use Watch together.</small>
 </main></body></html>`;
