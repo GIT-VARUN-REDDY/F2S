@@ -198,7 +198,7 @@ export default function PairSpace() {
 
       <Tabs value={tab} onChange={setTab} items={TABS} label="Pair Space" />
 
-      <div className="ps__panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+      <div key={tab} className="ps__panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'games' ? <GamesHub /> : null}
         {tab === 'draw' ? <Whiteboard /> : null}
         {tab === 'watch' ? <WatchTogether /> : null}

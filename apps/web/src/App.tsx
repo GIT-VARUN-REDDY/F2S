@@ -71,11 +71,17 @@ export default function App() {
   }, [pathname]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
+    const preload = () => {
       void loadDiscover();
       void loadPairSpace();
       void loadProfile();
-    }, 400);
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(preload, { timeout: 120 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = window.setTimeout(preload, 80);
     return () => window.clearTimeout(t);
   }, []);
 

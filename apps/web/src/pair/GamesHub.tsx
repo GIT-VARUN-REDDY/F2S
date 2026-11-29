@@ -171,12 +171,29 @@ export function GamesHub() {
       toast.error('Real-time server is not connected. Set VITE_API_URL to your WebSocket API host.');
       return;
     }
+    const optimistic: GameInviteDTO = { game, by: meId!, at: Date.now() };
+    setInvite(optimistic);
     return run(game, async () => {
-      await ask(socket, 'game:invite', { game });
-      setInvite({ game, by: meId!, at: Date.now() });
+      try {
+        await ask(socket, 'game:invite', { game });
+      } catch (err) {
+        setInvite((cur) => (cur === optimistic ? null : cur));
+        throw err;
+      }
     });
   };
-  const respond = (accept: boolean) => run(accept ? 'accept' : 'decline', () => ask(socket!, 'game:respond', { accept }));
+  const respond = (accept: boolean) => {
+    const prev = invite;
+    if (!accept) setInvite(null);
+    return run(accept ? 'accept' : 'decline', async () => {
+      try {
+        await ask(socket!, 'game:respond', { accept });
+      } catch (err) {
+        if (!accept && prev) setInvite(prev);
+        throw err;
+      }
+    });
+  };
   const rematch = () => run('rematch', () => ask(socket!, 'game:rematch'));
   const move = useCallback(
     (m: unknown) => {
