@@ -47,6 +47,7 @@ export function SharedBrowser({ onOpenWatch }: { onOpenWatch: () => void }) {
   const [fps, setFps] = useState(0);
   const [hasFrame, setHasFrame] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [full, setFull] = useState(false);
 
   const sock = useRef<BrowserSocket | null>(null);
   const token = useRef('');
@@ -372,12 +373,39 @@ export function SharedBrowser({ onOpenWatch }: { onOpenWatch: () => void }) {
     setRequest(null);
   };
 
+  const exitFullscreen = useCallback(() => {
+    setFull(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  }, []);
+
   const fullscreen = () => {
     const el = stage.current;
     if (!el) return;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void el.requestFullscreen?.().catch(() => undefined);
+    if (full || document.fullscreenElement) {
+      exitFullscreen();
+    } else {
+      setFull(true);
+      void el.requestFullscreen?.().catch(() => undefined);
+    }
   };
+
+  useEffect(() => {
+    const onFsChange = () => setFull(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  useEffect(() => {
+    if (!full) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        exitFullscreen();
+      }
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  }, [full, exitFullscreen]);
 
   /* ---------------- render ---------------- */
   if (phase === 'error' || phase === 'closed') {
@@ -398,7 +426,7 @@ export function SharedBrowser({ onOpenWatch }: { onOpenWatch: () => void }) {
   const first = partner.name.split(' ')[0];
 
   return (
-    <div className="vb" ref={stage}>
+    <div className={cx('vb', full && 'is-full')} ref={stage}>
       <div className="vb__bar glass glass--md">
         <div className="row" role="group" aria-label="Page navigation">
           <IconButton icon="chevronLeft" label="Back" disabled={!driving || !state?.canGoBack} onClick={() => emit('nav:back')} />
@@ -431,7 +459,7 @@ export function SharedBrowser({ onOpenWatch }: { onOpenWatch: () => void }) {
         </form>
         <div className="row">
           <IconButton icon="keyboard" label="Show keyboard" className="vb__kbd" disabled={!driving} onClick={() => softKeys.current?.focus()} />
-          <IconButton icon="expand" label="Full screen" onClick={fullscreen} />
+          <IconButton icon={full ? 'minimize' : 'expand'} label={full ? 'Exit full screen' : 'Full screen'} onClick={fullscreen} />
         </div>
       </div>
 
