@@ -1,3 +1,4 @@
+Loading library
 /* ==========================================================================
    App shell: logo, liquid background, navbar, mobile tab bar, footer, layout
    ========================================================================== */
@@ -201,6 +202,7 @@ body {
 }
 
 .nav__links {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -233,14 +235,14 @@ body {
 
 :root[data-theme='light'] :is(.nav__link, .tabbar__item).is-active {
   color: #43264f;
-  background: linear-gradient(135deg, #fbd8ed, #ded0ff);
-  box-shadow: inset 0 0 0 1px #d9b9e8;
+  background: linear-gradient(135deg, #f4bede, #cdb9fa);
+  box-shadow: inset 0 0 0 1px #c69fda;
 }
 
 @media (hover: hover) {
   :root[data-theme='light'] :is(.nav__link, .tabbar__item):not(.is-active):hover {
     color: #43264f;
-    background: linear-gradient(135deg, #fff0f8, #f0e8ff);
+    background: linear-gradient(135deg, #fce2f1, #e9ddff);
   }
 }
 
@@ -554,5 +556,31 @@ body {
 
   .footer__grid> :first-child {
     grid-column: 1 / -1;
+  }
+}
+
+.nav__active-pill {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--r-pill);
+}
+
+:root[data-theme='light'] [data-pill-ready]>.nav__active-pill {
+  display: block;
+  background: linear-gradient(135deg, #fff7fc 0%, #f4bede 35%, #cdb9fa 100%);
+  box-shadow: inset 0 0 0 1px #c69fda, inset 0 2px 3px #fff9;
+  transition: left 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='light'] [data-pill-ready]> :is(.nav__link, .tabbar__item).is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='light'] [data-pill-ready]>.nav__active-pill {
+    transition: none;
   }
 }
