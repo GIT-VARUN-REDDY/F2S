@@ -13,10 +13,11 @@ def font(size, bold=False):
     return ImageFont.truetype(str(FONT/("segoeuib.ttf" if bold else "segoeui.ttf")),size)
 def asset(name, size):
     return ImageOps.fit(I(name),size,Image.Resampling.LANCZOS)
-art=I("images/f2s-connection-mobile.webp").crop((0,0,720,490))
+art=Image.open(OUT/"original-art.png").convert("RGB")
 tiles=[asset(n,(580,370)) for n in ["images/games/tictactoe.jpg","images/watch-party.jpg","images/pair-space.jpg"]]
-logo=Image.open(ROOT/"logo.png").convert("RGBA")
-logo.thumbnail((146,146),Image.Resampling.LANCZOS)
+logo=Image.open(OUT/"promo-logo.png").convert("RGBA")
+logo=logo.crop(logo.getchannel("A").point(lambda value: 255 if value > 24 else 0).getbbox())
+logo.thumbnail((360,158),Image.Resampling.LANCZOS)
 ys,xs=np.ogrid[:H,:W]
 glow=np.exp(-((xs-430)**2/210000+(ys-550)**2/320000))
 bg=np.zeros((H,W,3),dtype=np.uint8)
@@ -57,8 +58,8 @@ def frame(t):
         txt(d,853+shift,line,30,False,"#ded2ee")
     else:
         picture(f,art,(83,224+shift,554,368))
-        f.paste(logo,((W-logo.width)//2,544),logo)
-        txt(d,715,"Find2Some",83,True)
+        f.paste(logo,((W-logo.width)//2,554),logo)
+        txt(d,732,"Find2Some",83,True)
         txt(d,820,"Meet your pair. Find your thing.",34,False,"#ded2ee")
         d.rounded_rectangle((135,927,585,1009),41,fill="#e9b5ff")
         txt(d,945,"Find your pair",39,True,"#180e29")
@@ -96,7 +97,7 @@ afmt=struct.pack("<HHIIHH",1,1,SR,SR*2,2,16)
 header=ls(b"hdrl",chunk(b"avih",struct.pack("<14I",1000000//FPS,0,0,16,count,0,2,0,W,H,0,0,0,0))+
     ls(b"strl",chunk(b"strh",stream(b"vids",b"MJPG",1,FPS,count,0,(0,0,W,H)))+chunk(b"strf",vfmt))+
     ls(b"strl",chunk(b"strh",stream(b"auds",b"\0"*4,2,SR*2,SR*DURATION,2))+chunk(b"strf",afmt)))
-avi=OUT/"F2S-Promo.avi"
+avi=OUT/"F2S-Promo-Updated-Logo.avi"
 with avi.open("wb") as f:
     f.write(b"RIFF\0\0\0\0AVI "+header)
     movi=f.tell()

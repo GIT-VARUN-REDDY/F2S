@@ -589,7 +589,11 @@
     text-align: center;
   }
   .hero__title {
-    font-size: clamp(2.25rem, 8.4vw, 3.8rem);
+    position: absolute;
+    inset-inline: var(--gutter);
+    top: calc(var(--nav-h) / 0.9 + clamp(38px, 11vw, 92px));
+    font-size: clamp(1.9rem, 7.8vw, 3.8rem);
+    text-shadow: 0 2px 20px rgb(7 8 31 / 85%);
     text-wrap: balance;
   }
   .hero__lead {

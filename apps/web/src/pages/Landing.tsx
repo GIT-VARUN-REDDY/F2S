@@ -198,8 +198,8 @@ export default function Landing() {
         <div className="container hero__content">
           <div className="hero__copy">
             <h1 className="hero__title" id="hero-title">
-              <span>Meet one person.</span>
-              <span>Share one space.</span>
+              <span>One real person,</span>
+              <span>one real connection.</span>
             </h1>
             <p className="hero__lead">
               F2S (Find2Some) pairs you with someone real, then opens a private space for the two of you: games, a whiteboard, watch parties, chat and calls.
