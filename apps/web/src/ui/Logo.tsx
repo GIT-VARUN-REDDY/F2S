@@ -1,29 +1,17 @@
-import { useId } from 'react';
+import markUrl from '../assets/pairzee-mark.png';
 
-/** The mark is a heart in two halves — two people leaning in, one pair. */
+/** The mark: a folded ribbon "P" with a heart knocked out of its bowl — the pair, inside the name. */
 export function LogoMark({ size = 32 }: { size?: number }) {
-  const id = useId();
   return (
-    <svg className="logo__mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--tide)" />
-          <stop offset="1" stopColor="var(--cross)" />
-        </linearGradient>
-        <linearGradient id={`${id}b`} x1="1" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--ember)" />
-          <stop offset="1" stopColor="var(--cross)" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M31.2 19.5C29 12.5 24.5 9 19.5 9C12.5 9 6.5 15 6.5 23C6.5 33.5 17 45 32 55Z"
-        fill={`url(#${id}a)`}
-      />
-      <path
-        d="M32.8 19.5C35 12.5 39.5 9 44.5 9C51.5 9 57.5 15 57.5 23C57.5 33.5 47 45 32 55Z"
-        fill={`url(#${id}b)`}
-      />
-    </svg>
+    <img
+      className="logo__mark"
+      src={markUrl}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      decoding="async"
+    />
   );
 }
 
