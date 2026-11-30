@@ -1,4 +1,4 @@
-Loading library:root {
+:root {
   --scene-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --scene-duration: 650ms;
   --scene-step: 70ms;
