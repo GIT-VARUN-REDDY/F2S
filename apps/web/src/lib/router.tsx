@@ -41,7 +41,10 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
   }
   notify();
   requestAnimationFrame(() => {
-    if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (url.hash) {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' });
+    }
     else if (!samePage) window.scrollTo({ top: 0 });
   });
 }

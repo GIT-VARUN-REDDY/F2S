@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useAuth } from '../state/auth';
 import { useLive } from '../state/live';
 import { Link } from '../lib/router';
@@ -193,7 +194,7 @@ export default function Landing() {
       <section className="hero" aria-labelledby="hero-title">
         <picture className="hero__art" aria-hidden="true">
           <source media="(max-width: 760px), (max-aspect-ratio: 1/1)" srcSet="/images/f2s-connection-mobile.webp" />
-          <img src="/images/f2s-connection.webp" width={1862} height={845} alt="" fetchPriority="high" />
+          <RevealImage src="/images/f2s-connection.webp" width={1862} height={845} alt="" fetchPriority="high" />
         </picture>
         <div className="container hero__content">
           <div className="hero__copy">

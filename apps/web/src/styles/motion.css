@@ -1,0 +1,69 @@
+:root {
+  --scene-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --scene-duration: 650ms;
+  --scene-step: 70ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .route-scene,
+  .ps__panel {
+    animation: scene-reveal var(--scene-duration) var(--scene-ease);
+  }
+
+  .app > .nav,
+  .app > .tabbar,
+  .app > .footer {
+    animation: scene-reveal 760ms var(--scene-ease);
+  }
+
+  .nav__brand,
+  .hero__title,
+  .hero__lead,
+  .hero__cta {
+    animation: scene-rise 820ms var(--scene-ease) backwards;
+  }
+
+  .hero__title {
+    animation-delay: var(--scene-step);
+  }
+
+  .hero__lead {
+    animation-delay: calc(2 * var(--scene-step));
+  }
+
+  .hero__cta {
+    animation-delay: calc(3 * var(--scene-step));
+  }
+
+  .img-fade.is-loaded {
+    animation: image-reveal 520ms var(--scene-ease);
+  }
+
+  .hero__art .img-fade.is-loaded {
+    animation: hero-reveal 960ms var(--scene-ease);
+  }
+
+  .hero__art {
+    overflow: hidden;
+  }
+}
+
+@keyframes scene-reveal {
+  from { opacity: 0.4; }
+  to { opacity: 1; }
+}
+
+@keyframes scene-rise {
+  from { translate: 0 12px; }
+  to { translate: 0 0; }
+}
+
+@keyframes image-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes hero-reveal {
+  from { opacity: 0.25; scale: 1.018; }
+  to { opacity: 1; scale: 1; }
+}

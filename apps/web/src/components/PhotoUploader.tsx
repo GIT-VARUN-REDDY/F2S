@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useRef } from 'react';
 import type { PhotoDTO, PhotoInput } from '@f2s/shared';
 import { MAX_PHOTOS } from '@f2s/shared';
@@ -83,7 +84,7 @@ export function PhotoUploader({ value, onChange, max = MAX_PHOTOS, error }: Prop
       <ul className="photos" aria-label="Your photos">
         {value.map((p, i) => (
           <li className="photo" key={p.key}>
-            <img src={p.preview} alt={`Photo ${i + 1}`} />
+            <RevealImage src={p.preview} alt={`Photo ${i + 1}`} />
             {i === 0 ? <span className="photo__tag">Main</span> : null}
             {p.uploading ? (
               <span className="photo__progress" role="progressbar" aria-label="Uploading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.progress * 100)}>

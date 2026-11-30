@@ -71,6 +71,7 @@ export default function App() {
   }, [pathname]);
 
   useEffect(() => {
+    if (!full) return;
     const preload = () => {
       void loadDiscover();
       void loadPairSpace();
@@ -78,12 +79,12 @@ export default function App() {
     };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(preload, { timeout: 120 });
+      const id = w.requestIdleCallback(preload, { timeout: 2500 });
       return () => w.cancelIdleCallback?.(id);
     }
-    const t = window.setTimeout(preload, 80);
+    const t = window.setTimeout(preload, 1500);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [full]);
 
   /* Live specular meniscus light tracking across 3D liquid glass cards & buttons. */
   useEffect(() => {
@@ -137,7 +138,9 @@ export default function App() {
       <LiquidBackground />
       <Navbar />
       <main className="main" id="main" tabIndex={-1}>
-        <Suspense fallback={<Boot />}>{body}</Suspense>
+        <Suspense fallback={<Boot />}>
+          <div className="route-scene" key={pathname}>{body}</div>
+        </Suspense>
       </main>
       {route?.footer ? <Footer /> : null}
       {full ? (

@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useState, type ReactNode } from 'react';
 import { GENDER_LABEL, INTERESTS, MOODS, type ProfileDTO } from '@f2s/shared';
 import { cx } from '../lib/format';
@@ -35,7 +36,7 @@ export function ProfileCard({ profile: p, front, menu }: Props) {
   return (
     <div className="pcard">
       <div className="pcard__photo">
-        {current ? <img src={current.url} alt={`${p.name}, photo ${photo + 1} of ${photos.length}`} loading={front ? 'eager' : 'lazy'} draggable={false} width={600} height={800} /> : <div className="pcard__ph" aria-hidden>{p.name.slice(0, 1)}</div>}
+        {current ? <RevealImage src={current.url} alt={`${p.name}, photo ${photo + 1} of ${photos.length}`} loading={front ? 'eager' : 'lazy'} draggable={false} width={600} height={800} /> : <div className="pcard__ph" aria-hidden>{p.name.slice(0, 1)}</div>}
         {photos.length > 1 && front ? (
           <>
             <button type="button" className="pcard__tap pcard__tap--l" aria-label="Previous photo" onClick={() => step(-1)} tabIndex={-1} />

@@ -1,113 +1,49 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTheme, type Theme } from '../lib/theme';
-
-/**
- * F2S (Find2Some) minimalist architectural WebGL backdrop:
- * Smooth, slow-breathing Gaussian light lobes in Tide, Violet, and Ember over a calm studio base,
- * subtly warmed by cursor proximity and micro-dithered for zero banding. Zero noise clutter, zero harsh shapes.
- */
 
 const VERT = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
 
 const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
+
 uniform vec2 uRes;
 uniform float uTime;
-uniform vec2 uMouse;
 uniform vec3 uBg, uBg2, uA, uB, uX;
 uniform float uLight;
 
-float hash21(vec2 p){
-  p = fract(p * vec2(234.34, 435.345));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
+float softBand(float distance, float width) {
+  float d = distance / width;
+  return exp(-d * d);
 }
 
-// Smooth value noise purely for imperceptible organic drift
-float vnoise(vec2 p){
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float a = hash21(i);
-  float b = hash21(i + vec2(1.0, 0.0));
-  float c = hash21(i + vec2(0.0, 1.0));
-  float d = hash21(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-// Soft anisotropic Gaussian ellipse
-float lobe(vec2 p, vec2 center, vec2 scale, float angle){
-  vec2 d = p - center;
-  float cs = cos(angle);
-  float sn = sin(angle);
-  vec2 r = vec2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y) * scale;
-  return exp(-dot(r, r));
-}
-
-void main(){
+void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
-  float aspect = uRes.x / max(uRes.y, 1.0);
-  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-  vec2 m = (uMouse / uRes - 0.5) * vec2(aspect, 1.0);
+  float t = uTime * 0.16;
+  float approach = 0.5 + 0.5 * sin(t);
+  float spread = mix(0.25, 0.045, approach);
+  float center = 0.5 + 0.035 * sin(t * 0.5);
+  float bend = sin((uv.y - 0.5) * 3.4);
+  float tide = uv.x - (center - spread + 0.17 * bend);
+  float violet = uv.x - (center + spread - 0.17 * bend);
 
-  // Glacial, calm ambient drift
-  float t = uTime * 0.055;
+  vec3 color = mix(uBg, uBg2, smoothstep(0.0, 1.0, uv.x * 0.55 + uv.y * 0.45));
+  float tealBand = softBand(tide, 0.19);
+  float lavenderBand = softBand(violet, 0.19);
+  color = mix(color, uA, tealBand * mix(0.31, 0.22, uLight));
+  color = mix(color, uX, lavenderBand * mix(0.38, 0.27, uLight));
+  float overlap = tealBand * lavenderBand * softBand(uv.y - 0.5, 0.23);
+  color = mix(color, uB, overlap * approach * mix(0.25, 0.17, uLight));
 
-  // Base vertical-diagonal architectural gradient
-  float sky = clamp(0.18 + 0.68 * (1.0 - uv.y) + 0.14 * uv.x, 0.0, 1.0);
-  vec3 col = mix(uBg, uBg2, smoothstep(0.0, 1.0, sky));
-
-  // Subtle organic breathing modulation (ultra-low frequency, zero edges)
-  float breath = 0.90 + 0.10 * vnoise(p * 0.6 + vec2(t * 0.35, -t * 0.25));
-
-  // Lobe 1: Serene Tide cyan glow behind top-right / preview side
-  vec2 cA = vec2(
-    aspect * (0.24 + 0.06 * sin(t * 0.9)),
-    0.16 + 0.05 * cos(t * 0.7)
-  ) + m * 0.045;
-  float gA = lobe(p, cA, vec2(1.15, 1.65), -0.35 + 0.12 * sin(t * 0.5));
-
-  // Lobe 2: Soft Violet cross radiance centered softly toward upper horizon
-  vec2 cX = vec2(
-    aspect * (0.04 + 0.07 * cos(t * 0.65)),
-    0.26 + 0.05 * sin(t * 0.85)
-  ) - m * 0.03;
-  float gX = lobe(p, cX, vec2(1.05, 1.55), 0.28);
-
-  // Lobe 3: Understated Ember warmth tucked gently along bottom-right / periphery
-  vec2 cB = vec2(
-    aspect * (-0.18 + 0.07 * sin(t * 0.6 + 1.8)),
-    -0.30 + 0.06 * cos(t * 0.8)
-  ) + m * 0.035;
-  float gB = lobe(p, cB, vec2(1.20, 1.85), 0.42);
-
-  // Additive / screen-soft studio wash — balanced for crisp readability
-  float wX = mix(0.24, 0.20, uLight) * breath;
-  float wA = mix(0.18, 0.16, uLight) * breath;
-  float wB = mix(0.16, 0.15, uLight) * breath;
-
-  col = mix(col, uX, clamp(gX * wX, 0.0, 0.45));
-  col = mix(col, uA, clamp(gA * wA, 0.0, 0.40));
-  col = mix(col, uB, clamp(gB * wB, 0.0, 0.38));
-
-  // Whisper-soft top architectural horizon sheen (classic Linear/Stripe top rim)
-  float topGlow = exp(-pow(max(1.0 - uv.y, 0.0) * 3.1, 2.0)) * (0.65 + 0.35 * exp(-pow((uv.x - 0.55) * 1.9, 2.0)));
-  vec3 sheenTint = mix(uX, uA, smoothstep(0.25, 0.85, uv.x));
-  col += sheenTint * topGlow * mix(0.085, 0.055, uLight);
-
-  // Subtle interactive cursor ambient wash
-  float cursorGlow = exp(-dot(p - m, p - m) * 2.1);
-  col += mix(uX, uA, 0.4) * cursorGlow * mix(0.048, 0.025, uLight);
-
-  // Soft perimeter vignette keeps edges calm
-  float vig = smoothstep(1.18, 0.20, length((uv - 0.5) * vec2(1.0, 1.1)));
-  col = mix(uBg, col, 0.68 + 0.32 * vig);
-
-  // Micro-dither eliminates 8-bit gradient banding cleanly
-  float d = (hash21(gl_FragCoord.xy + fract(uTime * 7.3)) - 0.5) / 255.0;
-  col += d * 1.8;
-
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  // Anchor the grain to the screen so the silk moves without flickering.
+  vec3 grain = fract(mod(gl_FragCoord.xy, 127.0).xyx * 0.1031);
+  grain += dot(grain, grain.yzx + 33.33);
+  float noise = fract((grain.x + grain.y) * grain.z) - 0.5;
+  color += noise * mix(0.043, 0.031, uLight);
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }`;
 
 const hex = (h: string): [number, number, number] => [
@@ -138,6 +74,7 @@ const PALETTE: Record<Theme, { bg: string; bg2: string; a: string; b: string; x:
 export function LiquidBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [theme] = useTheme();
+  const [contextVersion, setContextVersion] = useState(0);
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const redrawRef = useRef<(() => void) | null>(null);
@@ -149,7 +86,7 @@ export function LiquidBackground() {
       antialias: false,
       alpha: false,
       preserveDrawingBuffer: true,
-      powerPreference: 'default',
+      powerPreference: 'low-power',
     });
     if (!gl) return;
 
@@ -167,12 +104,17 @@ export function LiquidBackground() {
 
     const vs = compile(gl.VERTEX_SHADER, VERT);
     const fs = compile(gl.FRAGMENT_SHADER, FRAG);
-    if (!vs || !fs) return;
-    const prog = gl.createProgram();
-    if (!prog) return;
+    const prog = vs && fs ? gl.createProgram() : null;
+    if (!vs || !fs || !prog) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return;
+    }
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
       gl.deleteProgram(prog);
       return;
@@ -180,6 +122,10 @@ export function LiquidBackground() {
     gl.useProgram(prog);
 
     const buf = gl.createBuffer();
+    if (!buf) {
+      gl.deleteProgram(prog);
+      return;
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog, 'a');
@@ -190,7 +136,6 @@ export function LiquidBackground() {
     const U = {
       res: u('uRes'),
       time: u('uTime'),
-      mouse: u('uMouse'),
       bg: u('uBg'),
       bg2: u('uBg2'),
       a: u('uA'),
@@ -199,28 +144,23 @@ export function LiquidBackground() {
       light: u('uLight'),
     };
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let scale = 1;
-    const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width || window.innerWidth;
-      const h = rect.height || window.innerHeight;
-      scale = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.max(2, Math.ceil(w * scale));
-      canvas.height = Math.max(2, Math.ceil(h * scale));
+      const { width, height } = canvas.getBoundingClientRect();
+      const scale = Math.min(1, Math.sqrt(1_000_000 / Math.max(width * height, 1)));
+      canvas.width = Math.max(2, Math.round(width * scale));
+      canvas.height = Math.max(2, Math.round(height * scale));
       gl.viewport(0, 0, canvas.width, canvas.height);
-      mouse.x = mouse.tx = canvas.width * 0.65;
-      mouse.y = mouse.ty = canvas.height * 0.55;
     };
-    resize();
 
-    const t0 = performance.now();
-    const draw = (now: number) => {
+    let elapsed = 0;
+    let lastFrame = 0;
+    let raf = 0;
+    const draw = () => {
+      if (gl.isContextLost()) return;
       const pal = PALETTE[themeRef.current];
       gl.uniform2f(U.res, canvas.width, canvas.height);
-      gl.uniform1f(U.time, reduced ? 12 : (now - t0) / 1000);
-      gl.uniform2f(U.mouse, mouse.x, mouse.y);
+      gl.uniform1f(U.time, motion.matches ? 0 : elapsed / 1000);
       gl.uniform3f(U.bg, ...hex(pal.bg));
       gl.uniform3f(U.bg2, ...hex(pal.bg2));
       gl.uniform3f(U.a, ...hex(pal.a));
@@ -228,51 +168,59 @@ export function LiquidBackground() {
       gl.uniform3f(U.x, ...hex(pal.x));
       gl.uniform1f(U.light, pal.light);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      canvas.classList.add('is-ready');
     };
-    redrawRef.current = () => draw(performance.now());
+    redrawRef.current = draw;
 
-    let raf = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      mouse.x += (mouse.tx - mouse.x) * 0.05;
-      mouse.y += (mouse.ty - mouse.y) * 0.05;
-      draw(now);
+      const delta = now - lastFrame;
+      if (delta < 1000 / 30 - 1) return;
+      elapsed += Math.min(delta, 50);
+      lastFrame = now;
+      draw();
     };
-
-    const onMove = (e: PointerEvent) => {
-      mouse.tx = e.clientX * scale;
-      mouse.ty = (window.innerHeight - e.clientY) * scale;
-    };
-    const onVisibility = () => {
+    const syncMotion = () => {
       cancelAnimationFrame(raf);
-      if (!document.hidden && !reduced) raf = requestAnimationFrame(loop);
+      if (document.hidden || gl.isContextLost()) return;
+      draw();
+      if (!motion.matches) {
+        lastFrame = performance.now();
+        raf = requestAnimationFrame(loop);
+      }
     };
     const onResize = () => {
       resize();
-      if (reduced) draw(performance.now());
+      draw();
     };
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      cancelAnimationFrame(raf);
+      canvas.classList.remove('is-ready');
+    };
+    const onContextRestored = () => setContextVersion((version) => version + 1);
 
     window.addEventListener('resize', onResize);
-    document.addEventListener('visibilitychange', onVisibility);
-    if (reduced) draw(performance.now());
-    else {
-      window.addEventListener('pointermove', onMove, { passive: true });
-      raf = requestAnimationFrame(loop);
-    }
+    document.addEventListener('visibilitychange', syncMotion);
+    motion.addEventListener('change', syncMotion);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
+    resize();
+    syncMotion();
 
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('pointermove', onMove);
-      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', syncMotion);
+      motion.removeEventListener('change', syncMotion);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      canvas.classList.remove('is-ready');
       redrawRef.current = null;
       gl.deleteBuffer(buf);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
       gl.deleteProgram(prog);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
-  }, []);
+  }, [contextVersion]);
 
   useEffect(() => redrawRef.current?.(), [theme]);
 

@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { GAME_META, ICEBREAKERS, MESSAGE_MAX, MOODS, type MessageDTO, type ReplyRef } from '@f2s/shared';
 import { clock, cx, dayLabel, timeOfDay } from '../lib/format';
@@ -226,7 +227,7 @@ function Bubble({
       <div className="bubble bubble--wrap">
         {quote}
         <button type="button" className="bubble--media" onClick={() => onOpenImage(url)} aria-label="Open photo">
-          <img src={url} width={width || undefined} height={height || undefined} alt="Shared photo" loading="lazy" decoding="async" />
+          <RevealImage src={url} width={width || undefined} height={height || undefined} alt="Shared photo" loading="lazy" decoding="async" />
         </button>
       </div>
     );
@@ -258,7 +259,7 @@ function Bubble({
       <div className="bubble bubble--wrap">
         {quote}
         <button type="button" className="bubble--media" onClick={() => onOpenImage(message.text)} aria-label="Open GIF">
-          <img src={message.text} alt="GIF" loading="lazy" decoding="async" />
+          <RevealImage src={message.text} alt="GIF" loading="lazy" decoding="async" />
         </button>
       </div>
     );
@@ -918,7 +919,7 @@ function ChatPanel({ open }: { open: boolean }) {
       )}
 
       <Modal open={!!photo} onClose={() => setPhoto(null)} title="Photo" wide>
-        {photo ? <img className="lightbox" src={photo} alt="Shared photo, full size" /> : null}
+        {photo ? <RevealImage className="lightbox" src={photo} alt="Shared photo, full size" /> : null}
       </Modal>
     </section>
   );

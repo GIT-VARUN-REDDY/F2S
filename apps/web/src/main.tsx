@@ -8,6 +8,7 @@ import './styles/auth.css';
 import './styles/discover.css';
 import './styles/profile.css';
 import './styles/pair.css';
+import './styles/motion.css';
 import App from './App';
 import { registerServiceWorker } from './lib/push';
 import { AuthProvider, captureReferral } from './state/auth';

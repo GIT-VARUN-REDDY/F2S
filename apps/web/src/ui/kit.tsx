@@ -1,3 +1,4 @@
+import { RevealImage } from './RevealImage';
 import {
   createContext,
   useCallback,
@@ -140,7 +141,7 @@ export function Avatar({ name, photo, size = 40, online }: { name: string; photo
   return (
     <span className="avatar-wrap">
       <span className="avatar" style={{ ['--s' as string]: `${size}px` }}>
-        {photo ? <img src={photo.thumb} alt="" loading="lazy" /> : initials(name)}
+        {photo ? <RevealImage src={photo.thumb} alt="" loading="lazy" /> : initials(name)}
       </span>
       {online !== undefined ? <span className={cx('presence', online && 'is-online')} role="img" aria-label={online ? 'Online' : 'Offline'} /> : null}
     </span>

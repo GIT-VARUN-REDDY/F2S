@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useCallback, useEffect, useState } from 'react';
 import type { UserLite } from '@f2s/shared';
 import { ApiError, endpoints } from '../lib/api';
@@ -134,7 +135,7 @@ export default function Admin() {
                       </div>
                     </div>
                     {item.selfieUrl ? (
-                      <img
+                      <RevealImage
                         src={item.selfieUrl}
                         alt={`Verification selfie for ${item.user.name}`}
                         style={{ maxWidth: 260, borderRadius: 12, border: '1px solid var(--line)' }}

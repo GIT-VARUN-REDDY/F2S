@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { parseYouTubeId, type WatchState } from '@f2s/shared';
 import { ask } from '../lib/socket';
@@ -268,15 +269,11 @@ export function WatchTogether() {
         </div>
       ) : (
         <div className="watch__empty glass glass--md">
-          <img
-            className="watch__empty-img img-fade"
+          <RevealImage
+            className="watch__empty-img"
             src="/images/watch-party.jpg"
             alt=""
             decoding="async"
-            ref={(el) => {
-              if (el?.complete) el.classList.add('is-loaded');
-            }}
-            onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
           />
           <h2>{loading ? 'Getting ready…' : 'Pick something to watch'}</h2>
           <p>Paste a YouTube link and you'll both watch the same moment. Anyone can play, pause or skip for both of you.</p>

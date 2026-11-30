@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useCallback, useEffect, useState } from 'react';
 import { GAME_META, GAME_TYPES, isOver, type GameInviteDTO, type GameSnapshot, type GameType, type PlayerIdx } from '@f2s/shared';
 import { cx } from '../lib/format';
@@ -332,15 +333,10 @@ export function GamesHub() {
           return (
             <li key={g} className={cx('gamecard glass', `gamecard--${meta.accent}`)}>
               <div className="gamecard__art" aria-hidden="true">
-                <img
-                  className="img-fade"
+                <RevealImage
                   src={`/images/games/${g}.jpg`}
                   alt=""
                   decoding="async"
-                  ref={(el) => {
-                    if (el?.complete) el.classList.add('is-loaded');
-                  }}
-                  onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
                 />
               </div>
               <h3>{meta.label}</h3>

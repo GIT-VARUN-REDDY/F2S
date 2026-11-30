@@ -1,3 +1,4 @@
+import { RevealImage } from '../ui/RevealImage';
 import { useEffect, useState } from 'react';
 import { EMOJI_BURSTS, MOODS } from '@f2s/shared';
 import { endpoints } from '../lib/api';
@@ -76,15 +77,11 @@ export default function PairSpace() {
     return (
       <div className="page container ps">
         <div className="glass glass--xl ps__locked">
-          <img
-            className="ps__locked-img img-fade"
+          <RevealImage
+            className="ps__locked-img"
             src="/images/pair-space.jpg"
             alt=""
             decoding="async"
-            ref={(el) => {
-              if (el?.complete) el.classList.add('is-loaded');
-            }}
-            onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
           />
           <Empty
             title="Your Pair Space opens when you're paired"
