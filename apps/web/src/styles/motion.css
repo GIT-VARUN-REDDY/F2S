@@ -243,3 +243,24 @@ Loading library:root {
     }
   }
 }
+
+:root[data-theme='light'] :is(.btn--primary,
+  .wb__pill.is-on,
+  .chip[aria-pressed='true'],
+  .chip.is-on,
+  .tabs:not([data-pill-ready]) > .tab[aria-selected='true']) {
+  color: #43264f;
+  background: linear-gradient(135deg, #f4bede, #cdb9fa);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+
+  :root[data-theme='light'] :is(.btn--primary:not(:disabled),
+    .wb__pill.is-on:not(:disabled),
+    .chip[aria-pressed='true']:not(:disabled),
+    .chip.is-on:not(:disabled)):hover {
+    background: linear-gradient(135deg, #f8cde6, #d9c7ff);
+  }
+}
