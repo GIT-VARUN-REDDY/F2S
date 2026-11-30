@@ -1,24 +1,10 @@
-import { useTheme } from '../lib/theme';
-import { RevealImage } from './RevealImage';
+import { useId } from 'react';
 
-<<<<<<< Updated upstream
-export function Logo({ size = 52 }: { size?: number }) {
-  const [theme] = useTheme();
-  return (
-    <span className="logo">
-      <RevealImage
-        className="logo__img"
-        src={theme === 'light' ? '/logo.png' : '/logo-dark.png'}
-        alt="Find2Some"
-        width={Math.round(size * 1.5)}
-        height={size}
-      />
-=======
 /** The mark is a heart in two halves — two people leaning in, one pair. */
 export function LogoMark({ size = 32 }: { size?: number }) {
   const id = useId();
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <svg className="logo__mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="var(--tide)" />
@@ -49,7 +35,6 @@ export function Logo({ size = 30 }: { size?: number }) {
         <span className="logo__word">Pairzee</span>
         <span className="logo__sub">Find your pair</span>
       </span>
->>>>>>> Stashed changes
     </span>
   );
 }

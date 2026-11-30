@@ -138,12 +138,8 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
           <li>Be respectful. No harassment, hate, threats, or unwanted sexual content.</li>
           <li>Do not impersonate anyone, run scams, spam people, or ask for money.</li>
           <li>Do not share illegal content or anything involving minors.</li>
-<<<<<<< Updated upstream
-          <li>Do not try to break, probe or overload F2S, or collect other people’s data.</li>
-=======
           <li>Do not misuse the shared browser: it must not be used to access illegal content, to attack other sites or services, or to reach private networks.</li>
           <li>Do not try to break, probe or overload Pairzee, or collect other people’s data.</li>
->>>>>>> Stashed changes
         </ul>
 
         <h2>Your content</h2>
@@ -159,11 +155,7 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
         <p>You can delete your account at any time in Settings. We may suspend or end accounts that violate these terms or put others at risk.</p>
 
         <h2>The service</h2>
-<<<<<<< Updated upstream
-        <p>We work hard to keep F2S running, but it is provided “as is”. Features such as calls and watch parties depend on your connection and device, and may not always be available. To the extent the law allows, F2S is not liable for indirect or consequential losses.</p>
-=======
         <p>We work hard to keep Pairzee running, but it is provided “as is”. Features such as calls and the shared browser depend on your connection and device, and may not always be available. To the extent the law allows, Pairzee is not liable for indirect or consequential losses.</p>
->>>>>>> Stashed changes
 
         <h2>Changes</h2>
         <p>We may update these terms. If a change is significant we will tell you in the app. Continuing to use Pairzee after a change means you accept it.</p>

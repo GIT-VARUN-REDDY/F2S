@@ -3,7 +3,6 @@ import { useAuth } from '../state/auth';
 import { useLive } from '../state/live';
 import { Link } from '../lib/router';
 import { useSeo } from '../lib/seo';
-import { Avatar, Badge } from '../ui/kit';
 import { Icon, type IconName } from '../ui/icons';
 import { cx } from '../lib/format';
 
@@ -84,13 +83,8 @@ const STEPS = [
 
 const FAQ = [
   {
-<<<<<<< Updated upstream
-    q: 'What is F2S (Find2Some)?',
-    a: 'F2S (Find2Some) connects two real people. You find someone in Discover, send a pair request, and once they accept you both get a private Pair Space with games, a whiteboard, Watch Together, chat and calls.',
-=======
     q: 'What is Pairzee?',
     a: 'Pairzee connects two real people. You find someone in Discover, send a pair request, and once they accept you both get a private Pair Space with games, a shared browser, a whiteboard, Watch Together, chat and calls.',
->>>>>>> Stashed changes
   },
   {
     q: 'Who can see my profile?',
@@ -124,60 +118,6 @@ const JSON_LD = {
   ],
 };
 
-/** A static, illustrative Pair Space, built from the same components the real one uses. */
-function PairSpacePreview() {
-  const cells: Array<'x' | 'o' | ''> = ['x', 'o', 'x', '', 'x', 'o', 'o', '', 'x'];
-  const win = new Set([0, 4, 8]);
-  return (
-    <div className="preview glass glass--xl" role="img" aria-label="Preview of a Pairzee Pair Space: a Tic-Tac-Toe game in progress next to a chat.">
-      <div className="preview__bar" aria-hidden>
-        <div className="preview__pair">
-          <Avatar name="Asha" size={40} online />
-          <Avatar name="Marco" size={40} online />
-        </div>
-        <div className="preview__who">
-          <strong>Asha &amp; Marco</strong>
-          <span>Paired for 12 days</span>
-        </div>
-      </div>
-      <div className="preview__tabs" aria-hidden>
-        {['Games', 'Draw', 'Watch'].map((t) => (
-          <span key={t} className={cx('preview__tab', t === 'Games' && 'is-on')}>
-            {t}
-          </span>
-        ))}
-      </div>
-      <div className="preview__stage" aria-hidden>
-        <div className="pv-ttt">
-          {cells.map((c, i) => (
-            <span key={i} className={cx('pv-ttt__cell', c === 'x' && 'pv-ttt__cell--x', c === 'o' && 'pv-ttt__cell--o', win.has(i) && 'pv-ttt__cell--win')}>
-              {c === 'x' ? '✕' : c === 'o' ? '◯' : ''}
-            </span>
-          ))}
-        </div>
-        <div className="preview__score">
-          <div>
-            <b>4 : 3</b>
-            <small>Asha leads, two-game streak</small>
-          </div>
-          <div>
-            <b>🔥 2</b>
-            <small>Games won in a row</small>
-          </div>
-        </div>
-      </div>
-      <div className="preview__chat" aria-hidden>
-        <span className="pv-bubble">Three in a row. Rematch?</span>
-        <span className="pv-bubble pv-bubble--me">Always. Winner picks the movie 🍿</span>
-      </div>
-      <span className="preview__fab" aria-hidden>
-        <Icon name="chat" />
-        <Badge count={2} />
-      </span>
-    </div>
-  );
-}
-
 export default function Landing() {
   const { user, status } = useAuth();
   const { pair } = useLive();
@@ -208,11 +148,7 @@ export default function Landing() {
               <span>one real connection.</span>
             </h1>
             <p className="hero__lead">
-<<<<<<< Updated upstream
-              F2S (Find2Some) pairs you with someone real, then opens a private space for the two of you: games, a whiteboard, watch parties, chat and calls.
-=======
               Pairzee pairs you with someone real, then opens a private space for the two of you: games, a shared browser, a whiteboard, watch parties, chat and calls.
->>>>>>> Stashed changes
             </p>
             <div className={cx('hero__cta', pending && 'is-pending')}>
               <Link to={primary.to} className="btn btn--primary btn--lg">
@@ -229,22 +165,11 @@ export default function Landing() {
 
       <section className="section" id="features" aria-labelledby="features-title">
         <div className="container">
-<<<<<<< Updated upstream
-          <div className="features__intro">
-            <div>
-              <h2 className="section__title" id="features-title">
-                Everything two people need, in one place
-              </h2>
-              <p className="section__lead">From the first hello to the fifth rematch, F2S covers the whole path.</p>
-            </div>
-            <PairSpacePreview />
-=======
           <div className="section__head">
             <h2 className="section__title" id="features-title">
               Everything two people need, in one place
             </h2>
             <p className="section__lead">From the first hello to the fifth rematch, Pairzee covers the whole path.</p>
->>>>>>> Stashed changes
           </div>
           {GROUPS.map((g) => (
             <div className="fgroup" key={g.id}>

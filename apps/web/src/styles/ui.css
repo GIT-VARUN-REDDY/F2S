@@ -1051,8 +1051,6 @@ button.chip:active {
     box-shadow: 0 0 0 7px transparent;
   }
 }
-<<<<<<< Updated upstream
-=======
 
 /* ---- zero-latency sharp pointer cursor ---- */
 html.has-custom-cursor body,
@@ -1138,4 +1136,3 @@ html.has-custom-cursor *:not(canvas):not(iframe):not(video):not(select) {
 .pairzee-cursor.is-down[data-mode='hover'] .pairzee-cursor__arrow {
   transform: scale(0.95);
 }
->>>>>>> Stashed changes
