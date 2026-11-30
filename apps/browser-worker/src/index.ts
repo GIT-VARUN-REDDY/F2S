@@ -90,7 +90,7 @@ io.use((socket, next) => {
     if (typeof token !== 'string') throw new Error('no token');
     const p = jwt.verify(token, config.WORKER_SHARED_SECRET, {
       algorithms: ['HS256'],
-      audience: 'f2s-browser-worker',
+      audience: 'pairzee-browser-worker',
     }) as jwt.JwtPayload & Partial<Claims>;
     const members = p.members;
     if (typeof p.sub !== 'string' || typeof p.pid !== 'string' || !Array.isArray(members) || members.length !== 2 || !members.includes(p.sub)) {

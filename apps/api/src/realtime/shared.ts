@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { EMOJI_BURSTS, emojiSchema, parseYouTubeId, strokeSchema, type StrokeChunk, type WatchState } from '@f2s/shared';
 import { randomToken } from '../lib/ids';
 import { emitToPair, onPairEnded } from './bus';
-import { pairCtx, pairRoom, type F2SSocket } from './context';
+import { pairCtx, pairRoom, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
@@ -49,7 +49,7 @@ export function initShared() {
   });
 }
 
-export function registerShared(socket: F2SSocket) {
+export function registerShared(socket: PairzeeSocket) {
   socket.on('disconnect', () => {
     emojiLimiter.drop(socket.id);
     strokeLimiter.drop(socket.id);

@@ -12,7 +12,7 @@ export const DEFAULT_FILTERS: DiscoverFilters = {
   verified: false,
 };
 
-const KEY = 'f2s-filters';
+const KEY = 'pairzee-filters';
 
 export function loadFilters(): DiscoverFilters {
   try {

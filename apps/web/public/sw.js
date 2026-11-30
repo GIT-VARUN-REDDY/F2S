@@ -1,4 +1,4 @@
-/* F2S (Find2Some) service worker: web push + notification clicks. No offline caching on purpose:
+/* Pairzee service worker: web push + notification clicks. No offline caching on purpose:
    a live, real-time app should never show stale state. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -6,11 +6,11 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { /* ignore malformed payloads */ }
-  const title = data.title || 'F2S — Find2Some';
+  const title = data.title || 'Pairzee';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
-      tag: data.tag || 'f2s',
+      tag: data.tag || 'pairzee',
       icon: '/icon-192.png',
       badge: '/icon-192.png',
       data: { url: data.url || '/' },

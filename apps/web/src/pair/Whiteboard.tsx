@@ -376,7 +376,7 @@ export function Whiteboard() {
       if (!blob) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `f2s-drawing-${new Date().toISOString().slice(0, 10)}.png`;
+      a.download = `pairzee-drawing-${new Date().toISOString().slice(0, 10)}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     }, 'image/png');

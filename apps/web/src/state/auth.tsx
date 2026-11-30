@@ -28,7 +28,7 @@ interface AuthApi {
 
 const Ctx = createContext<AuthApi | null>(null);
 
-const REF_KEY = 'f2s-ref';
+const REF_KEY = 'pairzee-ref';
 
 /** An invite code only matters on the first visit, so remember it across the signup flow. */
 export function captureReferral() {
@@ -47,7 +47,7 @@ const storedRef = () => {
   }
 };
 
-const CACHE_KEY = 'f2s-me-cache';
+const CACHE_KEY = 'pairzee-me-cache';
 function readCachedUser(): MeDTO | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);

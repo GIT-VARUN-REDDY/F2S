@@ -43,7 +43,7 @@ export function Navbar() {
     <>
       <header className="nav">
         <div className="nav__inner glass glass--md">
-          <Link to="/" className="nav__brand" aria-label="F2S home">
+          <Link to="/" className="nav__brand" aria-label="Pairzee home">
             <Logo />
           </Link>
 

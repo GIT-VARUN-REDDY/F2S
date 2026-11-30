@@ -1,7 +1,13 @@
 {
+<<<<<<< Updated upstream
   "name": "F2S — Find2Some",
   "short_name": "F2S",
   "description": "Meet your pair, then play, draw, watch, chat and call together.",
+=======
+  "name": "Pairzee",
+  "short_name": "Pairzee",
+  "description": "Meet your pair, then play, browse, chat and call together.",
+>>>>>>> Stashed changes
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",

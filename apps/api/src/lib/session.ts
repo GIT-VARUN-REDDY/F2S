@@ -4,8 +4,8 @@ import { RefreshToken } from '../models/Social';
 import { randomToken, sha256 } from './ids';
 import { signAccessToken } from './tokens';
 
-export const ACCESS_COOKIE = 'f2s_at';
-export const REFRESH_COOKIE = 'f2s_rt';
+export const ACCESS_COOKIE = 'pairzee_at';
+export const REFRESH_COOKIE = 'pairzee_rt';
 
 const base: CookieOptions = {
   httpOnly: true,

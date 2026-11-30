@@ -14,7 +14,7 @@ export interface SendEmailInput {
 export async function sendEmail({ to, subject, html }: SendEmailInput): Promise<{ ok: boolean; simulated?: boolean; status?: number }> {
   const apiKey = env.BREVO_API_KEY;
   const fromEmail = env.FROM_EMAIL;
-  const fromName = env.FROM_NAME || 'F2S';
+  const fromName = env.FROM_NAME || 'Pairzee';
 
   if (!fromEmail) {
     logger.warn('[Email] FROM_EMAIL is not configured');
@@ -57,7 +57,7 @@ export async function sendEmail({ to, subject, html }: SendEmailInput): Promise<
 
 export function verifyEmailTemplate(name: string, verificationUrl: string, code: string) {
   return {
-    subject: 'Verify Your Email — F2S (Find2Some)',
+    subject: 'Verify Your Email — Pairzee',
     html: `<!DOCTYPE html>
 <html>
 <head>
@@ -79,12 +79,12 @@ export function verifyEmailTemplate(name: string, verificationUrl: string, code:
 <body>
   <div class="container">
     <div class="header">
-      <h1>F2S</h1>
-      <p>Find2Some</p>
+      <h1>Pairzee</h1>
+      <p>Find your pair</p>
     </div>
     <div class="body">
       <h2>Welcome, ${esc(name)}!</h2>
-      <p>Thanks for creating an account on <strong>F2S (Find2Some)</strong>. Please verify your email to unlock your Pair Space.</p>
+      <p>Thanks for creating an account on <strong>Pairzee</strong>. Please verify your email to unlock your Pair Space.</p>
       <div class="code-box">
         <div style="font-size:13px;color:#a3aad8;margin-bottom:6px;text-transform:uppercase;letter-spacing:1px;">Your 6-Digit Verification Code</div>
         <div class="code">${esc(code)}</div>
@@ -100,7 +100,7 @@ export function verifyEmailTemplate(name: string, verificationUrl: string, code:
       <p style="color:#a3aad8;font-size:14px;margin-top:24px;">This code and link expire in <strong>24 hours</strong>. If you didn't create an account, you can safely ignore this email.</p>
     </div>
     <div class="footer">
-      <p>© ${new Date().getFullYear()} F2S — Find2Some.</p>
+      <p>© ${new Date().getFullYear()} Pairzee.</p>
     </div>
   </div>
 </body>

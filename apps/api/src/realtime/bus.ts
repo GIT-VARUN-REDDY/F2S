@@ -8,15 +8,15 @@ export interface SocketData {
   ready: Promise<unknown>;
 }
 
-export type F2SServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+export type PairzeeServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
-let io: F2SServer | null = null;
+let io: PairzeeServer | null = null;
 const pairEndedHooks: Array<(pairId: string) => void> = [];
 
-export const setIO = (server: F2SServer) => {
+export const setIO = (server: PairzeeServer) => {
   io = server;
 };
-export const getIO = (): F2SServer => {
+export const getIO = (): PairzeeServer => {
   if (!io) throw new Error('Socket.IO has not been initialised');
   return io;
 };

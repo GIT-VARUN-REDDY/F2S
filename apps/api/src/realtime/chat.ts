@@ -6,13 +6,13 @@ import { sendPush } from '../lib/push';
 import { ownsPublicId } from '../lib/uploads';
 import { User } from '../models/User';
 import { emitToPair, isUserOnline } from './bus';
-import { pairCtx, pairRoom, type F2SSocket } from './context';
+import { pairCtx, pairRoom, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
 const sendLimiter = createLimiter(3, 10);
 
-export function registerChat(socket: F2SSocket) {
+export function registerChat(socket: PairzeeSocket) {
   socket.on('disconnect', () => sendLimiter.drop(socket.id));
 
   socket.on(

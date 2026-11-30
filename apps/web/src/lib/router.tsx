@@ -8,7 +8,7 @@ import {
 
 /**
  * A deliberately small History-API router: path patterns with `:params`, a trailing `*`,
- * `<Link>`, and `navigate()`. F2S has a fixed, shallow route table, so this stays
+ * `<Link>`, and `navigate()`. Pairzee has a fixed, shallow route table, so this stays
  * smaller (and easier to audit) than pulling in a general-purpose router.
  */
 
@@ -17,9 +17,9 @@ const notify = () => listeners.forEach((l) => l());
 const snapshot = () => window.location.pathname + window.location.search;
 
 if (typeof window !== 'undefined') {
-  const st = window.history.state as { f2sIdx?: number } | null;
-  if (typeof st?.f2sIdx !== 'number') {
-    window.history.replaceState({ ...(st as Record<string, unknown> | null), f2sRoot: true, f2sIdx: 0 }, '');
+  const st = window.history.state as { pairzeeIdx?: number } | null;
+  if (typeof st?.pairzeeIdx !== 'number') {
+    window.history.replaceState({ ...(st as Record<string, unknown> | null), pairzeeRoot: true, pairzeeIdx: 0 }, '');
   }
   window.addEventListener('popstate', notify);
 }
@@ -35,8 +35,8 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (!samePage || url.hash !== window.location.hash) {
     const cur = (window.history.state as Record<string, unknown> | null) ?? {};
     const state = opts.replace
-      ? { ...cur, f2sIdx: typeof cur.f2sIdx === 'number' ? cur.f2sIdx : 0 }
-      : { f2sIdx: (typeof cur.f2sIdx === 'number' ? cur.f2sIdx : 0) + 1 };
+      ? { ...cur, pairzeeIdx: typeof cur.pairzeeIdx === 'number' ? cur.pairzeeIdx : 0 }
+      : { pairzeeIdx: (typeof cur.pairzeeIdx === 'number' ? cur.pairzeeIdx : 0) + 1 };
     window.history[opts.replace ? 'replaceState' : 'pushState'](state, '', next);
   }
   notify();

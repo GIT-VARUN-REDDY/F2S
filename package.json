@@ -1,8 +1,8 @@
 {
-  "name": "f2s",
+  "name": "pairzee",
   "version": "1.0.0",
   "private": true,
-  "description": "F2S (Find2Some) — meet your pair, then play, browse, chat and call together.",
+  "description": "Pairzee — meet your pair, then play, browse, chat and call together.",
   "workspaces": [
     "packages/*",
     "apps/*"

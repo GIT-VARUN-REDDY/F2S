@@ -1,6 +1,6 @@
 import { User } from '../models/User';
-import { emitToUser, type F2SServer } from './bus';
-import { membersOf, pairIdOf, userRoom, type F2SSocket } from './context';
+import { emitToUser, type PairzeeServer } from './bus';
+import { membersOf, pairIdOf, userRoom, type PairzeeSocket } from './context';
 import { guarded } from './util';
 
 const OFFLINE_GRACE_MS = 5_000;
@@ -17,7 +17,7 @@ async function broadcast(userId: string, pairId: string | null, online: boolean)
  * Online = at least one live socket. Multiple tabs count once, and a short grace period
  * absorbs page reloads and network blips so the partner's dot doesn't flicker.
  */
-export function registerPresence(io: F2SServer, socket: F2SSocket) {
+export function registerPresence(io: PairzeeServer, socket: PairzeeSocket) {
   const userId = socket.data.userId;
   let lastWrite = 0;
 

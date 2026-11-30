@@ -136,7 +136,7 @@ discoverRouter.post(
         data: { reaction },
         push: {
           title: reaction === 'heart' ? `${viewer.name} sent you a heart 💜` : `${viewer.name} waved at you 👋`,
-          body: 'Open F2S (Find2Some) to say hi.',
+          body: 'Open Pairzee to say hi.',
           url: '/discover',
           tag: 'reaction',
         },

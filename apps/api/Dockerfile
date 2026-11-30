@@ -1,4 +1,4 @@
-# Build context: the repository root.   docker build -f apps/api/Dockerfile -t f2s-api .
+# Build context: the repository root.   docker build -f apps/api/Dockerfile -t pairzee-api .
 FROM node:22-bookworm-slim AS build
 WORKDIR /repo
 COPY package.json tsconfig.base.json ./

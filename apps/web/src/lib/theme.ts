@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 export type Theme = 'dark' | 'light';
-const KEY = 'f2s-theme';
+const KEY = 'pairzee-theme';
 const listeners = new Set<() => void>();
 
 const read = (): Theme => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');

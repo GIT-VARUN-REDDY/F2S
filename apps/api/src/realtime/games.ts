@@ -34,8 +34,8 @@ import { postSystemMessage } from '../lib/messages';
 import { serializePair } from '../lib/pairing';
 import { Pair } from '../models/Pair';
 import { User } from '../models/User';
-import { emitToPair, emitToUser, onPairEnded, type F2SServer } from './bus';
-import { pairCtx, userRoom, type F2SSocket } from './context';
+import { emitToPair, emitToUser, onPairEnded, type PairzeeServer } from './bus';
+import { pairCtx, userRoom, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
@@ -180,7 +180,7 @@ function settle(pairId: string, s: Session) {
   if (s.status === 'over') void recordResult(pairId, s).catch((err) => logger.error({ err }, 'recording game result failed'));
 }
 
-function startPong(io: F2SServer, pairId: string, s: Session) {
+function startPong(io: PairzeeServer, pairId: string, s: Session) {
   s.lastTick = Date.now();
   s.timers.push(
     setInterval(() => {
@@ -200,7 +200,7 @@ function startPong(io: F2SServer, pairId: string, s: Session) {
   );
 }
 
-function begin(io: F2SServer, pairId: string, type: GameType, players: [string, string], round: number): Session {
+function begin(io: PairzeeServer, pairId: string, type: GameType, players: [string, string], round: number): Session {
   const s: Session = {
     type,
     players,
@@ -219,7 +219,7 @@ function begin(io: F2SServer, pairId: string, type: GameType, players: [string, 
   return s;
 }
 
-async function resolveInvite(io: F2SServer, pairId: string, accepted: boolean) {
+async function resolveInvite(io: PairzeeServer, pairId: string, accepted: boolean) {
   const inv = clearInvite(pairId);
   if (!inv) return;
   const updated: MessageDTO = {
@@ -241,7 +241,7 @@ export function initGames() {
   });
 }
 
-export function registerGames(io: F2SServer, socket: F2SSocket) {
+export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
   socket.on('disconnect', () => {
     moveLimiter.drop(socket.id);
     inputLimiter.drop(socket.id);

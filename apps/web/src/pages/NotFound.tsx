@@ -12,7 +12,7 @@ export default function NotFound() {
         <h1 style={{ fontSize: 'var(--fs-2xl)' }}>This thread goes nowhere</h1>
         <p>The page you are looking for does not exist or has moved.</p>
         <Link to="/" className="btn btn--primary btn--lg">
-          Back to F2S
+          Back to Pairzee
         </Link>
       </div>
     </div>

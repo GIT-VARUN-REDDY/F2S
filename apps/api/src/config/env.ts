@@ -56,7 +56,7 @@ const schema = z
 
     BREVO_API_KEY: z.string().optional(),
     FROM_EMAIL: z.string().optional(),
-    FROM_NAME: z.string().default('F2S'),
+    FROM_NAME: z.string().default('Pairzee'),
   })
   .superRefine((v, ctx) => {
     if (v.COOKIE_SAMESITE === 'none' && v.COOKIE_SECURE === false) {

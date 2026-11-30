@@ -49,7 +49,7 @@ const ROUTES: RouteDef[] = [
 
 const Boot = () => (
   <div className="boot">
-    <Spinner label="Loading F2S" />
+    <Spinner label="Loading Pairzee" />
   </div>
 );
 

@@ -15,6 +15,6 @@ export function notificationText(n: NotificationDTO): string {
     case 'unpaired':
       return `${who} ended your pair`;
     case 'system':
-      return n.data.message ?? 'Update from F2S';
+      return n.data.message ?? 'Update from Pairzee';
   }
 }

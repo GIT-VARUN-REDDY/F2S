@@ -23,7 +23,7 @@ export const authRouter = Router();
 const ARGON: argon2.Options = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
 // Burned on unknown emails so response time doesn't reveal which accounts exist.
 let dummyHashPromise: Promise<string> | null = null;
-const getDummyHash = () => (dummyHashPromise ??= argon2.hash('f2s-timing-equaliser', ARGON));
+const getDummyHash = () => (dummyHashPromise ??= argon2.hash('pairzee-timing-equaliser', ARGON));
 
 const google = env.GOOGLE_CLIENT_ID ? new OAuth2Client(env.GOOGLE_CLIENT_ID) : null;
 

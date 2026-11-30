@@ -14,7 +14,7 @@ export const PUBLIC_ROUTES = [
 function seo(site: string): Plugin {
   const today = new Date().toISOString().slice(0, 10);
   return {
-    name: 'f2s-seo',
+    name: 'pairzee-seo',
     transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', site),
     generateBundle() {
       this.emitFile({

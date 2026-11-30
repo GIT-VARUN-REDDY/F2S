@@ -117,7 +117,7 @@ pairsRouter.post(
       data: { requestId: String(created._id), message: message ?? '' },
       push: {
         title: `${user.name} wants to pair with you`,
-        body: message || 'Open F2S (Find2Some) to accept or decline.',
+        body: message || 'Open Pairzee to accept or decline.',
         url: '/',
         tag: 'pair-request',
       },

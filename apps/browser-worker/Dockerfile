@@ -1,4 +1,4 @@
-# Build context: the repository root.   docker build -f apps/browser-worker/Dockerfile -t f2s-worker .
+# Build context: the repository root.   docker build -f apps/browser-worker/Dockerfile -t pairzee-worker .
 # The Playwright image already contains Chromium and every system library it needs.
 # Keep this tag in step with the pinned playwright-core version in apps/browser-worker/package.json.
 FROM mcr.microsoft.com/playwright:v1.49.1-noble AS build

@@ -38,7 +38,7 @@ services:
       - key: FROM_EMAIL
         sync: false
       - key: FROM_NAME
-        value: F2S
+        value: Pairzee
 
   - type: web
     name: f2s-browser-worker

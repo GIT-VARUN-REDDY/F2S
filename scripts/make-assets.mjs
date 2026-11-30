@@ -22,17 +22,20 @@ const EMBER = '#ff7e95';
 const VIOLET = '#9a86ff';
 const INK = '#090818';
 
-/** The two-thread mark, drawn on a 64-unit grid. `pad` leaves room for maskable safe zones. */
+/** Pairzee mark: a heart in two halves, each half one of the two threads. 64-unit grid. */
 const mark = (size, { rounded = true, bg = '#0b0a1e', scale = 1 } = {}) => `
 <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">
   <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#151137"/><stop offset="1" stop-color="${bg}"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.52" r="0.5"><stop offset="0" stop-color="${VIOLET}" stop-opacity=".42"/><stop offset="1" stop-color="${VIOLET}" stop-opacity="0"/></radialGradient>
     <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${TIDE}"/><stop offset="1" stop-color="${VIOLET}"/></linearGradient>
     <linearGradient id="b" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${EMBER}"/><stop offset="1" stop-color="${VIOLET}"/></linearGradient>
   </defs>
-  <rect width="64" height="64" rx="${rounded ? 18 : 0}" fill="${bg}"/>
+  <rect width="64" height="64" rx="${rounded ? 15 : 0}" fill="url(#tile)"/>
+  <circle cx="32" cy="33" r="24" fill="url(#glow)"/>
   <g transform="translate(32 32) scale(${scale}) translate(-32 -32)">
-    <path d="M10 44c12 0 10-24 22-24s10 24 22 24" fill="none" stroke="url(#a)" stroke-width="7" stroke-linecap="round"/>
-    <path d="M10 20c12 0 10 24 22 24s10-24 22-24" fill="none" stroke="url(#b)" stroke-width="7" stroke-linecap="round" opacity=".92"/>
+    <path d="M31.2 19.5C29 12.5 24.5 9 19.5 9C12.5 9 6.5 15 6.5 23C6.5 33.5 17 45 32 55Z" fill="url(#a)"/>
+    <path d="M32.8 19.5C35 12.5 39.5 9 44.5 9C51.5 9 57.5 15 57.5 23C57.5 33.5 47 45 32 55Z" fill="url(#b)"/>
   </g>
 </svg>`;
 
@@ -64,9 +67,32 @@ const ogPage = `<!doctype html><meta charset="utf-8">
   <path d="M20 110C150 110 170 330 320 330S490 110 620 110" stroke="url(#tb)" stroke-width="46" opacity=".94"/>
 </svg>
 <div class="card"></div>
-<div class="brand">${mark(60).replace('<svg ', '<svg ')}<span>F2S · Find2Some</span></div>
-<h1>Meet your pair.</h1>
+<div class="brand">${mark(60)}<span>Pairzee</span></div>
+<h1>Find your pair.</h1>
 <p>Play, browse, chat and call together in a private space for two.</p>`;
+
+const shots = [
+  { html: ogPage, w: 1200, h: 630, file: 'og.png' },
+  { html: iconPage(192, { rounded: true }), w: 192, h: 192, file: 'icon-192.png', transparent: true },
+  // 512 doubles as the maskable icon, so keep the mark inside the 80% safe zone and fill edge to edge.
+  { html: iconPage(512, { rounded: false, scale: 0.78 }), w: 512, h: 512, file: 'icon-512.png' },
+  // iOS applies its own rounded mask, so ship a full-bleed square.
+  { html: iconPage(180, { rounded: false, scale: 0.86 }), w: 180, h: 180, file: 'apple-touch-icon.png' },
+];
+
+/* Where Playwright cannot spawn a browser (restricted sandbox), emit the pages instead so a
+   local Chrome can screenshot them: ASSETS_HTML_DIR=<dir> node scripts/make-assets.mjs */
+const htmlDir = process.env.ASSETS_HTML_DIR;
+if (htmlDir) {
+  const { writeFile, mkdir } = await import('node:fs/promises');
+  await mkdir(htmlDir, { recursive: true });
+  for (const [i, s] of shots.entries()) {
+    const page = resolve(htmlDir, `shot-${i}.html`);
+    await writeFile(page, s.html, 'utf8');
+    console.log(`${page}\t${s.w}x${s.h}\t${out(s.file)}\t${s.transparent ? 'transparent' : 'opaque'}`);
+  }
+  process.exit(0);
+}
 
 const browser = await chromium.launch();
 async function snap(html, { w, h, file, transparent = false }) {
@@ -78,11 +104,6 @@ async function snap(html, { w, h, file, transparent = false }) {
   console.log('wrote', file);
 }
 
-await snap(ogPage, { w: 1200, h: 630, file: 'og.png' });
-await snap(iconPage(192, { rounded: true }), { w: 192, h: 192, file: 'icon-192.png', transparent: true });
-// 512 doubles as the maskable icon, so keep the mark inside the 80% safe zone and fill edge to edge.
-await snap(iconPage(512, { rounded: false, scale: 0.78 }), { w: 512, h: 512, file: 'icon-512.png' });
-// iOS applies its own rounded mask, so ship a full-bleed square.
-await snap(iconPage(180, { rounded: false, scale: 0.86 }), { w: 180, h: 180, file: 'apple-touch-icon.png' });
+for (const s of shots) await snap(s.html, s);
 
 await browser.close();

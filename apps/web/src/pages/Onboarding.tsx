@@ -64,7 +64,7 @@ export default function Onboarding() {
       const n = nameSchema.safeParse(name);
       if (!n.success) e.name = n.error.issues[0]?.message ?? 'Enter your name';
       if (!dob) e.dob = 'Enter your date of birth';
-      else if (!isAdultDob(dob)) e.dob = `You must be at least ${MIN_AGE} to use F2S`;
+      else if (!isAdultDob(dob)) e.dob = `You must be at least ${MIN_AGE} to use Pairzee`;
       if (!gender) e.gender = 'Choose one';
       if (!lookingFor.length) e.lookingFor = 'Pick at least one';
     } else if (s === 1) {

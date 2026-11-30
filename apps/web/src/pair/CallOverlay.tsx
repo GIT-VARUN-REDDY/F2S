@@ -147,7 +147,7 @@ export function CallOverlay() {
     captureRect();
     expandedRef.current = true;
     if (!pushedHistory.current) {
-      window.history.pushState({ f2sCallFull: true }, '');
+      window.history.pushState({ pairzeeCallFull: true }, '');
       pushedHistory.current = true;
     }
     setExpanded(true);
@@ -182,13 +182,13 @@ export function CallOverlay() {
   /* Arm a root history guard while in a call so pressing Back to leave the site warns first. */
   useEffect(() => {
     if (call.phase === 'idle' || leavePrompt || leavingRef.current) return;
-    const st = window.history.state as { f2sRoot?: boolean; f2sCallGuard?: boolean; f2sCallFull?: boolean } | null;
-    if (st?.f2sRoot && !st.f2sCallGuard) {
-      window.history.pushState({ ...st, f2sCallGuard: true }, '');
+    const st = window.history.state as { pairzeeRoot?: boolean; pairzeeCallGuard?: boolean; pairzeeCallFull?: boolean } | null;
+    if (st?.pairzeeRoot && !st.pairzeeCallGuard) {
+      window.history.pushState({ ...st, pairzeeCallGuard: true }, '');
       guardArmedRef.current = true;
-    } else if (st?.f2sCallGuard) {
+    } else if (st?.pairzeeCallGuard) {
       guardArmedRef.current = true;
-    } else if (!st?.f2sCallFull) {
+    } else if (!st?.pairzeeCallFull) {
       guardArmedRef.current = false;
     }
   }, [call.phase, pathname, search, leavePrompt]);
@@ -208,12 +208,12 @@ export function CallOverlay() {
         return;
       }
       if (phaseRef.current === 'idle') return;
-      const st = window.history.state as { f2sRoot?: boolean; f2sCallGuard?: boolean } | null;
-      if (st?.f2sCallGuard) {
+      const st = window.history.state as { pairzeeRoot?: boolean; pairzeeCallGuard?: boolean } | null;
+      if (st?.pairzeeCallGuard) {
         guardArmedRef.current = true;
         return;
       }
-      if (guardArmedRef.current && st?.f2sRoot) {
+      if (guardArmedRef.current && st?.pairzeeRoot) {
         guardArmedRef.current = false;
         setLeavePrompt(true);
       }
@@ -243,8 +243,8 @@ export function CallOverlay() {
     setCorner('tr');
     if (pushedHistory.current) {
       pushedHistory.current = false;
-      if ((window.history.state as { f2sCallFull?: boolean } | null)?.f2sCallFull) window.history.back();
-    } else if ((window.history.state as { f2sCallGuard?: boolean } | null)?.f2sCallGuard) {
+      if ((window.history.state as { pairzeeCallFull?: boolean } | null)?.pairzeeCallFull) window.history.back();
+    } else if ((window.history.state as { pairzeeCallGuard?: boolean } | null)?.pairzeeCallGuard) {
       window.history.back();
     }
   }, [call.phase]);
@@ -643,7 +643,7 @@ export function CallOverlay() {
       open={leavePrompt}
       onClose={stayInCall}
       title="Leave this call?"
-      description={`Going back out of F2S will cut your ${video ? 'video' : 'voice'} call with ${partner.name}.`}
+      description={`Going back out of Pairzee will cut your ${video ? 'video' : 'voice'} call with ${partner.name}.`}
       actions={
         <>
           <Button variant="ghost" onClick={stayInCall}>

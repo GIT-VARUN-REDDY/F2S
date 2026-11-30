@@ -1,4 +1,4 @@
-# Build context: the repository root.   docker build -f apps/web/Dockerfile -t f2s-web \
+# Build context: the repository root.   docker build -f apps/web/Dockerfile -t pairzee-web \
 #   --build-arg VITE_SITE_URL=https://find2some.vercel.app .
 # Stage 1 builds the app, then snapshots the public pages to static HTML (needs Chromium, hence the Playwright image).
 FROM mcr.microsoft.com/playwright:v1.49.1-noble AS build

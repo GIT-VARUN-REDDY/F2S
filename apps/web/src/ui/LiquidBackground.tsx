@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTheme, type Theme } from '../lib/theme';
 
+<<<<<<< Updated upstream
+=======
+/**
+ * Pairzee minimalist architectural WebGL backdrop:
+ * Smooth, slow-breathing Gaussian light lobes in Tide, Violet, and Ember over a calm studio base,
+ * subtly warmed by cursor proximity and micro-dithered for zero banding. Zero noise clutter, zero harsh shapes.
+ */
+
+>>>>>>> Stashed changes
 const VERT = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
 
 const FRAG = `

@@ -58,8 +58,13 @@ export default function Auth({ mode }: { mode: Mode }) {
 
   useSeo(
     signup
+<<<<<<< Updated upstream
       ? { title: 'Create your account', description: 'Join F2S (Find2Some), meet your pair, and unlock a private space for games, watch parties, chat and calls.', path: '/signup' }
       : { title: 'Sign in', description: 'Sign in to F2S to find your pair.', path: '/signin', noindex: true },
+=======
+      ? { title: 'Create your account', description: 'Join Pairzee, meet your pair, and unlock a private space for games, a shared browser, chat and calls.', path: '/signup' }
+      : { title: 'Sign in', description: 'Sign in to Pairzee to find your pair.', path: '/signin', noindex: true },
+>>>>>>> Stashed changes
   );
 
   const [values, setValues] = useState({ name: '', email: '', password: '', code: '' });
@@ -240,7 +245,7 @@ export default function Auth({ mode }: { mode: Mode }) {
             ? `Enter the 6-digit code sent to ${values.email || 'your email'}.`
             : signup
               ? 'It takes about two minutes.'
-              : 'Welcome back to F2S.'}
+              : 'Welcome back to Pairzee.'}
         </p>
 
         <form className="auth__form" onSubmit={submit} noValidate>
@@ -335,7 +340,7 @@ export default function Auth({ mode }: { mode: Mode }) {
 
         {!verifyMode ? (
           <p className="auth__switch">
-            {signup ? 'Already have an account? ' : 'New to F2S? '}
+            {signup ? 'Already have an account? ' : 'New to Pairzee? '}
             <button type="button" onClick={switchMode}>
               {signup ? 'Sign in' : 'Create an account'}
             </button>

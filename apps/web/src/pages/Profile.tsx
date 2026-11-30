@@ -306,7 +306,7 @@ function InvitePanel() {
 
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'Join me on F2S (Find2Some)', text: 'Meet me on F2S (Find2Some), where two people get their own private space.', url: info.url });
+      if (navigator.share) await navigator.share({ title: 'Join me on Pairzee', text: 'Meet me on Pairzee, where two people get their own private space.', url: info.url });
       else {
         await navigator.clipboard.writeText(info.url);
         toast.success('Invite link copied.');
@@ -416,7 +416,7 @@ function SettingsTab({ user }: { user: MeDTO }) {
               ? 'This browser does not support push notifications.'
               : push === 'blocked'
                 ? 'Notifications are blocked. Allow them in your browser settings.'
-                : 'Get requests and messages even when F2S is closed.'
+                : 'Get requests and messages even when Pairzee is closed.'
           }
         />
       </section>

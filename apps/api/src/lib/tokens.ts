@@ -53,6 +53,6 @@ export function signWorkerToken(userId: string, claims: WorkerClaims): string {
     subject: userId,
     expiresIn: '10m',
     algorithm: 'HS256',
-    audience: 'f2s-browser-worker',
+    audience: 'pairzee-browser-worker',
   });
 }

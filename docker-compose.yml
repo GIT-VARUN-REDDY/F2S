@@ -1,4 +1,4 @@
-# F2S (Find2Some), full stack.
+# Pairzee, full stack.
 #
 #   Local development (databases only, run the apps with `npm run dev:all`):   npm run services:up
 #   Everything in containers:                                                   docker compose up -d --build

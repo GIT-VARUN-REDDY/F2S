@@ -96,9 +96,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       else if (result === 'expired') onSessionExpired?.();
       else throw new ApiError('Could not refresh your session. Please try again.', 503, 'REFRESH_UNAVAILABLE');
     }
+<<<<<<< Updated upstream
   } catch (err) {
     if (err instanceof ApiError) throw err;
     throw new ApiError('Cannot reach F2S. Check your connection and try again.', 0, 'NETWORK');
+=======
+  } catch {
+    throw new ApiError('Cannot reach Pairzee. Check your connection and try again.', 0, 'NETWORK');
+>>>>>>> Stashed changes
   }
   const text = await res.text();
   let json: unknown = null;

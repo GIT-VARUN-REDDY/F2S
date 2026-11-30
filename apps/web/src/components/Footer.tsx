@@ -8,7 +8,7 @@ export function Footer() {
         <div className="footer__grid">
           <div>
             <Logo />
-            <p className="footer__about">F2S (Find2Some) connects two real people, then gives them one private space to play, browse, draw, watch, chat and call.</p>
+            <p className="footer__about">Pairzee connects two real people, then gives them one private space to play, browse, draw, watch, chat and call.</p>
           </div>
           <nav aria-label="Product">
             <h2 className="footer__title">Product</h2>
@@ -51,7 +51,7 @@ export function Footer() {
           </nav>
         </div>
         <div className="footer__legal">
-          <span>© {new Date().getFullYear()} F2S — Find2Some. You must be 18 or older to use F2S.</span>
+          <span>© {new Date().getFullYear()} Pairzee. You must be 18 or older to use Pairzee.</span>
           <span>Made for two.</span>
         </div>
       </div>
