@@ -232,9 +232,16 @@ body {
 }
 
 :root[data-theme='light'] :is(.nav__link, .tabbar__item).is-active {
-  color: #fff;
-  background: linear-gradient(135deg, #4c32a3, #6939a8);
-  box-shadow: 0 0 0 1px #4c32a3 inset;
+  color: #43264f;
+  background: linear-gradient(135deg, #fbd8ed, #ded0ff);
+  box-shadow: inset 0 0 0 1px #d9b9e8;
+}
+
+@media (hover: hover) {
+  :root[data-theme='light'] :is(.nav__link, .tabbar__item):not(.is-active):hover {
+    color: #43264f;
+    background: linear-gradient(135deg, #fff0f8, #f0e8ff);
+  }
 }
 
 .nav__link .dot {
