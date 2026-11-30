@@ -31,18 +31,18 @@ void main() {
   float violet = uv.x - (center + spread - 0.17 * bend);
 
   vec3 color = mix(uBg, uBg2, smoothstep(0.0, 1.0, uv.x * 0.55 + uv.y * 0.45));
-  float tealBand = softBand(tide, 0.19);
-  float lavenderBand = softBand(violet, 0.19);
-  color = mix(color, uA, tealBand * mix(0.31, 0.22, uLight));
-  color = mix(color, uX, lavenderBand * mix(0.38, 0.27, uLight));
+  float tealBand = softBand(tide, 0.12);
+  float lavenderBand = softBand(violet, 0.12);
+  color = mix(color, uA, tealBand * mix(0.48, 0.34, uLight));
+  color = mix(color, uX, lavenderBand * mix(0.53, 0.39, uLight));
   float overlap = tealBand * lavenderBand * softBand(uv.y - 0.5, 0.23);
-  color = mix(color, uB, overlap * approach * mix(0.25, 0.17, uLight));
+  color = mix(color, uB, overlap * approach * mix(0.42, 0.29, uLight));
 
   // Anchor the grain to the screen so the silk moves without flickering.
   vec3 grain = fract(mod(gl_FragCoord.xy, 127.0).xyx * 0.1031);
   grain += dot(grain, grain.yzx + 33.33);
   float noise = fract((grain.x + grain.y) * grain.z) - 0.5;
-  color += noise * mix(0.043, 0.031, uLight);
+  color += noise * mix(0.028, 0.022, uLight);
   gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }`;
 

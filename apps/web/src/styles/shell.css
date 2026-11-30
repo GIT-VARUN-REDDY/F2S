@@ -72,8 +72,8 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(120% 80% at 50% 0%, transparent 40%, color-mix(in srgb, var(--bg) 55%, transparent)),
-    linear-gradient(180deg, color-mix(in srgb, var(--bg) 28%, transparent), transparent 30%, color-mix(in srgb, var(--bg) 40%, transparent));
+    radial-gradient(120% 80% at 50% 0%, transparent 45%, color-mix(in srgb, var(--bg) 20%, transparent)),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 16%, transparent), transparent 35%, color-mix(in srgb, var(--bg) 18%, transparent));
 }
 
 /* ---- layout ---- */

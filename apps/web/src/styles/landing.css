@@ -14,7 +14,7 @@
   padding-block: calc(var(--nav-h) / 0.9 + var(--sp-7)) var(--sp-7);
   display: flex;
   align-items: center;
-  background: #0c0c26;
+  background: rgba(12, 12, 38, 0.28);
   color: #fbfaff;
   --glass-2: rgba(24, 21, 53, 0.70);
   --glass-3: rgba(48, 42, 80, 0.85);
@@ -26,6 +26,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  opacity: 0.76;
 }
 .hero__art img {
   width: 100%;
