@@ -185,3 +185,28 @@
     }
   }
 }
+
+/* Match the light-theme pill palette on calls to action and the step timeline. */
+:root[data-theme='light'] .btn--primary {
+  color: #43264f;
+  background-image: linear-gradient(135deg, #f4bede, #cdb9fa);
+  box-shadow: none;
+  border-color: transparent;
+}
+
+:root[data-theme='light'] .step::before {
+  color: #43264f;
+  background: linear-gradient(135deg, #f4bede, #cdb9fa);
+  box-shadow: none;
+}
+
+:root[data-theme='light'] .steps::before {
+  background: linear-gradient(90deg, #f4bede, #cdb9fa);
+}
+
+@media (hover: hover) {
+  :root[data-theme='light'] .btn--primary:hover:not(:disabled) {
+    background-image: linear-gradient(135deg, #f8cde6, #d9c7ff);
+    box-shadow: none;
+  }
+}
