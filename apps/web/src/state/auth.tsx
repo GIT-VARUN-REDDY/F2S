@@ -10,7 +10,7 @@ import {
   type SetStateAction,
 } from 'react';
 import type { LoginInput, MeDTO, RegisterInput } from '@f2s/shared';
-import { ApiError, endpoints, setSessionExpiredHandler } from '../lib/api';
+import { ApiError, endpoints, refreshSession, SESSION_REFRESH_INTERVAL_MS, setSessionExpiredHandler } from '../lib/api';
 
 interface AuthApi {
   user: MeDTO | null;
@@ -90,6 +90,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpiredHandler(() => setUser(null));
     return () => setSessionExpiredHandler(null);
   }, [refresh, setUser]);
+
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId || status !== 'ready') return;
+    let lastAttempt = Date.now();
+    const keepAlive = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastAttempt < SESSION_REFRESH_INTERVAL_MS) return;
+      lastAttempt = Date.now();
+      // Keep the current UI on a transient failure. The next protected request
+      // confirms expiry and can still succeed if the existing access token is valid.
+      void refreshSession(true);
+    };
+    const timer = window.setInterval(keepAlive, 60_000);
+    document.addEventListener('visibilitychange', keepAlive);
+    window.addEventListener('focus', keepAlive);
+    window.addEventListener('online', keepAlive);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', keepAlive);
+      window.removeEventListener('focus', keepAlive);
+      window.removeEventListener('online', keepAlive);
+    };
+  }, [userId, status]);
 
   const api = useMemo<AuthApi>(
     () => ({

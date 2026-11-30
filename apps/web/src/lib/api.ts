@@ -32,20 +32,38 @@ export class ApiError extends Error {
 }
 
 let onSessionExpired: (() => void) | null = null;
-/** AuthProvider registers this so a failed silent refresh signs the user out everywhere. */
+/** AuthProvider registers this so an expired session clears the signed-in user. */
 export const setSessionExpiredHandler = (fn: (() => void) | null) => {
   onSessionExpired = fn;
 };
 
-let refreshing: Promise<boolean> | null = null;
-function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok)
-    .catch(() => false)
+export const SESSION_REFRESH_INTERVAL_MS = 10 * 60_000;
+type RefreshResult = 'refreshed' | 'expired' | 'unavailable';
+let refreshing: Promise<RefreshResult> | null = null;
+let lastRefresh = 0;
+
+/** Timer, tab resume, and 401 recovery share the same refresh request. */
+export function refreshSession(proactive = false): Promise<RefreshResult> {
+  if (refreshing) return refreshing;
+  if (proactive && Date.now() - lastRefresh < SESSION_REFRESH_INTERVAL_MS) return Promise.resolve('refreshed');
+
+  const rotate = async (): Promise<RefreshResult> => {
+    const res = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', credentials: 'include' });
+    if (res.ok) {
+      lastRefresh = Date.now();
+      return 'refreshed';
+    }
+    return res.status === 401 ? 'expired' : 'unavailable';
+  };
+
+  // A refresh rotates cookies shared by all tabs on this origin.
+  const pending = Promise.resolve(navigator.locks ? navigator.locks.request('f2s-auth-refresh', rotate) : rotate())
+    .catch((): RefreshResult => 'unavailable')
     .finally(() => {
       refreshing = null;
     });
-  return refreshing;
+  refreshing = pending;
+  return pending;
 }
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
@@ -70,12 +88,16 @@ const NO_REFRESH_PATHS = new Set([
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
+    if (path === '/auth/logout') await refreshing;
     res = await send(method, path, body);
     if (res.status === 401 && !NO_REFRESH_PATHS.has(path)) {
-      if (await refreshSession()) res = await send(method, path, body);
-      else onSessionExpired?.();
+      const result = await refreshSession();
+      if (result === 'refreshed') res = await send(method, path, body);
+      else if (result === 'expired') onSessionExpired?.();
+      else throw new ApiError('Could not refresh your session. Please try again.', 503, 'REFRESH_UNAVAILABLE');
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
     throw new ApiError('Cannot reach F2S. Check your connection and try again.', 0, 'NETWORK');
   }
   const text = await res.text();
