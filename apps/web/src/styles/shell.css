@@ -185,6 +185,11 @@ body {
   border-radius: var(--r-sm);
 }
 
+/* the two-line lockup is taller than the nav pill, so its border cut through the tagline */
+.nav__brand .logo__sub {
+  display: none;
+}
+
 .nav__brand svg {
   flex: none;
 }
