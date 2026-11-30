@@ -236,7 +236,6 @@ body {
 :root[data-theme='light'] :is(.nav__link, .tabbar__item).is-active {
   color: #43264f;
   background: linear-gradient(135deg, #f4bede, #cdb9fa);
-  box-shadow: inset 0 0 0 1px #c69fda;
 }
 
 @media (hover: hover) {
@@ -569,7 +568,7 @@ body {
 :root[data-theme='light'] [data-pill-ready]>.nav__active-pill {
   display: block;
   background: linear-gradient(135deg, #fff7fc 0%, #f4bede 35%, #cdb9fa 100%);
-  box-shadow: inset 0 0 0 1px #c69fda, inset 0 2px 3px #fff9;
+  box-shadow: inset 0 2px 3px #fff9;
   transition: left 440ms cubic-bezier(0.22, 1, 0.36, 1),
     width 440ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -582,5 +581,28 @@ body {
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme='light'] [data-pill-ready]>.nav__active-pill {
     transition: none;
+  }
+}
+
+.tabs,
+.tabs>.tab {
+  position: relative;
+}
+
+:root[data-theme='light'] :is(.tab[aria-selected='true'], .chip[aria-pressed='true'], .chip.is-on) {
+  color: #43264f;
+  background: linear-gradient(135deg, #f4bede, #cdb9fa);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme='light'] .tabs[data-pill-ready]>.tab[aria-selected='true'] {
+  background: transparent;
+}
+
+@media (hover: hover) {
+  :root[data-theme='light'] :is(.tab[aria-selected='false'], .chip[aria-pressed='false']:not(.is-on)):hover {
+    color: #43264f;
+    background: linear-gradient(135deg, #fce2f1, #e9ddff);
   }
 }

@@ -1,3 +1,5 @@
+
+
 import { RevealImage } from './RevealImage';
 import {
   createContext,
@@ -5,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -14,6 +17,7 @@ import { createPortal } from 'react-dom';
 import type { PhotoDTO } from '@f2s/shared';
 import { cx, initials } from '../lib/format';
 import { Icon, type IconName } from './icons';
+import { useTheme } from '../lib/theme';
 
 /* ------------------------------------------------------------------ */
 /* Buttons                                                             */
@@ -165,9 +169,61 @@ export function Badge({ count }: { count: number }) {
 /* Tabs                                                                */
 /* ------------------------------------------------------------------ */
 
+export function useActivePill<T extends HTMLElement>(selection: string, enabled = true) {
+  const nav = useRef<T>(null);
+  const [theme] = useTheme();
+
+  useLayoutEffect(() => {
+    const root = nav.current;
+    const pill = root?.querySelector<HTMLElement>('.nav__active-pill');
+    const active = root?.querySelector<HTMLElement>('[aria-current="page"], [role="tab"][aria-selected="true"]');
+    if (!root || !pill) return;
+
+    if (!enabled || theme !== 'light' || !active) {
+      delete root.dataset.pillReady;
+      return;
+    }
+
+    const move = () => {
+      if (!active.offsetWidth) {
+        delete root.dataset.pillReady;
+        return;
+      }
+
+      const left = `${active.offsetLeft}px`;
+      const width = `${active.offsetWidth}px`;
+      if (root.dataset.pillReady && (pill.style.left !== left || pill.style.width !== width) &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        pill.animate(
+          [{ scale: '1 1' }, { scale: '1.12 0.88', offset: 0.35 }, { scale: '1 1' }],
+          { duration: 580, easing: 'ease-out' },
+        );
+      }
+
+      Object.assign(pill.style, {
+        left,
+        top: `${active.offsetTop}px`,
+        width,
+        height: `${active.offsetHeight}px`,
+      });
+      root.dataset.pillReady = 'true';
+    };
+
+    move();
+    const observer = new ResizeObserver(move);
+    observer.observe(root);
+    root.querySelectorAll('a, [role="tab"]').forEach(link => observer.observe(link));
+    return () => observer.disconnect();
+  }, [selection, enabled, theme]);
+
+  return nav;
+}
+
 export function Tabs<T extends string>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: Array<{ id: T; label: string; icon?: IconName }>; label: string }) {
+  const tabsRef = useActivePill<HTMLDivElement>(value);
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div ref={tabsRef} className="tabs" role="tablist" aria-label={label}>
+      <span className="nav__active-pill" aria-hidden="true" />
       {items.map((it) => (
         <button key={it.id} type="button" role="tab" id={`tab-${it.id}`} aria-selected={value === it.id} aria-controls={`panel-${it.id}`} className="tab" onClick={() => onChange(it.id)}>
           {it.icon ? <Icon name={it.icon} /> : null}
@@ -318,3 +374,6 @@ export function Empty({ art, title, children, action }: { art?: ReactNode; title
     </div>
   );
 }
+
+
+

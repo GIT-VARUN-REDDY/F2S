@@ -1,18 +1,50 @@
-:root {
+Loading library:root {
   --scene-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --scene-duration: 650ms;
   --scene-step: 70ms;
 }
 
 @media (prefers-reduced-motion: no-preference) {
+
   .route-scene,
-  .ps__panel {
+  .boot {
     animation: scene-reveal var(--scene-duration) var(--scene-ease);
   }
 
-  .app > .nav,
-  .app > .tabbar,
-  .app > .footer {
+  .ps__panel {
+    animation: liquid-panel 480ms var(--scene-ease);
+  }
+
+  .spinner .spinner__dot {
+    border-radius: 999px;
+    background: linear-gradient(135deg, #f4bede, #ac91ec);
+    box-shadow: inset 0 1px 2px #fff9;
+    animation: liquid-loader 1.45s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  .spinner .spinner__dot--a {
+    --liquid-travel: 10px;
+  }
+
+  .spinner .spinner__dot--b {
+    --liquid-travel: -10px;
+  }
+
+  .btn .spinner {
+    --liquid-loader-travel: 7px;
+  }
+
+  .btn .spinner__dot--a {
+    --liquid-travel: var(--liquid-loader-travel);
+  }
+
+  .btn .spinner__dot--b {
+    --liquid-travel: calc(-1 * var(--liquid-loader-travel));
+  }
+
+  .app>.nav,
+  .app>.tabbar,
+  .app>.footer {
     animation: scene-reveal 760ms var(--scene-ease);
   }
 
@@ -49,21 +81,165 @@
 }
 
 @keyframes scene-reveal {
-  from { opacity: 0.4; }
-  to { opacity: 1; }
+  from {
+    opacity: 0.28;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes scene-rise {
-  from { translate: 0 12px; }
-  to { translate: 0 0; }
+  from {
+    translate: 0 12px;
+  }
+
+  to {
+    translate: 0 0;
+  }
 }
 
 @keyframes image-reveal {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  38% {
+    opacity: 0.72;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes hero-reveal {
-  from { opacity: 0.25; scale: 1.018; }
-  to { opacity: 1; scale: 1; }
+  from {
+    opacity: 0.25;
+    scale: 1.018;
+  }
+
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes liquid-panel {
+  from {
+    opacity: 0.35;
+    translate: 0 7px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes liquid-loader {
+
+  0%,
+  100% {
+    transform: translateX(var(--liquid-travel)) scale(1);
+  }
+
+  40%,
+  60% {
+    transform: translateX(0) scale(1.65, 0.82);
+  }
+
+  50% {
+    transform: translateX(0) scale(1.9, 0.78);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner .spinner__dot {
+    animation: none;
+  }
+
+  .spinner .spinner__dot--a {
+    transform: translateX(-5px);
+  }
+
+  .spinner .spinner__dot--b {
+    transform: translateX(5px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme='light'] [data-pill-ready]>.nav__active-pill {
+    transition: left 580ms var(--scene-ease), top 580ms var(--scene-ease),
+      width 580ms var(--scene-ease), height 580ms var(--scene-ease);
+  }
+
+  .ps__head {
+    grid-template-rows: auto 1fr;
+    transition: grid-template-rows 580ms var(--scene-ease),
+      padding-block 580ms var(--scene-ease), row-gap 580ms var(--scene-ease);
+  }
+
+  .ps__head.is-compact {
+    grid-template-rows: auto 0fr;
+    row-gap: 0;
+  }
+
+  .ps__head .ps__stats {
+    align-self: stretch;
+    min-height: 0;
+    overflow: hidden;
+    transition: opacity 400ms var(--scene-ease),
+      padding-top 580ms var(--scene-ease), border-top-width 580ms var(--scene-ease),
+      visibility 580ms step-start;
+  }
+
+  .ps__head.is-compact .ps__stats {
+    display: grid;
+    visibility: hidden;
+    opacity: 0;
+    padding-top: 0;
+    border-top-width: 0;
+    transition-timing-function: var(--scene-ease), var(--scene-ease),
+      var(--scene-ease), step-end;
+  }
+
+  .ps__avatars .avatar {
+    transition: width 580ms var(--scene-ease), height 580ms var(--scene-ease);
+  }
+
+  @media (max-width: 1020px) {
+
+    .ps__head,
+    .ps__head.is-compact {
+      grid-template-areas: 'who' 'actions' 'stats';
+      row-gap: 0;
+    }
+
+    .ps__head {
+      grid-template-rows: auto auto 1fr;
+    }
+
+    .ps__head.is-compact {
+      grid-template-rows: auto auto 0fr;
+    }
+
+    .ps__head .ps__actions {
+      margin-top: var(--sp-3);
+    }
+
+    .ps__head .ps__stats {
+      margin-top: var(--sp-3);
+      transition: margin-top 580ms var(--scene-ease), opacity 400ms var(--scene-ease),
+        padding-top 580ms var(--scene-ease), border-top-width 580ms var(--scene-ease),
+        visibility 580ms step-start;
+    }
+
+    .ps__head.is-compact .ps__stats {
+      margin-top: 0;
+      transition-timing-function: var(--scene-ease), var(--scene-ease),
+        var(--scene-ease), var(--scene-ease), step-end;
+    }
+  }
 }

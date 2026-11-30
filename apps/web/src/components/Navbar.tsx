@@ -1,11 +1,12 @@
-import { useLayoutEffect, useRef } from 'react';
+
+
 import { useAuth } from '../state/auth';
 import { useLive } from '../state/live';
 import { useToast } from '../state/toast';
 import { cx } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useTheme } from '../lib/theme';
-import { Avatar, Badge, Button, IconButton, Menu, MenuItem, MenuSep } from '../ui/kit';
+import { Avatar, Badge, Button, IconButton, Menu, MenuItem, MenuSep, useActivePill } from '../ui/kit';
 import { Icon, type IconName } from '../ui/icons';
 import { Logo } from '../ui/Logo';
 import { NotificationBell } from './NotificationBell';
@@ -20,55 +21,6 @@ interface NavItem {
 
 const isActive = (path: string, to: string) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`));
 
-function useActivePill(pathname: string, enabled: boolean) {
-  const nav = useRef<HTMLElement>(null);
-  const [theme] = useTheme();
-
-  useLayoutEffect(() => {
-    const root = nav.current;
-    const pill = root?.querySelector<HTMLElement>('.nav__active-pill');
-    const active = root?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!root || !pill) return;
-
-    if (!enabled || theme !== 'light' || !active) {
-      delete root.dataset.pillReady;
-      return;
-    }
-
-    const move = () => {
-      if (!active.offsetWidth) {
-        delete root.dataset.pillReady;
-        return;
-      }
-
-      const left = `${active.offsetLeft}px`;
-      if (root.dataset.pillReady && pill.style.left !== left &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        pill.animate(
-          [{ scale: '1 1' }, { scale: '1.12 0.88', offset: 0.35 }, { scale: '1 1' }],
-          { duration: 440, easing: 'ease-out' },
-        );
-      }
-
-      Object.assign(pill.style, {
-        left,
-        top: `${active.offsetTop}px`,
-        width: `${active.offsetWidth}px`,
-        height: `${active.offsetHeight}px`,
-      });
-      root.dataset.pillReady = 'true';
-    };
-
-    move();
-    const observer = new ResizeObserver(move);
-    observer.observe(root);
-    root.querySelectorAll('a').forEach(link => observer.observe(link));
-    return () => observer.disconnect();
-  }, [pathname, enabled, theme]);
-
-  return nav;
-}
-
 export function ThemeToggle() {
   const [theme, toggle] = useTheme();
   return <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggle} />;
@@ -81,7 +33,7 @@ export function Navbar() {
   const { pathname } = useLocation();
 
   const full = !!user?.onboarded;
-  const navRef = useActivePill(pathname, full);
+  const navRef = useActivePill<HTMLElement>(pathname, full);
   const items: NavItem[] = full
     ? [
       { to: '/', label: 'Home', icon: 'home' },
@@ -195,7 +147,7 @@ export function Navbar() {
 
 function TabBar({ items, pathname }: { items: NavItem[]; pathname: string }) {
   const { incoming } = useLive();
-  const navRef = useActivePill(pathname, true);
+  const navRef = useActivePill<HTMLElement>(pathname, true);
   const all: NavItem[] = [...items, { to: '/profile', label: 'Profile', icon: 'user' }];
   return (
     <nav ref={navRef} className="tabbar glass glass--md" aria-label="Primary">
