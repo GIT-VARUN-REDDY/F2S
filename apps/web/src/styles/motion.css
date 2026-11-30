@@ -15,33 +15,6 @@ Loading library:root {
     animation: liquid-panel 480ms var(--scene-ease);
   }
 
-  .spinner .spinner__dot {
-    border-radius: 999px;
-    background: linear-gradient(135deg, #f4bede, #ac91ec);
-    box-shadow: inset 0 1px 2px #fff9;
-    animation: liquid-loader 1.45s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  }
-
-  .spinner .spinner__dot--a {
-    --liquid-travel: 10px;
-  }
-
-  .spinner .spinner__dot--b {
-    --liquid-travel: -10px;
-  }
-
-  .btn .spinner {
-    --liquid-loader-travel: 7px;
-  }
-
-  .btn .spinner__dot--a {
-    --liquid-travel: var(--liquid-loader-travel);
-  }
-
-  .btn .spinner__dot--b {
-    --liquid-travel: calc(-1 * var(--liquid-loader-travel));
-  }
-
   .app>.nav,
   .app>.tabbar,
   .app>.footer {
@@ -138,37 +111,6 @@ Loading library:root {
   }
 }
 
-@keyframes liquid-loader {
-
-  0%,
-  100% {
-    transform: translateX(var(--liquid-travel)) scale(1);
-  }
-
-  40%,
-  60% {
-    transform: translateX(0) scale(1.65, 0.82);
-  }
-
-  50% {
-    transform: translateX(0) scale(1.9, 0.78);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner .spinner__dot {
-    animation: none;
-  }
-
-  .spinner .spinner__dot--a {
-    transform: translateX(-5px);
-  }
-
-  .spinner .spinner__dot--b {
-    transform: translateX(5px);
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   :root[data-theme='light'] [data-pill-ready]>.nav__active-pill {
     transition: left 580ms var(--scene-ease), top 580ms var(--scene-ease),
@@ -241,26 +183,5 @@ Loading library:root {
       transition-timing-function: var(--scene-ease), var(--scene-ease),
         var(--scene-ease), var(--scene-ease), step-end;
     }
-  }
-}
-
-:root[data-theme='light'] :is(.btn--primary,
-  .wb__pill.is-on,
-  .chip[aria-pressed='true'],
-  .chip.is-on,
-  .tabs:not([data-pill-ready]) > .tab[aria-selected='true']) {
-  color: #43264f;
-  background: linear-gradient(135deg, #f4bede, #cdb9fa);
-  border-color: transparent;
-  box-shadow: none;
-}
-
-@media (hover: hover) {
-
-  :root[data-theme='light'] :is(.btn--primary:not(:disabled),
-    .wb__pill.is-on:not(:disabled),
-    .chip[aria-pressed='true']:not(:disabled),
-    .chip.is-on:not(:disabled)):hover {
-    background: linear-gradient(135deg, #f8cde6, #d9c7ff);
   }
 }
