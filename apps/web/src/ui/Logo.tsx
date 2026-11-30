@@ -15,7 +15,7 @@ export function LogoMark({ size = 32 }: { size?: number }) {
   );
 }
 
-export function Logo({ size = 30 }: { size?: number }) {
+export function Logo({ size = 26 }: { size?: number }) {
   return (
     <span className="logo">
       <LogoMark size={size} />
