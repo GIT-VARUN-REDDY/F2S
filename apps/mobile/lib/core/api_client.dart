@@ -187,6 +187,15 @@ class ApiClient {
     }
   }
 
+  static Future<Map<String, dynamic>> _delete(String path, [Object? data]) async {
+    try {
+      final res = await _dio.delete<Map<String, dynamic>>(path, data: data);
+      return res.data ?? {};
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
   // ---- Auth ----
   static Future<UserMe?> me() async {
     final res = await _get('/auth/me');
@@ -268,12 +277,14 @@ class ApiClient {
     return UserMe.fromJson(res['user'] as Map<String, dynamic>);
   }
 
-  static Future<void> setMood(String mood) async {
-    await _post('/profile/mood', {'mood': mood});
+  static Future<UserMe> setMood(String? mood) async {
+    final res = await _patch('/profile/mood', {'mood': mood});
+    return UserMe.fromJson(res['user'] as Map<String, dynamic>);
   }
 
-  static Future<void> setSettings({required bool dnd}) async {
-    await _patch('/profile/settings', {'dnd': dnd});
+  static Future<UserMe> setSettings({required bool dnd}) async {
+    final res = await _patch('/profile/settings', {'dnd': dnd});
+    return UserMe.fromJson(res['user'] as Map<String, dynamic>);
   }
 
   static Future<void> submitVerification(String publicId) async {
@@ -368,8 +379,16 @@ class ApiClient {
     await _post('/pairs/requests/$id/decline');
   }
 
+  static Future<void> cancelPairRequest(String id) async {
+    await _delete('/pairs/requests/$id');
+  }
+
   static Future<void> unpair() async {
-    await _post('/pairs/unpair');
+    await _delete('/pairs/current');
+  }
+
+  static Future<void> clearNotifications() async {
+    await _delete('/notifications');
   }
 
   static Future<({List<NotificationDto> items, int unread})> notifications() async {
@@ -399,6 +418,27 @@ class ApiClient {
 
   static Future<void> blockUser(String userId) async {
     await _post('/safety/block', {'userId': userId});
+  }
+
+  static Future<void> unblockUser(String userId) async {
+    await _delete('/safety/block/$userId');
+  }
+
+  static Future<List<({String id, String name, String? photo})>> blockedUsers() async {
+    final res = await _get('/safety/blocks');
+    final items = (res['items'] as List?)?.whereType<Map<String, dynamic>>() ?? const [];
+    return items
+        .map((m) {
+          final photos = (m['photos'] as List?)?.whereType<Map<String, dynamic>>().toList();
+          final thumb = photos?.firstOrNull?['thumb'] as String? ?? photos?.firstOrNull?['url'] as String?;
+          return (
+            id: (m['id'] as String?) ?? '',
+            name: (m['name'] as String?) ?? 'User',
+            photo: thumb,
+          );
+        })
+        .where((e) => e.id.isNotEmpty)
+        .toList();
   }
 
   static Future<List<Map<String, dynamic>>> iceServers() async {

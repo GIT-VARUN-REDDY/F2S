@@ -66,6 +66,12 @@ export default function Profile() {
           <p className="page__lead" style={{ marginTop: 2 }}>
             {user.email}
           </p>
+          {(user.city || user.hasLocation) ? (
+            <p className="page__lead" style={{ marginTop: 4, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-sm)' }}>
+              <span aria-hidden>📍</span>
+              <span>{user.city ? user.city : 'GPS location active'}{user.city && user.hasLocation ? ' · GPS enabled' : ''}</span>
+            </p>
+          ) : null}
         </div>
       </header>
 

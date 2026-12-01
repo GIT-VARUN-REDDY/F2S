@@ -73,6 +73,10 @@
   color: var(--tide);
 }
 
+.pcard__menu--flag {
+  color: #ff4d6d;
+}
+
 /* ---- the stack ---- */
 .deck {
   --deck-h: clamp(500px, calc(100dvh - 380px), 700px);

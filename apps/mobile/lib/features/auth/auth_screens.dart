@@ -501,6 +501,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         'photos': _photos.map((p) => p.toInput()).toList(),
         if (_lat != null && _lng != null) 'location': {'lat': _lat, 'lng': _lng},
       });
+      widget.appState.needsDiscoverTutorial = true;
       widget.appState.setUser(updated);
       await widget.appState.refreshSession();
     } catch (e) {

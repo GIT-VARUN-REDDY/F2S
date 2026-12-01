@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'core/app_state.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/calls/call_overlay.dart';
@@ -48,6 +47,36 @@ class _RootGate extends StatefulWidget {
 
 class _RootGateState extends State<_RootGate> {
   final GlobalKey<CallOverlayState> _callKey = GlobalKey<CallOverlayState>();
+  late final PageController _pageCtrl = PageController(initialPage: widget.appState.activeTab);
+  int _lastTab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastTab = widget.appState.activeTab;
+    widget.appState.addListener(_onAppState);
+  }
+
+  void _onAppState() {
+    final target = widget.appState.activeTab;
+    if (target != _lastTab) {
+      _lastTab = target;
+      if (_pageCtrl.hasClients) {
+        _pageCtrl.animateToPage(
+          target,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_onAppState);
+    _pageCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,10 +95,10 @@ class _RootGateState extends State<_RootGate> {
                 children: [
                   Icon(Icons.security_rounded, color: c.danger, size: 46),
                   const SizedBox(height: 12),
-                  Text('Security Integrity Failed', style: Theme.of(context).textTheme.headlineMedium),
+                  Text('Build Verification Failed', style: Theme.of(context).textTheme.headlineMedium),
                   const SizedBox(height: 8),
                   Text(
-                    'This build failed release certificate verification or has debugging attached. Install the official signed Pairzee release APK.',
+                    'Please install the official Pairzee release from pairzee.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.ink2),
                   ),
@@ -82,7 +111,26 @@ class _RootGateState extends State<_RootGate> {
     }
 
     if (!widget.appState.booted) {
-      return const Scaffold(backgroundColor: Colors.transparent, body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
+                child: const Center(
+                  child: Text('P', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 30)),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const ShimmerBox(width: 140, height: 14, radius: 99),
+            ],
+          ),
+        ),
+      );
     }
 
     final u = widget.appState.user;
@@ -107,40 +155,48 @@ class _RootGateState extends State<_RootGate> {
                   child: Row(
                     children: [
                       Container(
-                        width: 28,
-                        height: 28,
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
-                        child: Center(
-                          child: Text('P', style: GoogleFonts.bricolageGrotesque(fontWeight: FontWeight.w800, color: c.onAccent, fontSize: 15)),
+                        child: const Center(
+                          child: Text('P', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 16)),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text('Pairzee', style: GoogleFonts.bricolageGrotesque(fontWeight: FontWeight.w800, fontSize: 18)),
+                      const SizedBox(width: 9),
+                      Text('Pairzee', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                       const Spacer(),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => widget.appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
-                        icon: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20),
+                      SpringTap(
+                        onTap: () => widget.appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20, color: c.ink2),
+                        ),
                       ),
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => showNotificationsSheet(context, widget.appState),
-                            icon: const Icon(Icons.notifications_outlined, size: 22),
+                      const SizedBox(width: 4),
+                      SpringTap(
+                        onTap: () => showNotificationsSheet(context, widget.appState),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(Icons.notifications_outlined, size: 22, color: c.ink),
+                              if (widget.appState.unreadNotifs > 0)
+                                Positioned(
+                                  right: -5,
+                                  top: -4,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(color: c.ember, borderRadius: BorderRadius.circular(99)),
+                                    child: Text(
+                                      '${widget.appState.unreadNotifs}',
+                                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                          if (widget.appState.unreadNotifs > 0)
-                            Positioned(
-                              right: 4,
-                              top: 4,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(color: c.ember, borderRadius: BorderRadius.circular(99)),
-                                child: Text('${widget.appState.unreadNotifs}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
@@ -148,8 +204,9 @@ class _RootGateState extends State<_RootGate> {
               ),
             ),
           ),
-          body: IndexedStack(
-            index: tab,
+          body: PageView(
+            controller: _pageCtrl,
+            physics: const NeverScrollableScrollPhysics(),
             children: [
               DiscoverScreen(appState: widget.appState),
               PairSpaceScreen(
@@ -165,25 +222,25 @@ class _RootGateState extends State<_RootGate> {
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
               child: LiquidGlassCard(
                 radius: 99,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     _NavPill(
-                      icon: Icons.explore_outlined,
+                      icon: Icons.explore_rounded,
                       label: 'Discover',
                       active: tab == 0,
                       onTap: () => widget.appState.setTab(0),
                     ),
                     _NavPill(
-                      icon: Icons.favorite_outline_rounded,
+                      icon: Icons.favorite_rounded,
                       label: 'Pair Space',
                       active: tab == 1,
                       dot: widget.appState.pair != null,
                       onTap: () => widget.appState.setTab(1),
                     ),
                     _NavPill(
-                      icon: Icons.person_outline_rounded,
+                      icon: Icons.person_rounded,
                       label: 'Profile',
                       active: tab == 2,
                       onTap: () => widget.appState.setTab(2),
@@ -211,23 +268,35 @@ class _NavPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    return GestureDetector(
+    return SpringTap(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(99),
-          color: active ? c.glass3 : Colors.transparent,
+          gradient: active ? c.brandGrad : null,
+          boxShadow: active
+              ? [BoxShadow(color: c.ember.withValues(alpha: 0.30), blurRadius: 12, offset: const Offset(0, 4))]
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 20, color: active ? c.ink : c.ink3),
+            Icon(icon, size: 19, color: active ? Colors.white : c.ink3),
             const SizedBox(width: 6),
-            Text(label, style: TextStyle(fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? c.ink : c.ink3)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                color: active ? Colors.white : c.ink3,
+              ),
+            ),
             if (dot) ...[
               const SizedBox(width: 5),
-              Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: c.ok)),
+              Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: active ? Colors.white : c.ok)),
             ],
           ],
         ),

@@ -13,7 +13,7 @@ class AppState extends ChangeNotifier {
   }
 
   bool booted = false;
-  ThemeMode themeMode = ThemeMode.dark;
+  ThemeMode themeMode = ThemeMode.light;
   SecurityReport? securityReport;
 
   UserMe? user;
@@ -27,6 +27,7 @@ class AppState extends ChangeNotifier {
   int pairSubTab = 0;
   bool chatSheetOpen = false;
   int unreadChat = 0;
+  bool needsDiscoverTutorial = false;
 
   io.Socket? socket;
   bool socketConnected = false;
@@ -75,7 +76,7 @@ class AppState extends ChangeNotifier {
   Future<void> boot() async {
     await AppConfig.load();
     final t = await AppConfig.loadThemePref();
-    themeMode = t == 'light' ? ThemeMode.light : ThemeMode.dark;
+    themeMode = t == 'dark' ? ThemeMode.dark : ThemeMode.light;
     securityReport = await SecurityGuard.verifyAppIntegrity();
     await ApiClient.loadTokens();
     await PushService.init();
@@ -417,6 +418,20 @@ class AppState extends ChangeNotifier {
     unreadNotifs = 0;
     unreadChat = 0;
     activeTab = 0;
+    needsDiscoverTutorial = false;
+    notifyListeners();
+  }
+
+  Future<void> deleteAccount(String? password) async {
+    await ApiClient.deleteAccount(password);
+    disconnectSocket();
+    user = null;
+    pair = null;
+    notifications = const [];
+    unreadNotifs = 0;
+    unreadChat = 0;
+    activeTab = 0;
+    needsDiscoverTutorial = false;
     notifyListeners();
   }
 }

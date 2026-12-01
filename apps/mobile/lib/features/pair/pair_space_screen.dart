@@ -215,9 +215,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 children: [
                   for (final entry in [(0, 'Games'), (1, 'Browser'), (2, 'Draw'), (3, 'Watch')])
                     Expanded(
-                      child: GestureDetector(
+                      child: SpringTap(
                         onTap: () => widget.appState.setPairSubTab(entry.$1),
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(99),
@@ -240,14 +242,21 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             ),
             const SizedBox(height: 12),
 
-            if (tabIdx == 0)
-              GamesHub(appState: widget.appState)
-            else if (tabIdx == 1)
-              SharedBrowserTab(appState: widget.appState)
-            else if (tabIdx == 2)
-              WhiteboardTab(appState: widget.appState)
-            else
-              WatchTab(appState: widget.appState),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: KeyedSubtree(
+                key: ValueKey(tabIdx),
+                child: tabIdx == 0
+                    ? GamesHub(appState: widget.appState)
+                    : tabIdx == 1
+                        ? SharedBrowserTab(appState: widget.appState)
+                        : tabIdx == 2
+                            ? WhiteboardTab(appState: widget.appState)
+                            : WatchTab(appState: widget.appState),
+              ),
+            ),
           ],
         ),
 

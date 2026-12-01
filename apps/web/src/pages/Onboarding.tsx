@@ -99,6 +99,11 @@ export default function Onboarding() {
       };
       const { user: saved } = await endpoints.saveProfile(payload);
       setUser(saved);
+      try {
+        localStorage.setItem('pairzee.discoverTutorialPending', '1');
+      } catch {
+        // ignore storage errors
+      }
       toast.success('Your profile is live. Time to find your pair.');
       navigate('/', { replace: true });
     } catch (err) {
