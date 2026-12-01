@@ -43,7 +43,7 @@ export async function sendEmail({ to, subject, html }: SendEmailInput): Promise<
     });
 
     if (res.ok) {
-      logger.info('Verification e-mail accepted by Brevo');
+      logger.info('E-mail accepted by Brevo');
       return { ok: true };
     }
     const body = await res.text().catch(() => '');
@@ -98,6 +98,55 @@ export function verifyEmailTemplate(name: string, verificationUrl: string, code:
           : ''
       }
       <p style="color:#a3aad8;font-size:14px;margin-top:24px;">This code and link expire in <strong>24 hours</strong>. If you didn't create an account, you can safely ignore this email.</p>
+    </div>
+    <div class="footer">
+      <p>© ${new Date().getFullYear()} Pairzee.</p>
+    </div>
+  </div>
+</body>
+</html>`,
+  };
+}
+
+export function resetPasswordTemplate(name: string, resetUrl: string, minutes: number) {
+  return {
+    subject: 'Reset your Pairzee password',
+    html: `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0c0e24; margin: 0; padding: 20px; color: #eef0ff; }
+    .container { max-width: 580px; margin: 30px auto; background: #171a3d; border-radius: 24px; overflow: hidden; border: 1px solid rgba(160,170,255,0.18); box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    .header { background: linear-gradient(135deg, #4a4ee8, #8b46e8); padding: 36px 30px; text-align: center; color: white; }
+    .header h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+    .header p { margin: 6px 0 0; font-size: 13px; opacity: 0.85; }
+    .body { padding: 36px 30px; line-height: 1.6; }
+    .body h2 { color: #8c90ff; margin-top: 0; font-size: 22px; }
+    .btn { display: inline-block; background: linear-gradient(135deg, #4a4ee8, #8b46e8); color: white !important; padding: 14px 34px; border-radius: 99px; text-decoration: none; font-weight: bold; font-size: 16px; margin: 12px 0 20px; box-shadow: 0 8px 24px rgba(74,78,232,0.35); }
+    .link { word-break: break-all; color: #8c90ff; font-size: 12px; }
+    .footer { background: #0c0e24; padding: 20px; text-align: center; color: #a3aad8; font-size: 13px; border-top: 1px solid rgba(160,170,255,0.12); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Pairzee</h1>
+      <p>Find your pair</p>
+    </div>
+    <div class="body">
+      <h2>Reset your password</h2>
+      <p>Hi ${esc(name)}, we got a request to set a new password for your Pairzee account.</p>
+      ${
+        safeUrl(resetUrl)
+          ? `<div style="text-align:center;">
+        <a href="${safeUrl(resetUrl)}" class="btn">Choose a new password</a>
+      </div>
+      <p class="link">${safeUrl(resetUrl)}</p>`
+          : ''
+      }
+      <p style="color:#a3aad8;font-size:14px;margin-top:24px;">The link works once and expires in <strong>${esc(minutes)} minutes</strong>. Choosing a new password signs you out on every other device.</p>
+      <p style="color:#a3aad8;font-size:14px;">Didn't ask for this? Ignore this email — your password stays exactly as it is.</p>
     </div>
     <div class="footer">
       <p>© ${new Date().getFullYear()} Pairzee.</p>

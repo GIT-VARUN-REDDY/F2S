@@ -35,6 +35,9 @@ export interface IUser {
   verificationTokenExpiry?: Date | null;
   verificationAttempts: number;
   verificationSentAt?: Date | null;
+  resetToken?: string;
+  resetTokenExpiry?: Date | null;
+  resetSentAt?: Date | null;
   verification: {
     status: VerificationStatus;
     selfiePublicId?: string | null;
@@ -101,6 +104,9 @@ const userSchema = new Schema<IUser>(
     verificationTokenExpiry: { type: Date, default: null, select: false },
     verificationAttempts: { type: Number, default: 0, select: false },
     verificationSentAt: { type: Date, default: null, select: false },
+    resetToken: { type: String, default: '', select: false },
+    resetTokenExpiry: { type: Date, default: null, select: false },
+    resetSentAt: { type: Date, default: null, select: false },
     verification: {
       status: { type: String, enum: [...VERIFICATION_STATES], default: 'none' },
       selfiePublicId: { type: String, default: null },

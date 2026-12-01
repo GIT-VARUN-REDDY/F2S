@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { loginSchema, registerSchema } from '@f2s/shared';
+import { forgotPasswordSchema, loginSchema, registerSchema } from '@f2s/shared';
 import { ApiError, googleClientId } from '../lib/api';
 import { Link, navigate, useSearchParams } from '../lib/router';
 import { useSeo } from '../lib/seo';
@@ -47,7 +47,7 @@ const POINTS: Array<{ icon: IconName; text: string }> = [
 ];
 
 export default function Auth({ mode }: { mode: Mode }) {
-  const { login, register, verifyEmail, resendVerification, google } = useAuth();
+  const { login, register, verifyEmail, resendVerification, forgotPassword, google } = useAuth();
   const params = useSearchParams();
   const next = safeNext(params.get('next'));
   const signup = mode === 'signup';
@@ -60,6 +60,7 @@ export default function Auth({ mode }: { mode: Mode }) {
 
   const [values, setValues] = useState({ name: '', email: '', password: '', code: '' });
   const [verifyMode, setVerifyMode] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [formInfo, setFormInfo] = useState<string | null>(null);
@@ -132,6 +133,11 @@ export default function Auth({ mode }: { mode: Mode }) {
     if (busy) return;
     setFormError(null);
     setFormInfo(null);
+
+    if (forgotMode) {
+      await handleForgot();
+      return;
+    }
 
     if (verifyMode) {
       const cleanCode = values.code.trim();
@@ -211,6 +217,27 @@ export default function Auth({ mode }: { mode: Mode }) {
     }
   };
 
+  /* Declared, not assigned, so `submit` above can call it before this line runs. */
+  async function handleForgot() {
+    const parsed = forgotPasswordSchema.safeParse({ email: values.email.trim().toLowerCase() });
+    if (!parsed.success) {
+      setErrors({ email: parsed.error.issues[0]?.message ?? 'Enter the email you signed up with.' });
+      return;
+    }
+    setErrors({});
+    setBusy(true);
+    try {
+      const res = await forgotPassword(parsed.data.email);
+      setForgotMode(false);
+      setValues((v) => ({ ...v, password: '' }));
+      setFormInfo(res.message);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Could not send the reset link. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /* The client id is public, so the API can hand it over when the web build has no VITE var. */
   useEffect(() => {
     let cancelled = false;
@@ -250,13 +277,15 @@ export default function Auth({ mode }: { mode: Mode }) {
       </div>
 
       <section className="auth__card glass glass--xl" aria-labelledby="auth-title">
-        <h2 id="auth-title">{verifyMode ? 'Verify your email' : signup ? 'Create your account' : 'Sign in'}</h2>
+        <h2 id="auth-title">{forgotMode ? 'Reset your password' : verifyMode ? 'Verify your email' : signup ? 'Create your account' : 'Sign in'}</h2>
         <p className="auth__sub">
-          {verifyMode
-            ? `Enter the 6-digit code sent to ${values.email || 'your email'}.`
-            : signup
-              ? 'It takes about two minutes.'
-              : 'Welcome back to Pairzee.'}
+          {forgotMode
+            ? 'We’ll email you a one-time link to set a new password.'
+            : verifyMode
+              ? `Enter the 6-digit code sent to ${values.email || 'your email'}.`
+              : signup
+                ? 'It takes about two minutes.'
+                : 'Welcome back to Pairzee.'}
         </p>
 
         <form className="auth__form" onSubmit={submit} noValidate>
@@ -271,7 +300,42 @@ export default function Auth({ mode }: { mode: Mode }) {
             </div>
           ) : null}
 
-          {verifyMode ? (
+          {forgotMode ? (
+            <>
+              <Field label="Email" htmlFor="forgot-email" error={errors.email}>
+                <input
+                  id="forgot-email"
+                  className="input"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={values.email}
+                  onChange={set('email')}
+                  aria-invalid={!!errors.email}
+                  required
+                />
+              </Field>
+              <Button type="submit" variant="primary" size="lg" block loading={busy}>
+                Send reset link
+              </Button>
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    setForgotMode(false);
+                    setErrors({});
+                    setFormError(null);
+                    setFormInfo(null);
+                  }}
+                  disabled={busy}
+                  style={{ background: 'none', border: 0, color: 'var(--tide)', cursor: 'pointer', padding: 0 }}
+                >
+                  Back to sign in
+                </button>
+              </div>
+            </>
+          ) : verifyMode ? (
             <>
               <Field label="6-digit verification code" htmlFor="code" error={errors.code}>
                 <input
@@ -335,6 +399,24 @@ export default function Auth({ mode }: { mode: Mode }) {
                 </div>
               </Field>
 
+              {!signup ? (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setErrors({});
+                      setFormError(null);
+                      setFormInfo(null);
+                    }}
+                    style={{ background: 'none', border: 0, color: 'var(--tide)', cursor: 'pointer', padding: 0, fontSize: '0.88rem' }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              ) : null}
+
               <Button type="submit" variant="primary" size="lg" block loading={busy}>
                 {signup ? 'Create account' : 'Sign in'}
               </Button>
@@ -342,7 +424,7 @@ export default function Auth({ mode }: { mode: Mode }) {
           )}
         </form>
 
-        {!verifyMode && googleId ? (
+        {!verifyMode && !forgotMode && googleId ? (
           <>
             <div className="auth__or">or</div>
             <button type="button" className="auth__google" onClick={startGoogle} disabled={busy} aria-busy={busy}>
@@ -355,7 +437,7 @@ export default function Auth({ mode }: { mode: Mode }) {
           </>
         ) : null}
 
-        {!verifyMode ? (
+        {!verifyMode && !forgotMode ? (
           <p className="auth__switch">
             {signup ? 'Already have an account? ' : 'New to Pairzee? '}
             <button type="button" onClick={switchMode}>

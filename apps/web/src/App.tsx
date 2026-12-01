@@ -14,6 +14,7 @@ import Auth from './pages/Auth';
 import Landing from './pages/Landing';
 import NotFound from './pages/NotFound';
 import Onboarding from './pages/Onboarding';
+import ResetPassword from './pages/ResetPassword';
 
 /* Heavy, signed-in screens load on demand so the landing page stays light. */
 const loadDiscover = () => import('./pages/Discover');
@@ -40,6 +41,8 @@ const ROUTES: RouteDef[] = [
   { path: '/signup', access: 'guest', render: () => <Auth mode="signup" /> },
   // Google sends the browser back here with ?code=…, so the page must be a real route.
   { path: '/auth', access: 'guest', render: () => <Auth mode="signin" /> },
+  // The reset link works even while signed in, so this page is public rather than guest-only.
+  { path: '/reset-password', access: 'public', render: () => <ResetPassword /> },
   { path: '/onboarding', access: 'onboarding', render: () => <Onboarding /> },
   { path: '/discover', access: 'member', render: () => <Discover /> },
   { path: '/pair', access: 'member', render: () => <PairSpace /> },

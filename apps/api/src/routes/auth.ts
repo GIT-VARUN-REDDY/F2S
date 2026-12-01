@@ -2,10 +2,10 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import argon2 from 'argon2';
 import { OAuth2Client } from 'google-auth-library';
-import { deleteAccountSchema, googleSchema, loginSchema, registerSchema, resendVerificationSchema, verifyEmailSchema } from '@f2s/shared';
+import { deleteAccountSchema, forgotPasswordSchema, googleSchema, loginSchema, registerSchema, resendVerificationSchema, resetPasswordSchema, verifyEmailSchema } from '@f2s/shared';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
-import { sendEmail, verifyEmailTemplate } from '../lib/email';
+import { resetPasswordTemplate, sendEmail, verifyEmailTemplate } from '../lib/email';
 import { asyncHandler, badRequest, conflict, forbidden, unauthorized } from '../lib/errors';
 import { sha256 } from '../lib/ids';
 import { deleteAccount } from '../lib/account';
@@ -121,6 +121,22 @@ async function issueVerification(user: UserDoc) {
   const { subject, html } = verifyEmailTemplate(user.name, url, code);
   const sent = await sendEmail({ to: user.email, subject, html });
   if (!sent.ok) logger.warn({ email: user.email, status: sent.status }, 'Verification email not delivered');
+}
+
+const RESET_TTL_MIN = 30;
+const RESET_COOLDOWN_MS = 60_000;
+
+async function issuePasswordReset(user: UserDoc) {
+  const token = crypto.randomBytes(32).toString('hex');
+  user.resetToken = sha256(token);
+  user.resetTokenExpiry = new Date(Date.now() + RESET_TTL_MIN * 60 * 1000);
+  user.resetSentAt = new Date();
+  await user.save();
+
+  const url = `${env.primaryClientUrl}/reset-password?token=${token}`;
+  const { subject, html } = resetPasswordTemplate(user.name, url, RESET_TTL_MIN);
+  const sent = await sendEmail({ to: user.email, subject, html });
+  if (!sent.ok) logger.warn({ email: user.email, status: sent.status }, 'Password reset email not delivered');
 }
 
 authRouter.post(
@@ -275,6 +291,62 @@ authRouter.post(
     }
     await issueVerification(user);
     res.json(generic);
+  }),
+);
+
+/**
+ * Always answers the same way: a wrong address, a cooled-down address and a real send are
+ * indistinguishable, so this endpoint can't be used to find out who has an account.
+ */
+authRouter.post(
+  '/forgot-password',
+  registerLimiter,
+  validate(forgotPasswordSchema),
+  asyncHandler(async (req, res) => {
+    const { email } = req.body as ReturnType<typeof forgotPasswordSchema.parse>;
+    const generic = {
+      ok: true,
+      message: `If that email has a Pairzee account, a reset link is on its way. It expires in ${RESET_TTL_MIN} minutes.`,
+    };
+    if (!env.emailEnabled) {
+      res.json(generic);
+      return;
+    }
+    const user = await User.findOne({ email }).select('+resetToken +resetTokenExpiry +resetSentAt');
+    if (!user) {
+      res.json(generic);
+      return;
+    }
+    if (user.resetSentAt && Date.now() - user.resetSentAt.getTime() < RESET_COOLDOWN_MS) {
+      res.json(generic);
+      return;
+    }
+    await issuePasswordReset(user);
+    res.json(generic);
+  }),
+);
+
+/** Consumes the link once: the token is cleared, and every session opened with the old password is revoked. */
+authRouter.post(
+  '/reset-password',
+  authLimiter,
+  validate(resetPasswordSchema),
+  asyncHandler(async (req, res) => {
+    const { token, password } = req.body as ReturnType<typeof resetPasswordSchema.parse>;
+    const user = await User.findOne({ resetToken: sha256(token), resetTokenExpiry: { $gt: new Date() } })
+      .select('+resetToken +resetTokenExpiry +resetSentAt +passwordHash');
+    if (!user) throw badRequest('This reset link is invalid or has expired. Request a new one.', 'INVALID_RESET');
+
+    user.passwordHash = await argon2.hash(password, ARGON);
+    user.resetToken = '';
+    user.resetTokenExpiry = null;
+    user.resetSentAt = null;
+    // Holding the link proves control of the inbox, so the reset also settles any pending verification.
+    user.emailVerified = true;
+    await user.save();
+    await RefreshToken.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+
+    res.json({ ok: true, message: 'Password updated. Sign in with your new password.' });
   }),
 );
 
