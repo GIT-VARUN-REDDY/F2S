@@ -278,6 +278,14 @@ authRouter.post(
   }),
 );
 
+/** The client id is public by design; this lets the web app show Google sign-in without a build-time env var. */
+authRouter.get(
+  '/google/config',
+  asyncHandler(async (_req, res) => {
+    res.json({ clientId: env.GOOGLE_CLIENT_ID || null });
+  }),
+);
+
 authRouter.post(
   '/google',
   authLimiter,

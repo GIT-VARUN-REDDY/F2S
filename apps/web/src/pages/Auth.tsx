@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { loginSchema, registerSchema } from '@f2s/shared';
-import { ApiError } from '../lib/api';
+import { ApiError, googleClientId } from '../lib/api';
 import { Link, navigate, useSearchParams } from '../lib/router';
 import { useSeo } from '../lib/seo';
 import { useAuth } from '../state/auth';
@@ -10,14 +10,12 @@ import { Icon, type IconName } from '../ui/icons';
 type Mode = 'signin' | 'signup';
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'code', string>>;
 
-const GOOGLE_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-
 const googleRedirectUri = () => `${window.location.origin}/auth`;
 
-/** Redirect flow used when Google Identity Services cannot render (in-app browsers, blocked script). */
-function googleAuthorizeUrl(): string {
+/** Full-page Google OAuth: the server swaps the returned code using the client secret, which never reaches the browser. */
+function googleAuthorizeUrl(clientId: string): string {
   const query = new URLSearchParams({
-    client_id: GOOGLE_ID ?? '',
+    client_id: clientId,
     redirect_uri: googleRedirectUri(),
     response_type: 'code',
     scope: 'openid email profile',
@@ -35,33 +33,6 @@ function GoogleGlyph() {
       <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
     </svg>
   );
-}
-
-interface GoogleId {
-  initialize: (cfg: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string }) => void;
-  renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
-}
-declare global {
-  interface Window {
-    google?: { accounts: { id: GoogleId } };
-  }
-}
-
-let gsiPromise: Promise<void> | null = null;
-function loadGoogle(): Promise<void> {
-  if (window.google?.accounts) return Promise.resolve();
-  gsiPromise ??= new Promise<void>((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client';
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => {
-      gsiPromise = null;
-      reject(new Error('Google sign-in could not load.'));
-    };
-    document.head.appendChild(s);
-  });
-  return gsiPromise;
 }
 
 /** Only same-site paths: never let `?next=` bounce someone to another origin. */
@@ -94,8 +65,7 @@ export default function Auth({ mode }: { mode: Mode }) {
   const [formInfo, setFormInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
-  const [googleBroken, setGoogleBroken] = useState(false);
-  const googleRef = useRef<HTMLDivElement>(null);
+  const [googleId, setGoogleId] = useState<string | null>(null);
 
   const set = (k: keyof typeof values) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [k]: e.target.value }));
@@ -241,51 +211,24 @@ export default function Auth({ mode }: { mode: Mode }) {
     }
   };
 
-  /* Google Identity Services renders its own button; the credential goes to our API for verification */
+  /* The client id is public, so the API can hand it over when the web build has no VITE var. */
   useEffect(() => {
-    if (!GOOGLE_ID || !googleRef.current) return;
     let cancelled = false;
-    let probe = 0;
-    loadGoogle()
-      .then(() => {
-        if (cancelled || !googleRef.current || !window.google) return;
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_ID,
-          callback: (r) => {
-            setBusy(true);
-            setFormError(null);
-            google({ credential: r.credential })
-              .then((u) => land(u.onboarded))
-              .catch((err: Error) => setFormError(err.message))
-              .finally(() => setBusy(false));
-          },
-        });
-        try {
-          window.google.accounts.id.renderButton(googleRef.current, {
-            theme: 'filled_black',
-            size: 'large',
-            shape: 'pill',
-            width: Math.min(380, googleRef.current.clientWidth || 380),
-            text: signup ? 'signup_with' : 'signin_with',
-          });
-        } catch {
-          setGoogleBroken(true);
-          return;
-        }
-        /* The library can resolve without drawing anything (blocked iframe, bad client id) */
-        probe = window.setTimeout(() => {
-          if (!cancelled && googleRef.current && googleRef.current.childElementCount === 0) setGoogleBroken(true);
-        }, 1500);
-      })
-      .catch(() => {
-        if (!cancelled) setGoogleBroken(true);
-      });
+    googleClientId().then((id) => {
+      if (!cancelled) setGoogleId(id);
+    });
     return () => {
       cancelled = true;
-      window.clearTimeout(probe);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signup]);
+  }, []);
+
+  const startGoogle = () => {
+    if (!googleId || busy) return;
+    setBusy(true);
+    setFormError(null);
+    setFormInfo('Taking you to Google…');
+    window.location.assign(googleAuthorizeUrl(googleId));
+  };
 
   const switchMode = () => navigate(`${signup ? '/signin' : '/signup'}${next ? `?next=${encodeURIComponent(next)}` : ''}`, { replace: true });
 
@@ -399,23 +342,16 @@ export default function Auth({ mode }: { mode: Mode }) {
           )}
         </form>
 
-        {!verifyMode && GOOGLE_ID ? (
+        {!verifyMode && googleId ? (
           <>
             <div className="auth__or">or</div>
-            {googleBroken ? (
-              <button
-                type="button"
-                className="auth__google-fallback"
-                onClick={() => {
-                  window.location.href = googleAuthorizeUrl();
-                }}
-              >
+            <button type="button" className="auth__google" onClick={startGoogle} disabled={busy} aria-busy={busy}>
+              <span className="auth__google-mark">
                 <GoogleGlyph />
-                Continue with Google
-              </button>
-            ) : (
-              <div className="auth__google" ref={googleRef} />
-            )}
+              </span>
+              <span>{signup ? 'Sign up with Google' : 'Continue with Google'}</span>
+            </button>
+            <p className="auth__google-note">Google shares your name and email with Pairzee. Nothing else.</p>
           </>
         ) : null}
 

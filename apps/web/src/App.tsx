@@ -38,6 +38,8 @@ const ROUTES: RouteDef[] = [
   { path: '/', access: 'public', footer: true, render: () => <Landing /> },
   { path: '/signin', access: 'guest', render: () => <Auth mode="signin" /> },
   { path: '/signup', access: 'guest', render: () => <Auth mode="signup" /> },
+  // Google sends the browser back here with ?code=…, so the page must be a real route.
+  { path: '/auth', access: 'guest', render: () => <Auth mode="signin" /> },
   { path: '/onboarding', access: 'onboarding', render: () => <Onboarding /> },
   { path: '/discover', access: 'member', render: () => <Discover /> },
   { path: '/pair', access: 'member', render: () => <PairSpace /> },

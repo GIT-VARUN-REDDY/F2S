@@ -66,6 +66,23 @@ export function refreshSession(proactive = false): Promise<RefreshResult> {
   return pending;
 }
 
+/**
+ * Public Google client id: the build-time value when one was provided, otherwise the API's.
+ * A client id is not a secret — the client secret never leaves the server.
+ */
+export async function googleClientId(): Promise<string | null> {
+  const built = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+  if (built) return built;
+  try {
+    const res = await fetch(`${BASE}/api/auth/google/config`, { credentials: 'omit' });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { clientId?: string | null };
+    return body.clientId?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   return fetch(`${BASE}/api${path}`, {
     method,
