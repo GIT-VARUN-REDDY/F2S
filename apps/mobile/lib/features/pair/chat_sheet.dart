@@ -26,6 +26,8 @@ class _ChatSheetState extends State<ChatSheet> {
   final AudioPlayer _player = AudioPlayer();
 
   bool _loading = true;
+  bool _loadingMore = false;
+  String? _nextCursor;
   bool _recording = false;
   DateTime? _recStart;
   bool _partnerTyping = false;
@@ -140,12 +142,30 @@ class _ChatSheetState extends State<ChatSheet> {
         _messages
           ..clear()
           ..addAll(res.items.reversed);
+        _nextCursor = res.nextCursor;
         _loading = false;
       });
       _markRead();
       _scrollBottom();
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadOlder() async {
+    if (_loadingMore || _nextCursor == null) return;
+    setState(() => _loadingMore = true);
+    try {
+      final res = await ApiClient.chatMessages(before: _nextCursor);
+      if (!mounted) return;
+      setState(() {
+        _messages.insertAll(0, res.items.reversed);
+        _nextCursor = res.nextCursor;
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -182,36 +202,47 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 
   Future<void> _sendPhoto() async {
-    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
-    if (x == null) return;
-    final dto = await ApiClient.uploadMedia(File(x.path), 'chat_image');
-    _sendPayload({
-      'kind': 'image',
-      'media': {'publicId': dto.publicId, 'width': dto.width, 'height': dto.height},
-    });
+    try {
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
+      if (x == null) return;
+      final dto = await ApiClient.uploadMedia(File(x.path), 'chat_image');
+      _sendPayload({
+        'kind': 'image',
+        'media': {'publicId': dto.publicId, 'width': dto.width, 'height': dto.height},
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
   }
 
   Future<void> _toggleRecord() async {
-    if (_recording) {
-      final path = await _rec.stop();
-      final dur = _recStart == null ? 1.0 : (DateTime.now().difference(_recStart!).inMilliseconds / 1000).clamp(0.5, 299.0);
-      setState(() => _recording = false);
-      if (path != null && path.isNotEmpty) {
-        final dto = await ApiClient.uploadMedia(File(path), 'chat_voice');
-        _sendPayload({
-          'kind': 'voice',
-          'media': {'publicId': dto.publicId, 'duration': dur},
+    try {
+      if (_recording) {
+        final path = await _rec.stop();
+        final dur = _recStart == null ? 1.0 : (DateTime.now().difference(_recStart!).inMilliseconds / 1000).clamp(0.5, 299.0);
+        setState(() => _recording = false);
+        if (path != null && path.isNotEmpty) {
+          final dto = await ApiClient.uploadMedia(File(path), 'chat_voice');
+          _sendPayload({
+            'kind': 'voice',
+            'media': {'publicId': dto.publicId, 'duration': dur},
+          });
+        }
+      } else {
+        if (!await _rec.hasPermission()) return;
+        final dir = await getTemporaryDirectory();
+        final path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+        await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
+        setState(() {
+          _recording = true;
+          _recStart = DateTime.now();
         });
       }
-    } else {
-      if (!await _rec.hasPermission()) return;
-      final dir = await getTemporaryDirectory();
-      final path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
-      await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
-      setState(() {
-        _recording = true;
-        _recStart = DateTime.now();
-      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _recording = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -260,9 +291,17 @@ class _ChatSheetState extends State<ChatSheet> {
                     ? const Center(child: CircularProgressIndicator())
                     : ListView.builder(
                         controller: _scroll,
-                        itemCount: _messages.length,
+                        itemCount: _messages.length + (_nextCursor != null ? 1 : 0),
                         itemBuilder: (_, i) {
-                          final m = _messages[i];
+                          if (_nextCursor != null && i == 0) {
+                            return Center(
+                              child: TextButton(
+                                onPressed: _loadingMore ? null : _loadOlder,
+                                child: Text(_loadingMore ? 'Loading...' : 'Load older messages'),
+                              ),
+                            );
+                          }
+                          final m = _messages[_nextCursor != null ? i - 1 : i];
                           final mine = m.senderId == meId;
                           if (m.senderId == null || m.kind == 'system') {
                             return Center(

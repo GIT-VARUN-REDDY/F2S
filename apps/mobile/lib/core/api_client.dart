@@ -363,6 +363,11 @@ class ApiClient {
     return p == null ? null : PairDto.fromJson(p, meId);
   }
 
+  static Future<List<Map<String, dynamic>>> pairRequests() async {
+    final res = await _get('/pairs/requests');
+    return (res['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
+  }
+
   static Future<Map<String, dynamic>> sendPairRequest(String to, {String? message}) {
     return _post('/pairs/requests', {
       'to': to,
@@ -453,6 +458,10 @@ class ApiClient {
 
   static Future<void> registerFcmToken(String token) async {
     await _post('/push/fcm', {'token': token, 'platform': 'android'});
+  }
+
+  static Future<void> unregisterFcmToken(String token) async {
+    await _post('/push/fcm/unregister', {'token': token});
   }
 }
 

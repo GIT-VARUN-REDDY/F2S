@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
@@ -42,6 +41,78 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   void dispose() {
     _burstSub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _confirmBlock(String partnerId, String partnerName) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Block $partnerName?'),
+        content: const Text("This ends your pair. You won't see each other in Discover again."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: PairzeeColors.of(ctx).danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Block & end pair'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) {
+      await ApiClient.blockUser(partnerId);
+      await ApiClient.unpair();
+      await widget.appState.refreshSession();
+    }
+  }
+
+  Future<void> _openReportPartner(String partnerId, String partnerName) async {
+    String reason = kReportReasons.first.$1;
+    final details = TextEditingController();
+    final submit = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: StatefulBuilder(
+          builder: (ctx, setS) => LiquidGlassCard(
+            solid: true,
+            radius: 28,
+            margin: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Report $partnerName', style: Theme.of(ctx).textTheme.headlineMedium),
+                RadioGroup<String>(
+                  groupValue: reason,
+                  onChanged: (v) {
+                    if (v != null) setS(() => reason = v);
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: kReportReasons
+                        .map((r) => RadioListTile<String>(dense: true, value: r.$1, title: Text(r.$2)))
+                        .toList(),
+                  ),
+                ),
+                TextField(controller: details, decoration: const InputDecoration(hintText: 'Optional details')),
+                const SizedBox(height: 12),
+                PairzeeGradientButton(label: 'Submit report', onPressed: () => Navigator.pop(ctx, true)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (submit == true) {
+      await ApiClient.reportUser(partnerId, reason, details: details.text);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted.')));
+      }
+    }
+    details.dispose();
   }
 
   Future<void> _confirmUnpair() async {
@@ -96,7 +167,13 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     }
 
     final partner = pair.partner;
+    final partnerFirst = partner.name.split(' ').first;
     final partnerMood = kMoods.where((m) => m.id == partner.mood).firstOrNull;
+    final created = DateTime.tryParse(pair.createdAt);
+    final daysTogether = created == null ? 1 : (DateTime.now().difference(created).inDays + 1).clamp(1, 99999);
+    final streakText = (pair.stats.streakCount >= 2 && pair.stats.streakHolder != null)
+        ? (pair.stats.streakHolder == me.id ? ' · 🔥 ${pair.stats.streakCount} streak' : ' · 🔥 $partnerFirst ${pair.stats.streakCount}')
+        : '';
     final tabIdx = widget.appState.pairSubTab;
 
     return Stack(
@@ -138,13 +215,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${me.name.split(' ').first} & ${partner.name.split(' ').first}',
-                              style: GoogleFonts.bricolageGrotesque(fontSize: 17, fontWeight: FontWeight.w800),
+                              '${me.name.split(' ').first} & $partnerFirst',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17, fontWeight: FontWeight.w800),
                             ),
                             Text(
-                              partnerMood != null
-                                  ? '${partnerMood.emoji} ${partnerMood.label}'
-                                  : (partner.isOnline ? 'Online now' : 'Offline'),
+                              '${partnerMood != null ? '${partnerMood.emoji} ${partnerMood.label}' : (partner.isOnline ? 'Online now' : 'Offline')} · Day $daysTogether',
                               style: TextStyle(fontSize: 12, color: c.ink3),
                             ),
                           ],
@@ -163,10 +238,15 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ),
                       PopupMenuButton<String>(
                         onSelected: (v) async {
+                          if (v == 'report') await _openReportPartner(partner.id, partner.name);
+                          if (v == 'block') await _confirmBlock(partner.id, partner.name);
                           if (v == 'unpair') await _confirmUnpair();
                         },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'unpair', child: Text('End pair')),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: 'report', child: Text('Report $partnerFirst')),
+                          PopupMenuItem(value: 'block', child: Text('Block $partnerFirst', style: TextStyle(color: c.danger))),
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(value: 'unpair', child: Text('End pair')),
                         ],
                       ),
                     ],
@@ -197,8 +277,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${pair.stats.myWins}:${pair.stats.partnerWins}',
-                        style: TextStyle(fontWeight: FontWeight.w800, color: c.tide, fontSize: 13),
+                        '${pair.stats.games}g · ${pair.stats.myWins}:${pair.stats.partnerWins}$streakText',
+                        style: TextStyle(fontWeight: FontWeight.w800, color: c.ember, fontSize: 12),
                       ),
                     ],
                   ),

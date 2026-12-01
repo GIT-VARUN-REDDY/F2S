@@ -23,6 +23,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _nameCtrl;
   late TextEditingController _bioCtrl;
   late TextEditingController _cityCtrl;
+  late String _gender;
+  late String _dob;
+  bool _pushOn = PushService.fcmReady;
   late Set<String> _lookingFor;
   late Set<String> _interests;
   double? _pendingLat;
@@ -36,6 +39,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _nameCtrl = TextEditingController(text: u.name);
     _bioCtrl = TextEditingController(text: u.bio);
     _cityCtrl = TextEditingController(text: u.city);
+    _gender = u.gender ?? 'other';
+    _dob = (u.dob != null && u.dob!.length >= 10) ? u.dob!.substring(0, 10) : '2000-01-01';
     _lookingFor = Set<String>.from(u.lookingFor);
     _interests = Set<String>.from(u.interests);
     _loadBlocked();
@@ -59,11 +64,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Map<String, dynamic> _fullPayload(UserMe u, {List<PhotoDto>? photos, bool? discoverable}) {
-    final dobStr = u.dob != null && u.dob!.length >= 10 ? u.dob!.substring(0, 10) : '2000-01-01';
     return {
       'name': _nameCtrl.text.trim().isEmpty ? u.name : _nameCtrl.text.trim(),
-      'dob': dobStr,
-      'gender': u.gender ?? 'other',
+      'dob': _dob,
+      'gender': _gender,
       'lookingFor': _lookingFor.isEmpty ? u.lookingFor : _lookingFor.toList(),
       'interests': _interests.length >= 3 ? _interests.toList() : u.interests,
       'bio': _bioCtrl.text.trim(),
@@ -407,6 +411,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 10),
               TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Name')),
               const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Date of birth'),
+                subtitle: Text(_dob),
+                trailing: const Icon(Icons.calendar_today_rounded, size: 18),
+                onTap: () async {
+                  final now = DateTime.now();
+                  final initial = DateTime.tryParse(_dob) ?? DateTime(now.year - 22, now.month, now.day);
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: initial,
+                    firstDate: DateTime(now.year - 90),
+                    lastDate: DateTime(now.year - 18, now.month, now.day),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() {
+                      _dob = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                    });
+                  }
+                },
+              ),
+              const Text('I am', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: kGenders
+                    .map(
+                      (g) => ChoiceChip(
+                        label: Text(g.$2),
+                        selected: _gender == g.$1,
+                        onSelected: (_) => setState(() => _gender = g.$1),
+                      ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: 10),
               TextField(controller: _cityCtrl, decoration: const InputDecoration(labelText: 'City')),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -489,11 +530,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   widget.appState.setUser(next);
                 },
               ),
-              ListTile(
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.notifications_active_outlined, color: c.ember),
                 title: const Text('Push Notifications'),
-                subtitle: Text(PushService.fcmReady ? 'Connected for instant alerts' : 'Live in-app alerts active'),
+                subtitle: Text(PushService.fcmReady ? 'Instant alerts when app is closed' : 'Live in-app alerts active'),
+                value: _pushOn,
+                onChanged: (v) async {
+                  setState(() => _pushOn = v);
+                  if (v) {
+                    await PushService.init();
+                    await PushService.syncTokenWithApi();
+                  } else if (PushService.currentToken != null) {
+                    await ApiClient.unregisterFcmToken(PushService.currentToken!).catchError((_) {});
+                  }
+                },
               ),
               if (u.verificationStatus != 'verified')
                 ListTile(

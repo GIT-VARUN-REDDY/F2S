@@ -15,6 +15,7 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProviderStateMixin {
   List<ProfileDto> _items = [];
+  List<Map<String, dynamic>> _requests = [];
   final Set<String> _skippedIds = {};
   int _index = 0;
   int _photoIdx = 0;
@@ -91,18 +92,24 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
       });
     }
     try {
-      final res = await ApiClient.discover(
-        minAge: _minAge,
-        maxAge: _maxAge,
-        maxKm: _maxKm,
-        verifiedOnly: _verifiedOnly,
-        interests: _filterInterests.toList(),
-        cursor: reset ? null : _cursor,
-      );
+      final results = await Future.wait([
+        ApiClient.discover(
+          minAge: _minAge,
+          maxAge: _maxAge,
+          maxKm: _maxKm,
+          verifiedOnly: _verifiedOnly,
+          interests: _filterInterests.toList(),
+          cursor: reset ? null : _cursor,
+        ),
+        if (reset) ApiClient.pairRequests().catchError((_) => <Map<String, dynamic>>[]) else Future.value(_requests),
+      ]);
+      final res = results[0] as ({List<ProfileDto> items, String? nextCursor});
+      final reqs = results[1] as List<Map<String, dynamic>>;
       if (!mounted) return;
       setState(() {
         _items = reset ? res.items : [..._items, ...res.items];
         _cursor = res.nextCursor;
+        _requests = reqs;
         _loading = false;
       });
       _precacheAhead();
@@ -249,7 +256,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You are now paired with ${p.name}!')));
       } else {
-        setState(() => _items[_index] = p.copyWith(relation: 'sent'));
+        final reqs = await ApiClient.pairRequests().catchError((_) => _requests);
+        if (!mounted) return;
+        setState(() {
+          _requests = reqs;
+          _items[_index] = p.copyWith(relation: 'sent');
+        });
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Pair request sent to ${p.name}.')));
       }
     } catch (e) {
@@ -257,6 +269,54 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     } finally {
       ctrl.dispose();
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String? _requestIdFor(ProfileDto p, String dir) {
+    for (final r in _requests) {
+      final userMap = r['user'] as Map<String, dynamic>?;
+      if (userMap?['id'] == p.id && r['direction'] == dir) {
+        return r['id'] as String?;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _handlePairButton(ProfileDto p) async {
+    if (p.relation == 'received') {
+      final reqId = _requestIdFor(p, 'incoming');
+      if (reqId == null) return;
+      setState(() => _busy = true);
+      try {
+        await ApiClient.acceptPairRequest(reqId, widget.appState.user!.id);
+        await widget.appState.refreshSession();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You and ${p.name} are paired!')));
+        }
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    } else if (p.relation == 'sent') {
+      final reqId = _requestIdFor(p, 'outgoing');
+      if (reqId == null) return;
+      setState(() => _busy = true);
+      try {
+        await ApiClient.cancelPairRequest(reqId);
+        if (!mounted) return;
+        setState(() {
+          _requests.removeWhere((r) => r['id'] == reqId);
+          _items[_index] = p.copyWith(relation: 'none');
+        });
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request cancelled.')));
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    } else {
+      await _sendRequestDialog();
     }
   }
 
@@ -736,10 +796,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: PairzeeGradientButton(
-                                          label: p.relation == 'sent' ? 'Requested ✓' : 'Ask to pair',
+                                          label: p.relation == 'received'
+                                              ? 'Accept request'
+                                              : p.relation == 'sent'
+                                                  ? 'Cancel request'
+                                                  : 'Ask to pair',
                                           loading: _busy,
-                                          icon: p.relation == 'sent' ? Icons.check_rounded : Icons.link_rounded,
-                                          onPressed: p.relation == 'sent' ? null : _sendRequestDialog,
+                                          icon: p.relation == 'sent'
+                                              ? Icons.close_rounded
+                                              : p.relation == 'received'
+                                                  ? Icons.check_rounded
+                                                  : Icons.link_rounded,
+                                          onPressed: () => _handlePairButton(p),
                                         ),
                                       ),
                                     ],
