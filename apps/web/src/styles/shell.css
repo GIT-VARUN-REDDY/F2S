@@ -1,4 +1,3 @@
-Loading library
 /* ==========================================================================
    App shell: logo, liquid background, navbar, mobile tab bar, footer, layout
    ========================================================================== */
@@ -33,10 +32,19 @@ Loading library
   gap: 2px;
 }
 
+/* Sized from the word's own font: the bowl of the P is the cap height of "airzee"
+   and its ribbon tail drops just under the baseline, so the two read as one word. */
+.logo__mark {
+  height: 1.1em;
+  width: auto;
+  margin-right: -0.07em;
+  transform: translateY(27%);
+}
+
 .logo__word {
   display: inline-flex;
   align-items: baseline;
-  gap: 3px;
+  gap: 0;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.25rem;
