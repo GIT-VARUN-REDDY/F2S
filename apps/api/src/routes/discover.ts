@@ -16,7 +16,6 @@ import {
   blockedWith,
   buildEligibleFilter,
   hydrateProfiles,
-  skippedBy,
   viewerCtx,
 } from '../lib/discover';
 import { oid } from '../lib/ids';
@@ -38,7 +37,7 @@ discoverRouter.get(
     const viewer = req.user!;
     const q = req.query as unknown as DiscoverQuery;
 
-    const { filter, locationMissing } = await buildEligibleFilter(viewer, q, await skippedBy(viewer._id));
+    const { filter, locationMissing } = await buildEligibleFilter(viewer, q);
     const cursor = decodeCursor(q.cursor);
     const query = cursor
       ? {
@@ -90,7 +89,7 @@ discoverRouter.get(
       }
     }
 
-    const { filter } = await buildEligibleFilter(viewer, {}, await skippedBy(viewer._id));
+    const { filter } = await buildEligibleFilter(viewer, {});
     const pool = await User.find(filter).sort({ lastActiveAt: -1 }).limit(80).select(PROFILE_FIELDS).lean();
     if (pool.length === 0) return res.json({ profile: null });
 

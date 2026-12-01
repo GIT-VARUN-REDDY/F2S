@@ -32,14 +32,9 @@ export async function blockedWith(userId: Types.ObjectId): Promise<Types.ObjectI
   return rows.map((b) => (String(b.blocker) === String(userId) ? b.blocked : b.blocker));
 }
 
-export async function skippedBy(userId: Types.ObjectId): Promise<Types.ObjectId[]> {
-  const rows = await Swipe.find({ from: userId, action: 'skip' }).select('to').lean();
-  return rows.map((r) => r.to);
-}
-
 /**
- * Who may appear in `viewer`'s deck. Both sides' preferences must agree:
- * the viewer sees people they're looking for, and only people who are looking for the viewer.
+ * Who may appear in `viewer`'s deck: every unpaired, discoverable, onboarded person except
+ * those either side blocked. Skips are not a filter — past a skip, the person stays in the loop.
  */
 export async function buildEligibleFilter(
   viewer: UserDoc,
