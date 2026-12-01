@@ -5,6 +5,7 @@ import { CallOverlay } from './pair/CallOverlay';
 import { ChatDock } from './pair/ChatDock';
 import { EmojiLayer } from './pair/EmojiLayer';
 import { cx } from './lib/format';
+import { endpoints } from './lib/api';
 import { matchPath, Redirect, useLocation } from './lib/router';
 import { useAuth } from './state/auth';
 import { LiquidBackground } from './ui/LiquidBackground';
@@ -59,6 +60,22 @@ export default function App() {
 
   const route = ROUTES.find((r) => matchPath(r.path, pathname));
   const full = !!user?.onboarded;
+  const userId = user?.id;
+  const activityPage = route && route.access !== 'guest' ? route.path : null;
+
+  useEffect(() => {
+    if (!userId || status !== 'ready' || !activityPage) return;
+    const heartbeat = () => {
+      if (document.visibilityState === 'visible') void endpoints.recordActivity(activityPage).catch(() => undefined);
+    };
+    heartbeat();
+    const timer = window.setInterval(heartbeat, 60_000);
+    document.addEventListener('visibilitychange', heartbeat);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', heartbeat);
+    };
+  }, [userId, status, activityPage]);
 
   /* after client-side navigation, move focus to the new page so keyboard and screen-reader users follow along */
   const first = useRef(true);

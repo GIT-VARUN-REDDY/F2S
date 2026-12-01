@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   moodSchema,
   profileUpdateSchema,
@@ -19,6 +20,37 @@ import { emitToPair } from '../realtime/bus';
 
 export const profileRouter = Router();
 profileRouter.use(requireAuth);
+
+const activitySchema = z.object({
+  page: z.enum(['/', '/onboarding', '/discover', '/pair', '/profile', '/admin', '/safety', '/privacy', '/terms']),
+});
+
+profileRouter.post(
+  '/activity',
+  validate(activitySchema),
+  asyncHandler(async (req, res) => {
+    const { page } = req.body as z.infer<typeof activitySchema>;
+    const now = new Date();
+    const newOpen = { $lt: [{ $ifNull: ['$activity.lastSeenAt', new Date(0)] }, new Date(now.getTime() - 30 * 60_000)] };
+    const firstOpen = { $ifNull: ['$activity.firstOpenAt', now] };
+    const day = { $dateDiff: { startDate: firstOpen, endDate: now, unit: 'day', timezone: 'UTC' } };
+    const recent = { $ifNull: ['$activity.recentOpens', []] };
+
+    // One atomic update counts a return after 30 minutes without activity as a new open.
+    await User.updateOne({ _id: req.user!._id }, [{
+      $set: {
+        'activity.firstOpenAt': firstOpen,
+        'activity.lastSeenAt': now,
+        'activity.lastPage': page,
+        'activity.opens': { $add: [{ $ifNull: ['$activity.opens', 0] }, { $cond: [newOpen, 1, 0] }] },
+        'activity.recentOpens': { $cond: [newOpen, { $slice: [{ $concatArrays: [[now], recent] }, 10] }, recent] },
+        'activity.returnedDay1': { $or: [{ $ifNull: ['$activity.returnedDay1', false] }, { $eq: [day, 1] }] },
+        'activity.returnedDay7': { $or: [{ $ifNull: ['$activity.returnedDay7', false] }, { $eq: [day, 7] }] },
+      },
+    }], { timestamps: false });
+    res.json({ ok: true });
+  }),
+);
 
 /** Create or update the full profile. A valid submission marks the account as onboarded. */
 profileRouter.put(

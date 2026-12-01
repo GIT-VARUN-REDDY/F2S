@@ -44,6 +44,15 @@ export interface IUser {
   settings: { dnd: boolean };
   pushSubscriptions: Array<{ endpoint: string; keys: { p256dh: string; auth: string } }>;
   dailyPick?: { date: string; userId: Types.ObjectId } | null;
+  activity?: {
+    firstOpenAt: Date;
+    lastSeenAt: Date;
+    lastPage: string;
+    opens: number;
+    recentOpens: Date[];
+    returnedDay1: boolean;
+    returnedDay7: boolean;
+  };
   isOnline: boolean;
   lastActiveAt: Date;
   createdAt: Date;
@@ -113,6 +122,18 @@ const userSchema = new Schema<IUser>(
       type: new Schema({ date: String, userId: { type: Schema.Types.ObjectId, ref: 'User' } }, { _id: false }),
       default: undefined,
     },
+    activity: {
+      type: new Schema({
+        firstOpenAt: Date,
+        lastSeenAt: Date,
+        lastPage: String,
+        opens: Number,
+        recentOpens: [Date],
+        returnedDay1: Boolean,
+        returnedDay7: Boolean,
+      }, { _id: false }),
+      default: undefined,
+    },
     isOnline: { type: Boolean, default: false },
     lastActiveAt: { type: Date, default: () => new Date() },
   },
@@ -124,6 +145,9 @@ userSchema.index({ googleId: 1 }, { unique: true, partialFilterExpression: { goo
 userSchema.index({ inviteCode: 1 }, { unique: true });
 userSchema.index({ location: '2dsphere' });
 userSchema.index({ onboarded: 1, discoverable: 1, pairId: 1, lastActiveAt: -1, _id: -1 });
+userSchema.index({ 'activity.lastSeenAt': -1 });
+userSchema.index({ createdAt: -1 });
+userSchema.index({ 'activity.firstOpenAt': 1 });
 userSchema.index({ 'verification.status': 1, 'verification.submittedAt': 1 });
 
 export const User = model<IUser>('User', userSchema);

@@ -86,7 +86,7 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
             <strong>Location (optional):</strong> only if you choose “Use my location”. It is used to sort and filter by distance and is never shown to others as coordinates.
           </li>
           <li>
-            <strong>Activity:</strong> pair requests, waves and hearts, chat messages, photos and voice notes you send, game results, and whether you are online.
+            <strong>Activity:</strong> pair requests, waves and hearts, chat messages, photos and voice notes you send, game results, and whether you are online. For usage analytics, we also record signed-in app opens, recent activity times, and the last page visited. Only moderators can view per-account analytics.
           </li>
           <li>
             <strong>Verification selfie (optional):</strong> reviewed by a moderator and never shown to other people.

@@ -210,7 +210,22 @@ export const endpoints = {
   /* realtime helpers */
   ice: () => get<IceConfig>('/calls/ice'),
 
+  recordActivity: (page: string) => post<Ok>('/profile/activity', { page }),
+
   /* admin / moderation */
+  adminAnalytics: () => get<{
+    totalUsers: number;
+    newUsers: number;
+    liveUsers: number;
+    activeToday: number;
+    opens: number;
+    day1: { eligible: number; returned: number };
+    day7: { eligible: number; returned: number };
+    users: Array<{
+      id: string; name: string; joinedAt: string; lastSeenAt: string;
+      lastPage: string; opens: number; recentOpens: string[]; live: boolean;
+    }>;
+  }>('/admin/analytics'),
   adminVerifications: () =>
     get<{
       items: Array<{

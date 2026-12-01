@@ -23,6 +23,102 @@ interface ReportItem {
   target: (UserLite & { discoverable?: boolean }) | null;
 }
 
+type Analytics = Awaited<ReturnType<typeof endpoints.adminAnalytics>>;
+const pageNames: Record<string, string> = {
+  '/': 'Home', '/onboarding': 'Onboarding', '/discover': 'Find Pair', '/pair': 'Pair Space',
+  '/profile': 'Profile', '/safety': 'Safety', '/privacy': 'Privacy', '/terms': 'Terms',
+  '/admin': 'Moderator',
+};
+
+function ModeratorAnalytics() {
+  const [data, setData] = useState<Analytics | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.visibilityState !== 'visible') return;
+      pending = true;
+      try {
+        const next = await endpoints.adminAnalytics();
+        if (active) { setData(next); setError(false); }
+      } catch {
+        if (active) setError(true);
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 30_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
+  const rate = ({ eligible, returned }: Analytics['day1']) =>
+    eligible ? `${(100 * returned / eligible).toFixed(1)}% (${returned}/${eligible})` : 'Not enough data';
+  const date = (value: string) => new Date(value).toLocaleString();
+
+  return (
+    <section className="glass glass--lg" style={{ padding: 24, display: 'grid', gap: 16 }}>
+      <h2>Platform activity</h2>
+      {error && <p role="status">Analytics couldn’t refresh. The dashboard will retry automatically.</p>}
+      {!data && !error && <Spinner label="Loading analytics" />}
+      {data && (
+        <>
+          <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 16 }}>
+            {[
+              ['Live users', data.liveUsers], ['Total joined', data.totalUsers], ['Joined in 7 days', data.newUsers],
+              ['Active today (UTC)', data.activeToday], ['Recorded opens', data.opens],
+              ['Day 1 retention', rate(data.day1)], ['Day 7 retention', rate(data.day7)],
+            ].map(([label, value]) => (
+              <div key={label}><dt>{label}</dt><dd><strong>{value}</strong></dd></div>
+            ))}
+          </dl>
+          <p style={{ color: 'var(--ink-2)' }}>
+            Live means active in the last 2 minutes. Opens count a return after 30 minutes of inactivity.
+            Retention measures return days after the first recorded open, using mature cohorts from the last 30 UTC calendar days.
+          </p>
+          {data.users.length > 0 ? (
+            <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Recent user activity">
+              <table style={{ width: '100%', textAlign: 'left', borderSpacing: '12px 8px' }}>
+                <caption>Most recently active accounts (up to 100)</caption>
+                <thead><tr>
+                  {['User', 'Joined', 'Status', 'Last seen', 'Last page', 'Opens', 'Open times'].map(label =>
+                    <th key={label} scope="col">{label}</th>,
+                  )}
+                </tr></thead>
+                <tbody>
+                  {data.users.map(user => (
+                    <tr key={user.id}>
+                      <th scope="row">{user.name}</th>
+                      <td>{date(user.joinedAt)}</td>
+                      <td>{user.live ? 'Live' : 'Away'}</td>
+                      <td>{date(user.lastSeenAt)}</td>
+                      <td>{pageNames[user.lastPage] ?? user.lastPage}</td>
+                      <td>{user.opens}</td>
+                      <td>
+                        <details>
+                          <summary>Latest {user.recentOpens.length}</summary>
+                          <ul>{user.recentOpens.map(open => <li key={open}>{date(open)}</li>)}</ul>
+                        </details>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p>No signed-in activity recorded yet.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function Admin() {
   useSeo({ title: 'Moderator', path: '/admin', noindex: true });
   const { user } = useAuth();
@@ -106,6 +202,8 @@ export default function Admin() {
           Refresh
         </Button>
       </header>
+
+      <ModeratorAnalytics />
 
       {loading ? (
         <div className="panel-loading">

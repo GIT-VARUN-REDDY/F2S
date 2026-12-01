@@ -15,6 +15,48 @@ export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
 
 adminRouter.get(
+  '/analytics',
+  asyncHandler(async (_req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const daysAgo = (days: number) => new Date(today.getTime() - days * 86_400_000);
+    const liveSince = new Date(Date.now() - 2 * 60_000);
+    const retention = async (day: 1 | 7) => {
+      // Only include cohorts whose full return day has elapsed.
+      const cohort = { 'activity.firstOpenAt': { $gte: daysAgo(30), $lt: daysAgo(day) } };
+      const [eligible, returned] = await Promise.all([
+        User.countDocuments(cohort),
+        User.countDocuments({ ...cohort, [`activity.returnedDay${day}`]: true }),
+      ]);
+      return { eligible, returned };
+    };
+
+    const [totalUsers, newUsers, liveUsers, activeToday, day1, day7, recentUsers, sums] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ createdAt: { $gte: new Date(Date.now() - 7 * 86_400_000) } }),
+      User.countDocuments({ 'activity.lastSeenAt': { $gte: liveSince } }),
+      User.countDocuments({ 'activity.lastSeenAt': { $gte: today } }),
+      retention(1),
+      retention(7),
+      User.find({ 'activity.lastSeenAt': { $exists: true } })
+        .sort({ 'activity.lastSeenAt': -1 }).limit(100).select('name createdAt activity').lean(),
+      User.aggregate<{ total: number }>([{ $group: { _id: null, total: { $sum: '$activity.opens' } } }]),
+    ]);
+
+    res.json({
+      totalUsers, newUsers, liveUsers, activeToday, day1, day7, opens: sums[0]?.total ?? 0,
+      users: recentUsers.flatMap((user) => user.activity ? [{
+        id: String(user._id), name: user.name, joinedAt: user.createdAt,
+        lastSeenAt: user.activity.lastSeenAt, lastPage: user.activity.lastPage,
+        opens: user.activity.opens, recentOpens: user.activity.recentOpens,
+        live: user.activity.lastSeenAt >= liveSince,
+      }] : []),
+    });
+  }),
+);
+
+adminRouter.get(
   '/verifications',
   asyncHandler(async (_req, res) => {
     const rows = await User.find({ 'verification.status': 'pending' })
