@@ -12,6 +12,31 @@ type Errors = Partial<Record<'name' | 'email' | 'password' | 'code', string>>;
 
 const GOOGLE_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
+const googleRedirectUri = () => `${window.location.origin}/auth`;
+
+/** Redirect flow used when Google Identity Services cannot render (in-app browsers, blocked script). */
+function googleAuthorizeUrl(): string {
+  const query = new URLSearchParams({
+    client_id: GOOGLE_ID ?? '',
+    redirect_uri: googleRedirectUri(),
+    response_type: 'code',
+    scope: 'openid email profile',
+    prompt: 'select_account',
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${query.toString()}`;
+}
+
+function GoogleGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
 interface GoogleId {
   initialize: (cfg: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string }) => void;
   renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
@@ -69,6 +94,7 @@ export default function Auth({ mode }: { mode: Mode }) {
   const [formInfo, setFormInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
+  const [googleBroken, setGoogleBroken] = useState(false);
   const googleRef = useRef<HTMLDivElement>(null);
 
   const set = (k: keyof typeof values) => (e: { target: { value: string } }) => {
@@ -79,6 +105,40 @@ export default function Auth({ mode }: { mode: Mode }) {
   const land = (onboarded: boolean) => navigate(onboarded ? (next ?? '/') : '/onboarding', { replace: true });
 
   useEffect(() => {
+    /* The Google redirect fallback comes back here: ?code=… for the server exchange, or #access_token=… */
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const googleToken = hash.get('id_token') ?? hash.get('access_token');
+    const googleCode = params.get('code');
+    const googleError = params.get('error') ?? hash.get('error');
+
+    if (googleToken || googleCode || googleError) {
+      const clean = new URLSearchParams(window.location.search);
+      for (const key of ['code', 'scope', 'state', 'error', 'error_description', 'authuser', 'hd', 'session_state', 'prompt']) {
+        clean.delete(key);
+      }
+      const qs = clean.toString();
+      window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+    }
+
+    if (googleError) {
+      setFormError(googleError === 'access_denied' ? 'Google sign-in was cancelled.' : 'Google sign-in failed. Please try again.');
+      return;
+    }
+
+    if (googleToken || googleCode) {
+      setBusy(true);
+      setFormError(null);
+      setFormInfo('Finishing sign-in with Google…');
+      google({ credential: googleToken ?? undefined, code: googleCode ?? undefined, redirect_uri: googleRedirectUri() })
+        .then((u) => land(u.onboarded))
+        .catch((err: unknown) => {
+          setFormInfo(null);
+          setFormError(err instanceof ApiError ? err.message : 'Google sign-in failed. Please try again.');
+        })
+        .finally(() => setBusy(false));
+      return;
+    }
+
     const token = params.get('token');
     const emailParam = params.get('email');
     if (emailParam) setValues((v) => ({ ...v, email: emailParam }));
@@ -185,6 +245,7 @@ export default function Auth({ mode }: { mode: Mode }) {
   useEffect(() => {
     if (!GOOGLE_ID || !googleRef.current) return;
     let cancelled = false;
+    let probe = 0;
     loadGoogle()
       .then(() => {
         if (cancelled || !googleRef.current || !window.google) return;
@@ -193,23 +254,35 @@ export default function Auth({ mode }: { mode: Mode }) {
           callback: (r) => {
             setBusy(true);
             setFormError(null);
-            google(r.credential)
+            google({ credential: r.credential })
               .then((u) => land(u.onboarded))
               .catch((err: Error) => setFormError(err.message))
               .finally(() => setBusy(false));
           },
         });
-        window.google.accounts.id.renderButton(googleRef.current, {
-          theme: 'filled_black',
-          size: 'large',
-          shape: 'pill',
-          width: Math.min(380, googleRef.current.clientWidth || 380),
-          text: signup ? 'signup_with' : 'signin_with',
-        });
+        try {
+          window.google.accounts.id.renderButton(googleRef.current, {
+            theme: 'filled_black',
+            size: 'large',
+            shape: 'pill',
+            width: Math.min(380, googleRef.current.clientWidth || 380),
+            text: signup ? 'signup_with' : 'signin_with',
+          });
+        } catch {
+          setGoogleBroken(true);
+          return;
+        }
+        /* The library can resolve without drawing anything (blocked iframe, bad client id) */
+        probe = window.setTimeout(() => {
+          if (!cancelled && googleRef.current && googleRef.current.childElementCount === 0) setGoogleBroken(true);
+        }, 1500);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setGoogleBroken(true);
+      });
     return () => {
       cancelled = true;
+      window.clearTimeout(probe);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signup]);
@@ -329,7 +402,20 @@ export default function Auth({ mode }: { mode: Mode }) {
         {!verifyMode && GOOGLE_ID ? (
           <>
             <div className="auth__or">or</div>
-            <div className="auth__google" ref={googleRef} />
+            {googleBroken ? (
+              <button
+                type="button"
+                className="auth__google-fallback"
+                onClick={() => {
+                  window.location.href = googleAuthorizeUrl();
+                }}
+              >
+                <GoogleGlyph />
+                Continue with Google
+              </button>
+            ) : (
+              <div className="auth__google" ref={googleRef} />
+            )}
           </>
         ) : null}
 

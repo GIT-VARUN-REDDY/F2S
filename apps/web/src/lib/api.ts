@@ -157,7 +157,8 @@ export const endpoints = {
     post<{ user?: MeDTO; requiresVerification?: boolean; email?: string; message?: string }>('/auth/register', b),
   verifyEmail: (b: { email?: string; code?: string; token?: string }) => post<{ user: MeDTO }>('/auth/verify-email', b),
   resendVerification: (email: string) => post<{ ok: true; message: string }>('/auth/resend-verification', { email }),
-  google: (credential: string, ref?: string) => post<{ user: MeDTO }>('/auth/google', { credential, ref }),
+  google: (b: { credential?: string; code?: string; redirect_uri?: string }, ref?: string) =>
+    post<{ user: MeDTO }>('/auth/google', { ...b, ref }),
   logout: () => post<Ok>('/auth/logout'),
   deleteAccount: (b: { confirm: 'DELETE'; password?: string }) => post<Ok>('/auth/delete-account', b),
   socketToken: () => get<{ token: string }>('/auth/socket-token'),

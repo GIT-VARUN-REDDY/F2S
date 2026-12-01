@@ -62,10 +62,23 @@ export const resendVerificationSchema = z.object({
   email: emailSchema,
 });
 
-export const googleSchema = z.object({
-  credential: z.string().min(20).max(4096),
-  ref: z.string().trim().max(32).optional(),
-});
+export const googleSchema = z
+  .object({
+    /** ID token from Google Identity Services, or an access token from the redirect flow. */
+    credential: z.string().min(20).max(4096).optional(),
+    /** Authorization code from the redirect flow, exchanged server-side. */
+    code: z.string().min(8).max(4096).optional(),
+    redirect_uri: z
+      .string()
+      .max(512)
+      .regex(/^https?:\/\/[^\s]+$/, 'Use an http(s) redirect URI')
+      .optional(),
+    ref: z.string().trim().max(32).optional(),
+  })
+  .refine((v) => Boolean(v.credential || v.code), {
+    message: 'Send a Google credential or authorization code',
+    path: ['credential'],
+  });
 
 export const deleteAccountSchema = z.object({
   password: z.string().max(128).optional(),

@@ -25,7 +25,70 @@ const ARGON: argon2.Options = { type: argon2.argon2id, memoryCost: 19456, timeCo
 let dummyHashPromise: Promise<string> | null = null;
 const getDummyHash = () => (dummyHashPromise ??= argon2.hash('pairzee-timing-equaliser', ARGON));
 
-const google = env.GOOGLE_CLIENT_ID ? new OAuth2Client(env.GOOGLE_CLIENT_ID) : null;
+const google = env.GOOGLE_CLIENT_ID
+  ? new OAuth2Client(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET)
+  : null;
+
+interface GoogleIdentity {
+  sub: string;
+  email: string;
+  name?: string;
+}
+
+/**
+ * Google only honours a redirect URI registered for the client, so an unknown one
+ * falls back to the web app's own /auth page instead of being trusted as-is.
+ */
+function googleRedirectUri(raw?: string): string {
+  const origins = env.CLIENT_URL.split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  const fallback = `${origins[0] ?? 'http://localhost:5173'}/auth`;
+  if (!raw) return fallback;
+  const trimmed = raw.replace(/\/+$/, '');
+  return origins.includes(trimmed.replace(/\/auth$/, '')) ? trimmed : fallback;
+}
+
+async function googleIdTokenIdentity(idToken: string): Promise<GoogleIdentity> {
+  const ticket = await google!.verifyIdToken({ idToken, audience: env.GOOGLE_CLIENT_ID }).catch(() => null);
+  const payload = ticket?.getPayload();
+  if (!payload?.sub || !payload.email || !payload.email_verified) {
+    throw unauthorized('Google could not verify your account', 'GOOGLE_FAILED');
+  }
+  return { sub: payload.sub, email: payload.email.toLowerCase(), name: payload.name ?? undefined };
+}
+
+/** The redirect flow can hand back an access token instead of an ID token; tokeninfo ties it to our client. */
+async function googleAccessTokenIdentity(accessToken: string): Promise<GoogleIdentity> {
+  const info = await google!.getTokenInfo(accessToken).catch(() => null);
+  if (!info?.sub || !info.email || info.email_verified !== true || info.aud !== env.GOOGLE_CLIENT_ID) {
+    throw unauthorized('Google could not verify your account', 'GOOGLE_FAILED');
+  }
+  return { sub: info.sub, email: info.email.toLowerCase() };
+}
+
+async function googleIdentity(input: {
+  credential?: string;
+  code?: string;
+  redirect_uri?: string;
+}): Promise<GoogleIdentity> {
+  if (!google) throw badRequest('Google sign-in is not configured', 'GOOGLE_DISABLED');
+
+  if (input.code) {
+    if (!env.GOOGLE_CLIENT_SECRET) throw badRequest('Google sign-in is not configured', 'GOOGLE_DISABLED');
+    const { tokens } = await google
+      .getToken({ code: input.code, redirect_uri: googleRedirectUri(input.redirect_uri) })
+      .catch(() => ({ tokens: {} as { id_token?: string | null; access_token?: string | null } }));
+    if (tokens.id_token) return googleIdTokenIdentity(tokens.id_token);
+    if (tokens.access_token) return googleAccessTokenIdentity(tokens.access_token);
+    throw unauthorized('Google could not verify your account', 'GOOGLE_FAILED');
+  }
+
+  if (!input.credential) throw badRequest('Send a Google credential or authorization code', 'GOOGLE_FAILED');
+
+  const byIdToken = await googleIdTokenIdentity(input.credential).catch(() => null);
+  return byIdToken ?? googleAccessTokenIdentity(input.credential);
+}
 
 async function applyReferral(user: UserDoc, ref?: string) {
   if (!ref) return;
@@ -220,30 +283,22 @@ authRouter.post(
   authLimiter,
   validate(googleSchema),
   asyncHandler(async (req, res) => {
-    if (!google) throw badRequest('Google sign-in is not configured', 'GOOGLE_DISABLED');
-    const { credential, ref } = req.body as ReturnType<typeof googleSchema.parse>;
+    const { credential, code, redirect_uri, ref } = req.body as ReturnType<typeof googleSchema.parse>;
+    const identity = await googleIdentity({ credential, code, redirect_uri });
 
-    const ticket = await google
-      .verifyIdToken({ idToken: credential, audience: env.GOOGLE_CLIENT_ID })
-      .catch(() => null);
-    const payload = ticket?.getPayload();
-    if (!payload?.sub || !payload.email || !payload.email_verified) {
-      throw unauthorized('Google could not verify your account', 'GOOGLE_FAILED');
-    }
-
-    const email = payload.email.toLowerCase();
-    let user = await User.findOne({ $or: [{ googleId: payload.sub }, { email }] }).select('+passwordHash');
+    const email = identity.email;
+    let user = await User.findOne({ $or: [{ googleId: identity.sub }, { email }] }).select('+passwordHash');
     let created = false;
     if (!user) {
       user = await User.create({
         email,
-        googleId: payload.sub,
-        name: (payload.name ?? email.split('@')[0] ?? 'Friend').slice(0, 40),
+        googleId: identity.sub,
+        name: (identity.name ?? email.split('@')[0] ?? 'Friend').slice(0, 40),
         role: env.adminEmails.includes(email) ? 'admin' : 'user',
       });
       created = true;
     } else if (!user.googleId) {
-      user.googleId = payload.sub;
+      user.googleId = identity.sub;
       await user.save();
     }
     if (created) await applyReferral(user, ref);
