@@ -74,7 +74,9 @@ export function FiltersPanel({ value, onChange, locationMissing }: Props) {
             </Chip>
           ))}
         </div>
-        <span className="field__hint">{value.gender.length ? '' : 'Everyone who matches your preferences.'}</span>
+        <span className="field__hint">
+          {value.gender.length ? 'This replaces "I want to meet" on your profile.' : 'Empty uses the "I want to meet" saved on your profile.'}
+        </span>
       </Field>
 
       <Field label={`Age: ${value.ageMin} to ${value.ageMax === MAX_AGE ? `${MAX_AGE}+` : value.ageMax}`}>

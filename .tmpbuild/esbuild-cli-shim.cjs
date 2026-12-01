@@ -36,9 +36,11 @@ Module._load = function (request, parent, isMain) {
   return load.apply(this, arguments);
 };
 
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (isEsbuildName(specifier)) return { url: esmUrl, shortCircuit: true };
-    return nextResolve(specifier, context);
-  },
-});
+if (process.env.ESBUILD_ESM_HOOK === '1') {
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (isEsbuildName(specifier)) return { url: esmUrl, shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+  });
+}

@@ -79,13 +79,13 @@ discoverRouter.get(
     const today = new Date().toISOString().slice(0, 10);
 
     if (viewer.dailyPick?.date === today) {
-      const [still, blocked] = await Promise.all([
-        User.findOne({ _id: viewer.dailyPick.userId, onboarded: true, discoverable: true, pairId: null })
-          .select(PROFILE_FIELDS)
-          .lean(),
-        blockedWith(viewer._id),
-      ]);
-      if (still && !blocked.some((b) => String(b) === String(still._id))) {
+      // Re-check today's pick against the viewer's current gender and "I want to meet":
+      // changing either mid-day must not keep showing someone who no longer matches.
+      const { filter } = await buildEligibleFilter(viewer, {});
+      const still = await User.findOne({ $and: [filter, { _id: viewer.dailyPick.userId }] })
+        .select(PROFILE_FIELDS)
+        .lean();
+      if (still) {
         return res.json({ profile: (await hydrateProfiles(viewer, [still]))[0] });
       }
     }

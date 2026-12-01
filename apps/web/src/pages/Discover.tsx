@@ -269,7 +269,9 @@ export default function Discover() {
                 )
               }
             >
-              {isDefault(applied) ? 'New people join every day. Check back soon, or send a wave to someone you skipped.' : 'Try widening the age range or removing a filter.'}
+              {isDefault(applied)
+                ? 'New people join every day. Check back soon, or send a wave to someone you skipped. Matching is mutual: you only appear to people whose "I want to meet" includes you.'
+                : 'Try widening the age range or removing a filter. You only see people whose "I want to meet" includes your gender.'}
             </Empty>
           ) : (
             <>
