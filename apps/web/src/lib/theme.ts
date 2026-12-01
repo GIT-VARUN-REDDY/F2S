@@ -24,7 +24,7 @@ export function useTheme(): [Theme, () => void] {
       return () => void listeners.delete(cb);
     },
     read,
-    () => 'dark' as Theme,
+    () => 'light' as Theme,
   );
   const toggle = useCallback(() => apply(read() === 'dark' ? 'light' : 'dark'), []);
   return [theme, toggle];
