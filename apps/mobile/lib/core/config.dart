@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AppConfig {
   static const String defaultApiUrl = String.fromEnvironment(
     'API_URL',
-    defaultValue: 'https://f2s-api.onrender.com',
+    defaultValue: 'https://f2s-3xfa.onrender.com',
   );
 
   static const String defaultGoogleClientId = String.fromEnvironment(
