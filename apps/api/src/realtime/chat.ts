@@ -11,9 +11,13 @@ import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
 const sendLimiter = createLimiter(3, 10);
+const actionLimiter = createLimiter(10, 20);
 
 export function registerChat(socket: PairzeeSocket) {
-  socket.on('disconnect', () => sendLimiter.drop(socket.id));
+  socket.on('disconnect', () => {
+    sendLimiter.drop(socket.id);
+    actionLimiter.drop(socket.id);
+  });
 
   socket.on(
     'chat:send',
@@ -42,6 +46,8 @@ export function registerChat(socket: PairzeeSocket) {
             body: p.kind === 'text' ? p.text.slice(0, 120) : p.kind === 'image' ? 'Sent a photo' : p.kind === 'voice' ? 'Sent a voice note' : p.kind === 'sticker' ? 'Sent a sticker' : 'Sent a GIF',
             url: '/pair',
             tag: 'chat',
+            channelId: 'messages',
+            data: { type: 'chat', senderId: ctx.userId, pairId: ctx.pairId },
           }).catch((err) => logger.debug({ err }, 'chat push failed'));
         }
       },
@@ -70,6 +76,7 @@ export function registerChat(socket: PairzeeSocket) {
   socket.on(
     'chat:edit',
     guarded('chat:edit', async (p: { id?: unknown; text?: unknown }) => {
+      if (!actionLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
       if (!ctx || typeof p?.id !== 'string' || typeof p?.text !== 'string') return;
       const text = p.text.trim();
@@ -86,6 +93,7 @@ export function registerChat(socket: PairzeeSocket) {
   socket.on(
     'chat:delete',
     guarded('chat:delete', async (p: { id?: unknown }) => {
+      if (!actionLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
       if (!ctx || typeof p?.id !== 'string') return;
       emitToPair(ctx.pairId, 'chat:message:delete', { id: p.id, senderId: ctx.userId });
@@ -95,6 +103,7 @@ export function registerChat(socket: PairzeeSocket) {
   socket.on(
     'chat:react',
     guarded('chat:react', async (p: { id?: unknown; emoji?: unknown }) => {
+      if (!actionLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
       if (!ctx || typeof p?.id !== 'string' || typeof p?.emoji !== 'string') return;
       const emoji = p.emoji.trim();

@@ -1,0 +1,74 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Build-time & persisted runtime endpoints for Pairzee Mobile.
+/// Zero backend credentials or private API keys live in this client.
+class AppConfig {
+  static const String defaultApiUrl = String.fromEnvironment(
+    'API_URL',
+    defaultValue: 'https://f2s-api.onrender.com',
+  );
+
+  static const String defaultGoogleClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+    defaultValue: '',
+  );
+
+  /// SHA-256 of the official Pairzee release APK signing certificate.
+  static const String expectedCertSha256 = String.fromEnvironment(
+    'EXPECTED_CERT_SHA256',
+    defaultValue: '70946e32be811c127dc7706acf2cfd685eaf67773d099ba83fe525ce54d91986',
+  );
+
+  static const String _prefApiKey = 'pairzee.api_url';
+  static const String _prefThemeKey = 'pairzee.theme_mode';
+
+  static String _apiUrl = defaultApiUrl;
+  static String get apiUrl => _apiUrl;
+
+  static Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_prefApiKey);
+    if (saved != null && saved.trim().isNotEmpty) {
+      final candidate = normalizeBaseUrl(saved);
+      if (!kReleaseMode || candidate.startsWith('https://')) {
+        _apiUrl = candidate;
+      }
+    }
+  }
+
+  static Future<void> setApiUrl(String raw) async {
+    final normalized = normalizeBaseUrl(raw);
+    if (kReleaseMode && !normalized.startsWith('https://')) {
+      throw ArgumentError('Release builds require an https:// API endpoint.');
+    }
+    _apiUrl = normalized;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefApiKey, normalized);
+  }
+
+  static Future<void> resetApiUrl() async {
+    _apiUrl = defaultApiUrl;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefApiKey);
+  }
+
+  static Future<String?> loadThemePref() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_prefThemeKey);
+  }
+
+  static Future<void> saveThemePref(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefThemeKey, mode);
+  }
+
+  static String normalizeBaseUrl(String raw) {
+    var trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.endsWith('/api')) {
+      trimmed = trimmed.substring(0, trimmed.length - 4);
+    }
+    return trimmed;
+  }
+}
+

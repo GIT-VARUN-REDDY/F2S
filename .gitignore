@@ -9,3 +9,10 @@ build
 coverage
 .vite
 .turbo
+*.jks
+*.keystore
+key.properties
+apps/mobile/.dart_tool/
+apps/mobile/release/
+apps/mobile/build/
+apps/mobile/android/app/google-services.json

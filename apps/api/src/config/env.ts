@@ -41,6 +41,10 @@ const schema = z
     VAPID_PUBLIC_KEY: z.string().optional(),
     VAPID_PRIVATE_KEY: z.string().optional(),
     VAPID_SUBJECT: z.string().default('mailto:hello@find2some.app'),
+    /** Optional Firebase service-account JSON for native Android/iOS FCM HTTP v1 push notifications. */
+    FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+    /** Optional Cloudflare Turnstile secret for strict anti-bot challenge verification on web auth routes. */
+    TURNSTILE_SECRET_KEY: z.string().optional(),
 
     /** Public URL of the browser worker (what the client connects to). */
     WORKER_URL: z.string().default('http://localhost:4100'),
@@ -111,6 +115,7 @@ export const env = {
   stunUrls: raw.STUN_URLS.split(',').map((s) => s.trim()).filter(Boolean),
   turnUrls: (raw.TURN_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   pushEnabled: Boolean(raw.VAPID_PUBLIC_KEY && raw.VAPID_PRIVATE_KEY),
+  fcmEnabled: Boolean(raw.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()),
   emailEnabled: Boolean(raw.BREVO_API_KEY && raw.FROM_EMAIL),
 };
 

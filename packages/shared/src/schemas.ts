@@ -237,6 +237,11 @@ export const pushSubscriptionSchema = z.object({
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
 });
 
+export const fcmTokenSchema = z.object({
+  token: z.string().trim().min(20).max(4096),
+  platform: z.enum(['android', 'ios']).default('android'),
+});
+
 export const verificationSubmitSchema = z.object({
   publicId: z.string().min(3).max(200),
 });

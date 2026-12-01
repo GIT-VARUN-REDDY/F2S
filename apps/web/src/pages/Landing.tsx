@@ -118,6 +118,9 @@ const JSON_LD = {
   ],
 };
 
+const APK_URL =
+  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/latest/download/pairzee.apk';
+
 export default function Landing() {
   const { user, status } = useAuth();
   const { pair } = useLive();
@@ -157,6 +160,15 @@ export default function Landing() {
               <Link to={secondary.to} className="hero__secondary">
                 {secondary.label}
               </Link>
+              <a
+                href={APK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn--glass btn--md hero__apk"
+              >
+                <Icon name="download" />
+                Android App (.apk)
+              </a>
             </div>
             <p className={cx('hero__note', pending && 'is-pending')}>{user ? `Welcome back, ${user.name.split(' ')[0]}.` : 'Free to join. 18 and over only.'}</p>
           </div>
@@ -236,9 +248,15 @@ export default function Landing() {
           <div className={cx('cta glass glass--xl', pending && 'is-pending')}>
             <h2 id="cta-title">{user ? (pair ? 'Your pair is waiting.' : 'Ready to meet your pair?') : 'Your pair is out there.'}</h2>
             <p>{user ? 'Jump back in and make something happen.' : 'Create your profile in two minutes and start meeting people who are ready to pair.'}</p>
-            <Link to={primary.to} className="btn btn--primary btn--lg">
-              {primary.label}
-            </Link>
+            <div className="cta__actions">
+              <Link to={primary.to} className="btn btn--primary btn--lg">
+                {primary.label}
+              </Link>
+              <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--glass btn--lg">
+                <Icon name="download" />
+                Download Android APK
+              </a>
+            </div>
           </div>
         </div>
       </section>

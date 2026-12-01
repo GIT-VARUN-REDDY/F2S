@@ -32,9 +32,10 @@ import { logger } from '../config/logger';
 import { oid } from '../lib/ids';
 import { postSystemMessage } from '../lib/messages';
 import { serializePair } from '../lib/pairing';
+import { sendPush } from '../lib/push';
 import { Pair } from '../models/Pair';
 import { User } from '../models/User';
-import { emitToPair, emitToUser, onPairEnded, type PairzeeServer } from './bus';
+import { emitToPair, emitToUser, isUserOnline, onPairEnded, type PairzeeServer } from './bus';
 import { pairCtx, userRoom, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
@@ -299,6 +300,17 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
 
         emitToPair(ctx.pairId, 'chat:message', messageDto);
         emitToUser(ctx.partnerId, 'game:invite', { game, by: ctx.userId, at });
+        if (!(await isUserOnline(ctx.partnerId))) {
+          const sender = await User.findById(ctx.userId).select('name').lean();
+          void sendPush(ctx.partnerId, {
+            title: `${sender?.name ?? 'Your pair'} invited you to ${GAME_META[game].label}`,
+            body: 'Open Pairzee to join the match.',
+            url: '/pair',
+            tag: 'game-invite',
+            channelId: 'games',
+            data: { type: 'game_invite', game, by: ctx.userId, pairId: ctx.pairId },
+          }).catch(() => undefined);
+        }
         succeed(ack);
       },
       1,

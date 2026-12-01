@@ -46,6 +46,7 @@ export interface IUser {
   };
   settings: { dnd: boolean };
   pushSubscriptions: Array<{ endpoint: string; keys: { p256dh: string; auth: string } }>;
+  fcmTokens: Array<{ token: string; platform: 'android' | 'ios'; updatedAt: Date }>;
   dailyPick?: { date: string; userId: Types.ObjectId } | null;
   activity?: {
     firstOpenAt: Date;
@@ -118,6 +119,20 @@ const userSchema = new Schema<IUser>(
       type: [
         new Schema(
           { endpoint: { type: String, required: true }, keys: { p256dh: String, auth: String } },
+          { _id: false },
+        ),
+      ],
+      default: [],
+      select: false,
+    },
+    fcmTokens: {
+      type: [
+        new Schema(
+          {
+            token: { type: String, required: true },
+            platform: { type: String, enum: ['android', 'ios'], default: 'android' },
+            updatedAt: { type: Date, default: Date.now },
+          },
           { _id: false },
         ),
       ],

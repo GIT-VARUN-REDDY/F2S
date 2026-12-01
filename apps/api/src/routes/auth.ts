@@ -13,12 +13,24 @@ import { clearSessionCookies, REFRESH_COOKIE, setAccessCookie, startSession } fr
 import { signSocketToken } from '../lib/tokens';
 import { toMe } from '../lib/serialize';
 import { requireAuth } from '../middleware/auth';
-import { authLimiter, registerLimiter } from '../middleware/rateLimit';
+import { antiBotGuard } from '../middleware/antiBot';
+import { accountAuthLimiter, authLimiter, registerLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { RefreshToken } from '../models/Social';
 import { User, type UserDoc } from '../models/User';
 
 export const authRouter = Router();
+
+const isMobileClient = (req: { get(h: string): string | undefined }) =>
+  req.get('x-client-platform')?.toLowerCase() === 'mobile';
+
+function extractRefreshToken(req: { cookies?: Record<string, string>; body?: Record<string, unknown>; get(h: string): string | undefined }): string | undefined {
+  const fromCookie = req.cookies?.[REFRESH_COOKIE];
+  if (fromCookie) return fromCookie;
+  const fromBody = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined;
+  const fromHeader = req.get('x-refresh-token');
+  return fromBody || fromHeader || undefined;
+}
 
 const ARGON: argon2.Options = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
 // Burned on unknown emails so response time doesn't reveal which accounts exist.
@@ -97,7 +109,18 @@ async function applyReferral(user: UserDoc, ref?: string) {
     user.referredBy = inviter._id;
     await user.save();
     const { notify } = await import('../lib/notify');
-    await notify(inviter._id, 'invite_joined', { actorId: user._id, data: { inviteeName: user.name } });
+    await notify(inviter._id, 'invite_joined', {
+      actorId: user._id,
+      data: { inviteeName: user.name },
+      push: {
+        title: `${user.name} joined Pairzee via your invite`,
+        body: 'Say hello in Discover.',
+        url: '/discover',
+        tag: 'invite',
+        channelId: 'general',
+        data: { type: 'invite_joined', actorId: String(user._id) },
+      },
+    });
   }
 }
 
@@ -142,6 +165,8 @@ async function issuePasswordReset(user: UserDoc) {
 authRouter.post(
   '/register',
   registerLimiter,
+  accountAuthLimiter,
+  antiBotGuard,
   validate(registerSchema),
   asyncHandler(async (req, res) => {
     const { email, password, name, ref } = req.body as ReturnType<typeof registerSchema.parse>;
@@ -184,14 +209,19 @@ authRouter.post(
       role: env.adminEmails.includes(email) ? 'admin' : 'user',
     });
     await applyReferral(user, ref);
-    await startSession(req, res, String(user._id));
-    res.status(201).json({ user: toMe(user, { hasPassword: true }) });
+    const tokens = await startSession(req, res, String(user._id));
+    res.status(201).json({
+      user: toMe(user, { hasPassword: true }),
+      ...(isMobileClient(req) ? { tokens } : {}),
+    });
   }),
 );
 
 authRouter.post(
   '/login',
   authLimiter,
+  accountAuthLimiter,
+  antiBotGuard,
   validate(loginSchema),
   asyncHandler(async (req, res) => {
     const { email, password } = req.body as ReturnType<typeof loginSchema.parse>;
@@ -222,8 +252,11 @@ authRouter.post(
       return;
     }
 
-    await startSession(req, res, String(user._id));
-    res.json({ user: toMe(user) });
+    const tokens = await startSession(req, res, String(user._id));
+    res.json({
+      user: toMe(user),
+      ...(isMobileClient(req) ? { tokens } : {}),
+    });
   }),
 );
 
@@ -264,8 +297,11 @@ authRouter.post(
     user.verificationTokenExpiry = null;
     user.verificationAttempts = 0;
     await user.save();
-    await startSession(req, res, String(user._id));
-    res.json({ user: toMe(user, { hasPassword: Boolean(user.passwordHash) }) });
+    const tokens = await startSession(req, res, String(user._id));
+    res.json({
+      user: toMe(user, { hasPassword: Boolean(user.passwordHash) }),
+      ...(isMobileClient(req) ? { tokens } : {}),
+    });
   }),
 );
 
@@ -301,6 +337,8 @@ authRouter.post(
 authRouter.post(
   '/forgot-password',
   registerLimiter,
+  accountAuthLimiter,
+  antiBotGuard,
   validate(forgotPasswordSchema),
   asyncHandler(async (req, res) => {
     const { email } = req.body as ReturnType<typeof forgotPasswordSchema.parse>;
@@ -383,8 +421,11 @@ authRouter.post(
     }
     if (created) await applyReferral(user, ref);
 
-    await startSession(req, res, String(user._id));
-    res.status(created ? 201 : 200).json({ user: toMe(user) });
+    const tokens = await startSession(req, res, String(user._id));
+    res.status(created ? 201 : 200).json({
+      user: toMe(user),
+      ...(isMobileClient(req) ? { tokens } : {}),
+    });
   }),
 );
 
@@ -392,7 +433,7 @@ authRouter.post(
 authRouter.post(
   '/refresh',
   asyncHandler(async (req, res) => {
-    const token = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
+    const token = extractRefreshToken(req);
     if (!token) throw unauthorized('No session', 'NO_REFRESH');
 
     const row = await RefreshToken.findOne({ tokenHash: sha256(token) });
@@ -406,8 +447,11 @@ authRouter.post(
         if (Date.now() - row.revokedAt.getTime() < 15_000 && row.expiresAt.getTime() >= Date.now()) {
           const exists = await User.exists({ _id: row.user });
           if (exists) {
-            setAccessCookie(res, String(row.user));
-            res.json({ ok: true });
+            const accessToken = setAccessCookie(res, String(row.user));
+            res.json({
+              ok: true,
+              ...(isMobileClient(req) ? { tokens: { accessToken, refreshToken: token } } : {}),
+            });
             return;
           }
         }
@@ -425,15 +469,18 @@ authRouter.post(
 
     row.revokedAt = new Date();
     await row.save();
-    await startSession(req, res, String(row.user));
-    res.json({ ok: true });
+    const tokens = await startSession(req, res, String(row.user));
+    res.json({
+      ok: true,
+      ...(isMobileClient(req) ? { tokens } : {}),
+    });
   }),
 );
 
 authRouter.post(
   '/logout',
   asyncHandler(async (req, res) => {
-    const token = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
+    const token = extractRefreshToken(req);
     if (token) {
       const rt = await RefreshToken.findOneAndUpdate({ tokenHash: sha256(token) }, { $set: { revokedAt: new Date() } })
         .select('user')

@@ -1,0 +1,51 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pairzee/core/config.dart';
+import 'package:pairzee/core/models.dart';
+import 'package:pairzee/theme/pairzee_theme.dart';
+
+void main() {
+  test('AppConfig.normalizeBaseUrl strips trailing slashes and /api suffix', () {
+    expect(AppConfig.normalizeBaseUrl('https://f2s-api.onrender.com/'), 'https://f2s-api.onrender.com');
+    expect(AppConfig.normalizeBaseUrl('https://f2s-api.onrender.com/api/'), 'https://f2s-api.onrender.com');
+    expect(AppConfig.normalizeBaseUrl('https://f2s-api.onrender.com/api'), 'https://f2s-api.onrender.com');
+  });
+
+  test('UserMe.fromJson parses full user payload safely', () {
+    final me = UserMe.fromJson({
+      'id': 'u1',
+      'email': 'a@b.com',
+      'name': 'Ari',
+      'onboarded': true,
+      'discoverable': true,
+      'settings': {'dnd': true},
+      'verification': {'status': 'verified'},
+      'interests': ['gaming', 'music'],
+      'location': {'lat': 17.38, 'lng': 78.48},
+    });
+    expect(me.id, 'u1');
+    expect(me.name, 'Ari');
+    expect(me.dnd, isTrue);
+    expect(me.verificationStatus, 'verified');
+    expect(me.interests, ['gaming', 'music']);
+    expect(me.lat, closeTo(17.38, 0.001));
+  });
+
+  testWidgets('Pairzee themes and LiquidGlassCard render cleanly', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildPairzeeTheme(Brightness.light),
+        darkTheme: buildPairzeeTheme(Brightness.dark),
+        themeMode: ThemeMode.dark,
+        home: const Scaffold(
+          body: Center(
+            child: LiquidGlassCard(
+              child: Text('Pairzee'),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Pairzee'), findsOneWidget);
+  });
+}

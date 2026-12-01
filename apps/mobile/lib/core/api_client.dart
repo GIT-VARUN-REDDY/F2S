@@ -1,0 +1,418 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'config.dart';
+import 'models.dart';
+
+class ApiError implements Exception {
+  ApiError(this.message, {this.code, this.statusCode});
+  final String message;
+  final String? code;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+class ApiClient {
+  static const _kAccess = 'pairzee.access_token';
+  static const _kRefresh = 'pairzee.refresh_token';
+
+  static final FlutterSecureStorage _storage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+
+  static String? _accessToken;
+  static String? _refreshToken;
+  static Future<bool>? _refreshInFlight;
+
+  static final Dio _dio = _buildDio();
+
+  static Dio _buildDio() {
+    final d = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30),
+        headers: const {'X-Client-Platform': 'mobile'},
+      ),
+    );
+    d.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (opts, handler) {
+          opts.baseUrl = '${AppConfig.apiUrl}/api';
+          if (_accessToken != null && _accessToken!.isNotEmpty) {
+            opts.headers['Authorization'] = 'Bearer $_accessToken';
+          }
+          handler.next(opts);
+        },
+        onError: (err, handler) async {
+          final status = err.response?.statusCode;
+          final path = err.requestOptions.path;
+          final alreadyRetried = err.requestOptions.extra['_retried'] == true;
+          if (status == 401 &&
+              !alreadyRetried &&
+              !path.contains('/auth/refresh') &&
+              !path.contains('/auth/login') &&
+              !path.contains('/auth/register')) {
+            final ok = await refreshTokens();
+            if (ok) {
+              final req = err.requestOptions;
+              req.extra['_retried'] = true;
+              req.headers['Authorization'] = 'Bearer $_accessToken';
+              try {
+                final res = await d.fetch(req);
+                handler.resolve(res);
+                return;
+              } catch (e) {
+                if (e is DioException) {
+                  handler.next(e);
+                  return;
+                }
+              }
+            }
+          }
+          handler.next(err);
+        },
+      ),
+    );
+    return d;
+  }
+
+  static Future<void> loadTokens() async {
+    _accessToken = await _storage.read(key: _kAccess);
+    _refreshToken = await _storage.read(key: _kRefresh);
+  }
+
+  static bool get hasSession => _accessToken != null && _accessToken!.isNotEmpty;
+
+  static Future<void> saveTokens(Map<String, dynamic>? tokens) async {
+    if (tokens == null) return;
+    final at = tokens['accessToken'] as String?;
+    final rt = tokens['refreshToken'] as String?;
+    if (at != null && at.isNotEmpty) {
+      _accessToken = at;
+      await _storage.write(key: _kAccess, value: at);
+    }
+    if (rt != null && rt.isNotEmpty) {
+      _refreshToken = rt;
+      await _storage.write(key: _kRefresh, value: rt);
+    }
+  }
+
+  static Future<void> clearTokens() async {
+    _accessToken = null;
+    _refreshToken = null;
+    await _storage.delete(key: _kAccess);
+    await _storage.delete(key: _kRefresh);
+  }
+
+  static Future<bool> refreshTokens() {
+    _refreshInFlight ??= _doRefresh().whenComplete(() => _refreshInFlight = null);
+    return _refreshInFlight!;
+  }
+
+  static Future<bool> _doRefresh() async {
+    if (_refreshToken == null || _refreshToken!.isEmpty) return false;
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/auth/refresh',
+        data: {'refreshToken': _refreshToken},
+        options: Options(headers: {'X-Refresh-Token': _refreshToken!}),
+      );
+      final tokens = res.data?['tokens'] as Map<String, dynamic>?;
+      await saveTokens(tokens);
+      return tokens != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Never _rethrow(Object e) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map<String, dynamic>) {
+        final err = data['error'];
+        if (err is Map<String, dynamic>) {
+          throw ApiError(
+            (err['message'] as String?) ?? 'Request failed',
+            code: err['code'] as String?,
+            statusCode: e.response?.statusCode,
+          );
+        }
+        if (data['message'] is String) {
+          throw ApiError(data['message'] as String, statusCode: e.response?.statusCode);
+        }
+      }
+      if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.connectionError) {
+        throw ApiError('Could not reach Pairzee servers. Check your connection.');
+      }
+      throw ApiError(e.message ?? 'Network request failed', statusCode: e.response?.statusCode);
+    }
+    throw ApiError(e.toString());
+  }
+
+  static Future<Map<String, dynamic>> _get(String path, {Map<String, dynamic>? query}) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(path, queryParameters: query);
+      return res.data ?? {};
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> _post(String path, [Object? data]) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(path, data: data);
+      return res.data ?? {};
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> _put(String path, [Object? data]) async {
+    try {
+      final res = await _dio.put<Map<String, dynamic>>(path, data: data);
+      return res.data ?? {};
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> _patch(String path, [Object? data]) async {
+    try {
+      final res = await _dio.patch<Map<String, dynamic>>(path, data: data);
+      return res.data ?? {};
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  // ---- Auth ----
+  static Future<UserMe?> me() async {
+    final res = await _get('/auth/me');
+    final u = res['user'] as Map<String, dynamic>?;
+    return u == null ? null : UserMe.fromJson(u);
+  }
+
+  static Future<Map<String, dynamic>> login(String email, String password) async {
+    final res = await _post('/auth/login', {'email': email.trim(), 'password': password});
+    await saveTokens(res['tokens'] as Map<String, dynamic>?);
+    return res;
+  }
+
+  static Future<Map<String, dynamic>> register(String name, String email, String password, {String? ref}) async {
+    final res = await _post('/auth/register', {
+      'name': name.trim(),
+      'email': email.trim(),
+      'password': password,
+      if (ref != null && ref.trim().isNotEmpty) 'ref': ref.trim(),
+    });
+    await saveTokens(res['tokens'] as Map<String, dynamic>?);
+    return res;
+  }
+
+  static Future<UserMe> verifyEmailCode(String email, String code) async {
+    final res = await _post('/auth/verify-email', {'email': email.trim(), 'code': code.trim()});
+    await saveTokens(res['tokens'] as Map<String, dynamic>?);
+    return UserMe.fromJson(res['user'] as Map<String, dynamic>);
+  }
+
+  static Future<String> resendVerification(String email) async {
+    final res = await _post('/auth/resend-verification', {'email': email.trim()});
+    return (res['message'] as String?) ?? 'Verification code sent.';
+  }
+
+  static Future<String> forgotPassword(String email) async {
+    final res = await _post('/auth/forgot-password', {'email': email.trim()});
+    return (res['message'] as String?) ?? 'Reset instructions sent if account exists.';
+  }
+
+  static Future<String?> googleClientId() async {
+    final res = await _get('/auth/google/config');
+    return res['clientId'] as String?;
+  }
+
+  static Future<UserMe> googleSignIn(String idToken, {String? ref}) async {
+    final res = await _post('/auth/google', {
+      'credential': idToken,
+      if (ref != null && ref.trim().isNotEmpty) 'ref': ref.trim(),
+    });
+    await saveTokens(res['tokens'] as Map<String, dynamic>?);
+    return UserMe.fromJson(res['user'] as Map<String, dynamic>);
+  }
+
+  static Future<String> socketToken() async {
+    final res = await _get('/auth/socket-token');
+    return (res['token'] as String?) ?? '';
+  }
+
+  static Future<void> logout({String? fcmToken}) async {
+    if (fcmToken != null && fcmToken.isNotEmpty) {
+      await _post('/push/fcm/unregister', {'token': fcmToken}).catchError((_) => <String, dynamic>{});
+    }
+    await _post('/auth/logout', {if (_refreshToken != null) 'refreshToken': _refreshToken}).catchError((_) => <String, dynamic>{});
+    await clearTokens();
+  }
+
+  static Future<void> deleteAccount(String? password) async {
+    await _post('/auth/delete-account', {
+      if (password != null && password.isNotEmpty) 'password': password,
+      'confirm': 'DELETE',
+    });
+    await clearTokens();
+  }
+
+  // ---- Profile & Uploads ----
+  static Future<UserMe> saveProfile(Map<String, dynamic> patch) async {
+    final res = await _put('/profile', patch);
+    return UserMe.fromJson(res['user'] as Map<String, dynamic>);
+  }
+
+  static Future<void> setMood(String mood) async {
+    await _post('/profile/mood', {'mood': mood});
+  }
+
+  static Future<void> setSettings({required bool dnd}) async {
+    await _patch('/profile/settings', {'dnd': dnd});
+  }
+
+  static Future<void> submitVerification(String publicId) async {
+    await _post('/profile/verification', {'publicId': publicId});
+  }
+
+  static Future<PhotoDto> uploadMedia(File file, String kind, {void Function(double progress)? onProgress}) async {
+    final sign = await _post('/uploads/sign', {'kind': kind});
+    final uploadUrl = sign['uploadUrl'] as String;
+    final fields = (sign['fields'] as Map<String, dynamic>).map((k, v) => MapEntry(k, '$v'));
+
+    final form = FormData.fromMap({
+      ...fields,
+      'file': await MultipartFile.fromFile(file.path),
+    });
+    final plain = Dio();
+    final res = await plain.post<Map<String, dynamic>>(
+      uploadUrl,
+      data: form,
+      onSendProgress: (sent, total) {
+        if (total > 0 && onProgress != null) onProgress(sent / total);
+      },
+    );
+    final data = res.data ?? {};
+    final secureUrl = (data['secure_url'] as String?) ?? '';
+    return PhotoDto(
+      publicId: (data['public_id'] as String?) ?? '',
+      url: secureUrl,
+      thumb: secureUrl,
+      width: (data['width'] as num?)?.toInt() ?? 800,
+      height: (data['height'] as num?)?.toInt() ?? 800,
+    );
+  }
+
+  // ---- Discover ----
+  static Future<({List<ProfileDto> items, String? nextCursor})> discover({
+    int minAge = 18,
+    int maxAge = 80,
+    int? maxKm,
+    bool verifiedOnly = false,
+    List<String> interests = const [],
+    String? cursor,
+  }) async {
+    final res = await _get('/discover', query: {
+      'minAge': minAge,
+      'maxAge': maxAge,
+      if (maxKm != null) 'maxKm': maxKm,
+      if (verifiedOnly) 'verified': 'true',
+      if (interests.isNotEmpty) 'interests': interests.join(','),
+      if (cursor != null) 'cursor': cursor,
+    });
+    final list = (res['items'] as List?)?.whereType<Map<String, dynamic>>().map(ProfileDto.fromJson).toList() ?? const [];
+    return (items: list, nextCursor: res['nextCursor'] as String?);
+  }
+
+  static Future<ProfileDto?> dailyPick() async {
+    final res = await _get('/discover/daily');
+    final p = res['profile'] as Map<String, dynamic>?;
+    return p == null ? null : ProfileDto.fromJson(p);
+  }
+
+  static Future<void> swipe(String userId, String action) async {
+    await _post('/discover/swipe', {'userId': userId, 'action': action});
+  }
+
+  static Future<ProfileDto?> undoSkip() async {
+    final res = await _post('/discover/undo');
+    final p = res['profile'] as Map<String, dynamic>?;
+    return p == null ? null : ProfileDto.fromJson(p);
+  }
+
+  // ---- Pairs & Notifications ----
+  static Future<PairDto?> currentPair(String meId) async {
+    final res = await _get('/pairs/current');
+    final p = res['pair'] as Map<String, dynamic>?;
+    return p == null ? null : PairDto.fromJson(p, meId);
+  }
+
+  static Future<Map<String, dynamic>> sendPairRequest(String to, {String? message}) {
+    return _post('/pairs/requests', {
+      'to': to,
+      if (message != null && message.trim().isNotEmpty) 'message': message.trim(),
+    });
+  }
+
+  static Future<PairDto> acceptPairRequest(String id, String meId) async {
+    final res = await _post('/pairs/requests/$id/accept');
+    return PairDto.fromJson(res['pair'] as Map<String, dynamic>, meId);
+  }
+
+  static Future<void> declinePairRequest(String id) async {
+    await _post('/pairs/requests/$id/decline');
+  }
+
+  static Future<void> unpair() async {
+    await _post('/pairs/unpair');
+  }
+
+  static Future<({List<NotificationDto> items, int unread})> notifications() async {
+    final res = await _get('/notifications');
+    final items = (res['items'] as List?)?.whereType<Map<String, dynamic>>().map(NotificationDto.fromJson).toList() ?? const [];
+    return (items: items, unread: (res['unread'] as num?)?.toInt() ?? 0);
+  }
+
+  static Future<void> markNotificationsRead([List<String>? ids]) async {
+    await _post('/notifications/read', ids == null ? <String, dynamic>{} : {'ids': ids});
+  }
+
+  // ---- Chat, Safety, Calls, Browser, Push ----
+  static Future<({List<ChatMessageDto> items, String? nextCursor})> chatMessages({String? before}) async {
+    final res = await _get('/chat/messages', query: {if (before != null) 'before': before});
+    final items = (res['items'] as List?)?.whereType<Map<String, dynamic>>().map(ChatMessageDto.fromJson).toList() ?? const [];
+    return (items: items, nextCursor: res['nextCursor'] as String?);
+  }
+
+  static Future<void> reportUser(String userId, String reason, {String? details}) async {
+    await _post('/safety/report', {
+      'userId': userId,
+      'reason': reason,
+      if (details != null && details.trim().isNotEmpty) 'details': details.trim(),
+    });
+  }
+
+  static Future<void> blockUser(String userId) async {
+    await _post('/safety/block', {'userId': userId});
+  }
+
+  static Future<List<Map<String, dynamic>>> iceServers() async {
+    final res = await _get('/calls/ice');
+    return (res['iceServers'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
+  }
+
+  static Future<({String url, String token})> browserSession() async {
+    final res = await _post('/browser/session');
+    return (url: (res['url'] as String?) ?? '', token: (res['token'] as String?) ?? '');
+  }
+
+  static Future<void> registerFcmToken(String token) async {
+    await _post('/push/fcm', {'token': token, 'platform': 'android'});
+  }
+}
+

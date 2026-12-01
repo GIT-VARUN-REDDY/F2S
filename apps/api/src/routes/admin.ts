@@ -2,17 +2,22 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { idSchema } from '@f2s/shared';
 import { destroyAssets, signedPrivateUrl } from '../config/cloudinary';
+import { logger } from '../config/logger';
 import { asyncHandler, notFound } from '../lib/errors';
 import { notify } from '../lib/notify';
 import { toLite } from '../lib/serialize';
 import { requireAdmin, requireAuth } from '../middleware/auth';
+import { adminLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { Report } from '../models/Social';
 import { User } from '../models/User';
 
 /** Minimal moderation surface: selfie verification queue and the open-report queue. */
 export const adminRouter = Router();
-adminRouter.use(requireAuth, requireAdmin);
+adminRouter.use(requireAuth, requireAdmin, adminLimiter, (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
 
 adminRouter.get(
   '/analytics',
@@ -95,11 +100,21 @@ adminRouter.post(
     await user.save();
     if (selfie) void destroyAssets([selfie], 'image', 'authenticated');
 
+    logger.warn({ adminId: String(req.user!._id), action: approve ? 'verification_approve' : 'verification_reject', targetUserId: userId, ip: req.ip }, 'admin verification review');
+
     await notify(user._id, 'system', {
       data: {
         message: approve
           ? 'You are verified. Your profile now shows the verified badge.'
           : 'We could not verify your selfie. You can try again from your profile.',
+      },
+      push: {
+        title: approve ? 'Verification approved' : 'Verification update',
+        body: approve ? 'Your profile now displays the verified badge.' : 'We could not verify your selfie. Try again in Settings.',
+        url: '/profile',
+        tag: 'verification',
+        channelId: 'general',
+        data: { type: 'system' },
       },
     });
     res.json({ ok: true });
@@ -139,6 +154,7 @@ adminRouter.post(
     const report = await Report.findOneAndUpdate({ _id: id, status: 'open' }, { $set: { status: 'reviewed' } });
     if (!report) throw notFound('Report not found');
     if (hideTarget) await User.updateOne({ _id: report.target }, { $set: { discoverable: false } });
+    logger.warn({ adminId: String(req.user!._id), action: 'report_review', reportId: id, hideTarget, targetUserId: String(report.target), ip: req.ip }, 'admin report review');
     res.json({ ok: true });
   }),
 );

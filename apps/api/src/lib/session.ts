@@ -16,22 +16,25 @@ const base: CookieOptions = {
 
 const DAY = 86_400_000;
 
-export function setAccessCookie(res: Response, userId: string) {
-  res.cookie(ACCESS_COOKIE, signAccessToken(userId), { ...base, path: '/', maxAge: env.REFRESH_TTL_DAYS * DAY });
+export function setAccessCookie(res: Response, userId: string): string {
+  const accessToken = signAccessToken(userId);
+  res.cookie(ACCESS_COOKIE, accessToken, { ...base, path: '/', maxAge: env.REFRESH_TTL_DAYS * DAY });
+  return accessToken;
 }
 
-/** Creates a refresh token row and sets both auth cookies. */
+/** Creates a refresh token row, sets auth cookies, and returns raw tokens for mobile Bearer clients. */
 export async function startSession(req: Request, res: Response, userId: string) {
-  const token = randomToken();
+  const refreshToken = randomToken();
   await RefreshToken.create({
     user: userId,
-    tokenHash: sha256(token),
+    tokenHash: sha256(refreshToken),
     expiresAt: new Date(Date.now() + env.REFRESH_TTL_DAYS * DAY),
     userAgent: req.get('user-agent')?.slice(0, 300),
     ip: req.ip,
   });
-  setAccessCookie(res, userId);
-  res.cookie(REFRESH_COOKIE, token, { ...base, path: '/api/auth', maxAge: env.REFRESH_TTL_DAYS * DAY });
+  const accessToken = setAccessCookie(res, userId);
+  res.cookie(REFRESH_COOKIE, refreshToken, { ...base, path: '/api/auth', maxAge: env.REFRESH_TTL_DAYS * DAY });
+  return { accessToken, refreshToken };
 }
 
 export function clearSessionCookies(res: Response) {

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { CallEndReason, CallMode } from '@f2s/shared';
 import { postSystemMessage } from '../lib/messages';
+import { sendPush } from '../lib/push';
+import { User } from '../models/User';
 import { emitToPair, emitToUser, isUserOnline, onPairEnded, type PairzeeServer } from './bus';
 import { pairCtx, pairIdOf, userRoom, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
@@ -114,7 +116,14 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         const parsed = z.object({ mode: z.enum(['audio', 'video']) }).safeParse(raw);
         if (!parsed.success) return fail(ack, 'Invalid call');
         if (calls.has(ctx.pairId)) return fail(ack, 'A call is already in progress');
-        if (!(await isUserOnline(ctx.partnerId))) return fail(ack, 'Your pair is offline right now');
+        const online = await isUserOnline(ctx.partnerId);
+        if (!online) {
+          const target = await User.findById(ctx.partnerId).select('+fcmTokens +pushSubscriptions settings').lean();
+          const canWake = Boolean(
+            target && !target.settings?.dnd && ((target.fcmTokens?.length ?? 0) > 0 || (target.pushSubscriptions?.length ?? 0) > 0),
+          );
+          if (!canWake) return fail(ack, 'Your pair is offline right now');
+        }
 
         const call: Call = {
           mode: parsed.data.mode,
@@ -128,6 +137,17 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         calls.set(ctx.pairId, call);
 
         emitToUser(ctx.partnerId, 'call:incoming', { mode: call.mode, from: ctx.userId });
+        if (!online) {
+          const caller = await User.findById(ctx.userId).select('name').lean();
+          void sendPush(ctx.partnerId, {
+            title: `${caller?.name ?? 'Your pair'} is ${call.mode === 'video' ? 'video ' : ''}calling`,
+            body: 'Open Pairzee to answer.',
+            url: '/pair',
+            tag: 'call',
+            channelId: 'calls',
+            data: { type: 'call', mode: call.mode, from: ctx.userId, pairId: ctx.pairId },
+          }).catch(() => undefined);
+        }
         succeed(ack);
       },
       1,

@@ -22,6 +22,7 @@ import { oid } from '../lib/ids';
 import { notify } from '../lib/notify';
 import { coordsOf } from '../lib/serialize';
 import { requireAuth, requireOnboarded } from '../middleware/auth';
+import { swipeLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { Swipe } from '../models/Social';
 import { User } from '../models/User';
@@ -111,6 +112,7 @@ discoverRouter.get(
 /** Skip, wave or heart. Waves and hearts notify the other person once. */
 discoverRouter.post(
   '/swipe',
+  swipeLimiter,
   validate(swipeSchema),
   asyncHandler(async (req, res) => {
     const viewer = req.user!;
@@ -134,10 +136,12 @@ discoverRouter.post(
         actorId: viewer._id,
         data: { reaction },
         push: {
-          title: reaction === 'heart' ? `${viewer.name} sent you a heart 💜` : `${viewer.name} waved at you 👋`,
-          body: 'Open Pairzee to say hi.',
+          title: reaction === 'heart' ? `${viewer.name} sent you a heart` : `${viewer.name} waved at you`,
+          body: 'Open Pairzee to view their profile.',
           url: '/discover',
           tag: 'reaction',
+          channelId: 'reactions',
+          data: { type: 'reaction', reaction, actorId: String(viewer._id) },
         },
       });
     }

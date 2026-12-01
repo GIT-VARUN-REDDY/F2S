@@ -1,0 +1,312 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/api_client.dart';
+import '../../core/app_state.dart';
+import '../../core/models.dart';
+import '../../theme/pairzee_theme.dart';
+import 'browser_tab.dart';
+import 'chat_sheet.dart';
+import 'games_hub.dart';
+import 'watch_tab.dart';
+import 'whiteboard_tab.dart';
+
+class PairSpaceScreen extends StatefulWidget {
+  const PairSpaceScreen({super.key, required this.appState, required this.onStartCall});
+  final AppState appState;
+  final void Function(String mode) onStartCall;
+
+  @override
+  State<PairSpaceScreen> createState() => _PairSpaceScreenState();
+}
+
+class _PairSpaceScreenState extends State<PairSpaceScreen> {
+  final List<({String id, String emoji})> _bursts = [];
+  StreamSubscription? _burstSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _burstSub = widget.appState.onEmojiBurst.listen((raw) {
+      if (!mounted) return;
+      final id = '${raw['id'] ?? DateTime.now().microsecondsSinceEpoch}';
+      final emoji = '${raw['emoji'] ?? '❤️'}';
+      setState(() => _bursts.add((id: id, emoji: emoji)));
+      Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _bursts.removeWhere((b) => b.id == id));
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _burstSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _confirmUnpair() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('End this pair?'),
+        content: const Text('This closes your Pair Space and wipes chat history for both of you.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Unpair')),
+        ],
+      ),
+    );
+    if (yes == true) {
+      await ApiClient.unpair();
+      await widget.appState.refreshSession();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final me = widget.appState.user!;
+    final pair = widget.appState.pair;
+
+    if (pair == null) {
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: Center(
+          child: LiquidGlassCard(
+            strong: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_outline_rounded, size: 44),
+                const SizedBox(height: 12),
+                Text('Your Pair Space is locked', style: Theme.of(context).textTheme.headlineMedium),
+                const SizedBox(height: 8),
+                Text(
+                  'Meet someone in Discover or accept a pair request from your notification bell to unlock your shared space.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.ink2),
+                ),
+                const SizedBox(height: 16),
+                PairzeeGradientButton(label: 'Go to Discover', onPressed: () => widget.appState.setTab(0)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final partner = pair.partner;
+    final partnerMood = kMoods.where((m) => m.id == partner.mood).firstOrNull;
+    final tabIdx = widget.appState.pairSubTab;
+
+    return Stack(
+      children: [
+        ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
+          children: [
+            LiquidGlassCard(
+              strong: true,
+              radius: 26,
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 78,
+                        height: 44,
+                        child: Stack(
+                          children: [
+                            Positioned(left: 0, child: AvatarBadge(name: me.name, photoUrl: me.photos.firstOrNull?.thumb, size: 42)),
+                            Positioned(
+                              left: 30,
+                              child: AvatarBadge(
+                                name: partner.name,
+                                photoUrl: partner.photos.firstOrNull?.thumb,
+                                size: 42,
+                                isOnline: partner.isOnline,
+                                showPresence: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${me.name.split(' ').first} & ${partner.name.split(' ').first}',
+                              style: GoogleFonts.bricolageGrotesque(fontSize: 17, fontWeight: FontWeight.w800),
+                            ),
+                            Text(
+                              partnerMood != null
+                                  ? '${partnerMood.emoji} ${partnerMood.label}'
+                                  : (partner.isOnline ? 'Online now' : 'Offline'),
+                              style: TextStyle(fontSize: 12, color: c.ink3),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton.filledTonal(
+                        onPressed: () => widget.onStartCall('audio'),
+                        icon: const Icon(Icons.call_rounded, size: 19),
+                        tooltip: 'Voice call',
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton.filledTonal(
+                        onPressed: () => widget.onStartCall('video'),
+                        icon: const Icon(Icons.videocam_rounded, size: 19),
+                        tooltip: 'Video call',
+                      ),
+                      PopupMenuButton<String>(
+                        onSelected: (v) async {
+                          if (v == 'unpair') await _confirmUnpair();
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'unpair', child: Text('End pair')),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  // Emoji burst quick bar + scoreboard
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: kEmojiBursts
+                                .map(
+                                  (e) => GestureDetector(
+                                    onTap: () => widget.appState.socket?.emit('emoji:send', {'emoji': e}),
+                                    child: Container(
+                                      margin: const EdgeInsets.only(right: 6),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                      decoration: BoxDecoration(color: c.glass2, borderRadius: BorderRadius.circular(99), border: Border.all(color: c.edge)),
+                                      child: Text(e, style: const TextStyle(fontSize: 15)),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${pair.stats.myWins}:${pair.stats.partnerWins}',
+                        style: TextStyle(fontWeight: FontWeight.w800, color: c.tide, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 4-tab Pair Space selector: Games, Browser, Draw, Watch
+            LiquidGlassCard(
+              radius: 99,
+              padding: const EdgeInsets.all(5),
+              child: Row(
+                children: [
+                  for (final entry in [(0, 'Games'), (1, 'Browser'), (2, 'Draw'), (3, 'Watch')])
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => widget.appState.setPairSubTab(entry.$1),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(99),
+                            gradient: tabIdx == entry.$1 ? c.brandGrad : null,
+                          ),
+                          child: Text(
+                            entry.$2,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: tabIdx == entry.$1 ? c.onAccent : c.ink2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (tabIdx == 0)
+              GamesHub(appState: widget.appState)
+            else if (tabIdx == 1)
+              SharedBrowserTab(appState: widget.appState)
+            else if (tabIdx == 2)
+              WhiteboardTab(appState: widget.appState)
+            else
+              WatchTab(appState: widget.appState),
+          ],
+        ),
+
+        // Floating Emoji Bursts
+        ..._bursts.map(
+          (b) => Positioned(
+            right: 28,
+            bottom: 92,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 1400),
+              builder: (_, v, __) => Transform.translate(
+                offset: Offset(-v * 20, -v * 180),
+                child: Opacity(opacity: (1 - v).clamp(0.0, 1.0), child: Text(b.emoji, style: const TextStyle(fontSize: 34))),
+              ),
+            ),
+          ),
+        ),
+
+        // Floating Chat FAB
+        Positioned(
+          right: 16,
+          bottom: 14,
+          child: GestureDetector(
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => ChatSheet(appState: widget.appState),
+            ),
+            child: Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: c.brandGrad,
+                boxShadow: [BoxShadow(color: c.cross.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 6))],
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Center(child: Icon(Icons.chat_bubble_rounded, color: c.onAccent, size: 25)),
+                  if (widget.appState.unreadChat > 0)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(color: c.ember, borderRadius: BorderRadius.circular(99)),
+                        child: Text('${widget.appState.unreadChat}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+

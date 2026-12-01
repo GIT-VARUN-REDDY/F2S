@@ -61,9 +61,12 @@ export default defineConfig(({ mode }) => {
         '/socket.io': { target: api, ws: true, changeOrigin: true },
       },
     },
+    esbuild: mode === 'production' ? { drop: ['debugger'] } : undefined,
     build: {
       target: 'es2022',
-      sourcemap: true,
+      minify: 'esbuild',
+      cssMinify: true,
+      sourcemap: false,
       rollupOptions: {
         output: {
           manualChunks: { react: ['react', 'react-dom'], socket: ['socket.io-client'] },

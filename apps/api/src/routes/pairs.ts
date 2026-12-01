@@ -7,6 +7,7 @@ import { notify } from '../lib/notify';
 import { acceptRequest, endPair, serializePair } from '../lib/pairing';
 import { toLite } from '../lib/serialize';
 import { requireAuth, requireOnboarded } from '../middleware/auth';
+import { antiBotGuard } from '../middleware/antiBot';
 import { pairRequestLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { Notification } from '../models/Content';
@@ -78,6 +79,7 @@ pairsRouter.post(
   '/requests',
   requireOnboarded,
   pairRequestLimiter,
+  antiBotGuard,
   validate(pairRequestSchema),
   asyncHandler(async (req, res) => {
     const user = req.user!;
@@ -118,8 +120,10 @@ pairsRouter.post(
       push: {
         title: `${user.name} wants to pair with you`,
         body: message || 'Open Pairzee to accept or decline.',
-        url: '/',
+        url: '/discover',
         tag: 'pair-request',
+        channelId: 'pair_requests',
+        data: { type: 'pair_request', requestId: String(created._id), actorId: me },
       },
     });
     res.status(201).json({ paired: false, requestId: String(created._id) });

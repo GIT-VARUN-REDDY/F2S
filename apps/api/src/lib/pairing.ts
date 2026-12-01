@@ -87,7 +87,14 @@ export async function acceptRequest(requestId: string, acceptorId: string) {
     await notify(req.from, 'pair_accepted', {
       actorId: acceptorId,
       data: { pairId: String(pair._id) },
-      push: { title: "It's a pair! 🎉", body: 'Your request was accepted. Say hello!', url: '/pair', tag: 'pair' },
+      push: {
+        title: "It's a pair!",
+        body: 'Your pair request was accepted. Open Pairzee to say hello.',
+        url: '/pair',
+        tag: 'pair',
+        channelId: 'pair_requests',
+        data: { type: 'pair_accepted', pairId: String(pair._id), actorId: acceptorId },
+      },
     });
     return pair;
   } catch (err) {
@@ -115,7 +122,18 @@ export async function endPair(pairId: Types.ObjectId | string, byUserId: string 
     emitToUser(id, 'pair:ended', { by: byUserId });
     leavePairRoom(id, String(pair._id));
     if (byUserId && id !== byUserId) {
-      await notify(id, 'unpaired', { actorId: byUserId, data: { pairId: String(pair._id) } });
+      await notify(id, 'unpaired', {
+        actorId: byUserId,
+        data: { pairId: String(pair._id) },
+        push: {
+          title: 'Pair ended',
+          body: 'Your pair ended the shared space.',
+          url: '/discover',
+          tag: 'unpaired',
+          channelId: 'general',
+          data: { type: 'unpaired' },
+        },
+      });
     }
   }
   return pair;

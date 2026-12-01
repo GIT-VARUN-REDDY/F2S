@@ -1,0 +1,431 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import '../../core/api_client.dart';
+import '../../core/app_state.dart';
+import '../../core/models.dart';
+import '../../theme/pairzee_theme.dart';
+
+class ChatSheet extends StatefulWidget {
+  const ChatSheet({super.key, required this.appState});
+  final AppState appState;
+
+  @override
+  State<ChatSheet> createState() => _ChatSheetState();
+}
+
+class _ChatSheetState extends State<ChatSheet> {
+  final List<ChatMessageDto> _messages = [];
+  final _ctrl = TextEditingController();
+  final _scroll = ScrollController();
+  final AudioRecorder _rec = AudioRecorder();
+  final AudioPlayer _player = AudioPlayer();
+
+  bool _loading = true;
+  bool _recording = false;
+  DateTime? _recStart;
+  bool _partnerTyping = false;
+  String? _playingId;
+  ChatMessageDto? _replyTo;
+  StreamSubscription? _s1, _s2, _s3, _s4, _s5;
+  Timer? _typingTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.appState.setChatOpen(true);
+    _load();
+    _s1 = widget.appState.onChatMessage.listen((m) {
+      if (!mounted) return;
+      setState(() {
+        final idx = m.clientId != null ? _messages.indexWhere((x) => x.clientId == m.clientId || x.id == m.id) : _messages.indexWhere((x) => x.id == m.id);
+        if (idx >= 0) {
+          _messages[idx] = m;
+        } else {
+          _messages.add(m);
+        }
+      });
+      _markRead();
+      _scrollBottom();
+    });
+    _s2 = widget.appState.onChatPatch.listen((raw) {
+      if (!mounted) return;
+      setState(() {
+        final idx = _messages.indexWhere((m) => m.id == raw['id']);
+        if (idx >= 0) {
+          final m = _messages[idx];
+          _messages[idx] = ChatMessageDto(
+            id: m.id,
+            pairId: m.pairId,
+            senderId: m.senderId,
+            kind: m.kind,
+            text: (raw['text'] as String?) ?? m.text,
+            createdAt: m.createdAt,
+            editedAt: raw['editedAt'] as String?,
+            media: m.media,
+            reactions: m.reactions,
+            replyTo: m.replyTo,
+          );
+        }
+      });
+    });
+    _s3 = widget.appState.onChatDelete.listen((raw) {
+      if (mounted) setState(() => _messages.removeWhere((m) => m.id == raw['id']));
+    });
+    _s4 = widget.appState.onChatReact.listen((raw) {
+      if (!mounted) return;
+      setState(() {
+        final idx = _messages.indexWhere((m) => m.id == raw['id']);
+        if (idx >= 0) {
+          final m = _messages[idx];
+          final nextReact = Map<String, String>.from(m.reactions);
+          final uid = '${raw['userId']}';
+          final em = '${raw['emoji']}';
+          if (nextReact[uid] == em) {
+            nextReact.remove(uid);
+          } else {
+            nextReact[uid] = em;
+          }
+          _messages[idx] = ChatMessageDto(
+            id: m.id,
+            pairId: m.pairId,
+            senderId: m.senderId,
+            kind: m.kind,
+            text: m.text,
+            createdAt: m.createdAt,
+            editedAt: m.editedAt,
+            media: m.media,
+            reactions: nextReact,
+            replyTo: m.replyTo,
+          );
+        }
+      });
+    });
+    _s5 = widget.appState.onTyping.listen((raw) {
+      if (!mounted) return;
+      if (raw['userId'] != widget.appState.user?.id) {
+        setState(() => _partnerTyping = raw['typing'] == true);
+      }
+    });
+    _player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playingId = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.appState.setChatOpen(false);
+    _s1?.cancel();
+    _s2?.cancel();
+    _s3?.cancel();
+    _s4?.cancel();
+    _s5?.cancel();
+    _typingTimer?.cancel();
+    _ctrl.dispose();
+    _scroll.dispose();
+    _rec.dispose();
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await ApiClient.chatMessages();
+      if (!mounted) return;
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(res.items.reversed);
+        _loading = false;
+      });
+      _markRead();
+      _scrollBottom();
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _markRead() {
+    final last = _messages.where((m) => m.senderId != null && m.senderId != widget.appState.user?.id).lastOrNull;
+    if (last != null) widget.appState.socket?.emit('chat:read', {'upTo': last.id});
+  }
+
+  void _scrollBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      }
+    });
+  }
+
+  void _sendPayload(Map<String, dynamic> payload) {
+    final sock = widget.appState.socket;
+    if (sock == null) return;
+    final reply = _replyTo == null
+        ? null
+        : {
+            'id': _replyTo!.id,
+            'senderId': _replyTo!.senderId,
+            'kind': _replyTo!.kind,
+            'text': _replyTo!.text.substring(0, _replyTo!.text.length.clamp(0, 120)),
+          };
+    setState(() => _replyTo = null);
+    sock.emitWithAck('chat:send', {
+      ...payload,
+      'clientId': '${DateTime.now().microsecondsSinceEpoch}',
+      if (reply != null) 'replyTo': reply,
+    }, ack: (_) {});
+  }
+
+  Future<void> _sendPhoto() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
+    if (x == null) return;
+    final dto = await ApiClient.uploadMedia(File(x.path), 'chat_image');
+    _sendPayload({
+      'kind': 'image',
+      'media': {'publicId': dto.publicId, 'width': dto.width, 'height': dto.height},
+    });
+  }
+
+  Future<void> _toggleRecord() async {
+    if (_recording) {
+      final path = await _rec.stop();
+      final dur = _recStart == null ? 1.0 : (DateTime.now().difference(_recStart!).inMilliseconds / 1000).clamp(0.5, 299.0);
+      setState(() => _recording = false);
+      if (path != null && path.isNotEmpty) {
+        final dto = await ApiClient.uploadMedia(File(path), 'chat_voice');
+        _sendPayload({
+          'kind': 'voice',
+          'media': {'publicId': dto.publicId, 'duration': dur},
+        });
+      }
+    } else {
+      if (!await _rec.hasPermission()) return;
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
+      setState(() {
+        _recording = true;
+        _recStart = DateTime.now();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final meId = widget.appState.user!.id;
+    final partnerName = widget.appState.pair?.partner.name ?? 'Partner';
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: LiquidGlassCard(
+        solid: true,
+        radius: 28,
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.78,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  AvatarBadge(
+                    name: partnerName,
+                    photoUrl: widget.appState.pair?.partner.photos.firstOrNull?.thumb,
+                    size: 36,
+                    isOnline: widget.appState.pair?.partner.isOnline,
+                    showPresence: true,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(partnerName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                        Text(_partnerTyping ? 'typing...' : ((widget.appState.pair?.partner.isOnline ?? false) ? 'Online' : 'Offline'), style: TextStyle(fontSize: 12, color: c.ink3)),
+                      ],
+                    ),
+                  ),
+                  IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+                ],
+              ),
+              const Divider(height: 16),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : ListView.builder(
+                        controller: _scroll,
+                        itemCount: _messages.length,
+                        itemBuilder: (_, i) {
+                          final m = _messages[i];
+                          final mine = m.senderId == meId;
+                          if (m.senderId == null || m.kind == 'system') {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Text(m.text, style: TextStyle(fontSize: 12, color: c.ink3)),
+                              ),
+                            );
+                          }
+                          final mediaUrl = m.media?['url'] as String?;
+                          return GestureDetector(
+                            onLongPress: () => showModalBottomSheet<void>(
+                              context: context,
+                              backgroundColor: Colors.transparent,
+                              builder: (ctx) => LiquidGlassCard(
+                                solid: true,
+                                margin: const EdgeInsets.all(12),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                      children: ['❤️', '😂', '🔥', '👍', '🎉']
+                                          .map((e) => TextButton(
+                                                onPressed: () {
+                                                  widget.appState.socket?.emit('chat:react', {'id': m.id, 'emoji': e});
+                                                  Navigator.pop(ctx);
+                                                },
+                                                child: Text(e, style: const TextStyle(fontSize: 22)),
+                                              ))
+                                          .toList(),
+                                    ),
+                                    ListTile(
+                                      leading: const Icon(Icons.reply_rounded),
+                                      title: const Text('Reply'),
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        setState(() => _replyTo = m);
+                                      },
+                                    ),
+                                    if (mine)
+                                      ListTile(
+                                        leading: const Icon(Icons.delete_outline_rounded),
+                                        title: const Text('Delete'),
+                                        onTap: () {
+                                          widget.appState.socket?.emit('chat:delete', {'id': m.id});
+                                          Navigator.pop(ctx);
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            child: Align(
+                              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                              child: Container(
+                                margin: const EdgeInsets.symmetric(vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+                                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
+                                decoration: BoxDecoration(
+                                  gradient: mine ? c.brandGrad : null,
+                                  color: mine ? null : c.glass2,
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (m.kind == 'image' && mediaUrl != null)
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.network(mediaUrl, width: 210, fit: BoxFit.cover),
+                                      )
+                                    else if (m.kind == 'voice' && mediaUrl != null)
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(),
+                                            icon: Icon(_playingId == m.id ? Icons.stop_rounded : Icons.play_arrow_rounded, color: mine ? c.onAccent : c.ink),
+                                            onPressed: () async {
+                                              if (_playingId == m.id) {
+                                                await _player.stop();
+                                                setState(() => _playingId = null);
+                                              } else {
+                                                await _player.play(UrlSource(mediaUrl));
+                                                setState(() => _playingId = m.id);
+                                              }
+                                            },
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text('Voice note', style: TextStyle(color: mine ? c.onAccent : c.ink, fontWeight: FontWeight.w600)),
+                                        ],
+                                      )
+                                    else
+                                      Text(
+                                        m.kind == 'game_invite' ? 'Game invite (${m.game?['type'] ?? 'game'})' : m.text,
+                                        style: TextStyle(color: mine ? c.onAccent : c.ink, fontWeight: mine ? FontWeight.w600 : FontWeight.w400),
+                                      ),
+                                    if (m.reactions.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Text(m.reactions.values.join(' '), style: const TextStyle(fontSize: 13)),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              if (_replyTo != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  color: c.glass,
+                  child: Row(
+                    children: [
+                      Expanded(child: Text('Replying to: ${_replyTo!.text}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+                      IconButton(icon: const Icon(Icons.close, size: 16), onPressed: () => setState(() => _replyTo = null)),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  IconButton(onPressed: _sendPhoto, icon: const Icon(Icons.photo_outlined)),
+                  IconButton(
+                    onPressed: _toggleRecord,
+                    icon: Icon(_recording ? Icons.stop_circle_rounded : Icons.mic_none_rounded, color: _recording ? c.danger : c.ink2),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _ctrl,
+                      onChanged: (v) {
+                        widget.appState.socket?.emit('chat:typing', {'typing': v.isNotEmpty});
+                        _typingTimer?.cancel();
+                        _typingTimer = Timer(const Duration(seconds: 2), () => widget.appState.socket?.emit('chat:typing', {'typing': false}));
+                      },
+                      decoration: InputDecoration(
+                        hintText: _recording ? 'Recording voice note...' : 'Message...',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filled(
+                    onPressed: () {
+                      final txt = _ctrl.text.trim();
+                      if (txt.isEmpty) return;
+                      _ctrl.clear();
+                      widget.appState.socket?.emit('chat:typing', {'typing': false});
+                      _sendPayload({'kind': 'text', 'text': txt});
+                    },
+                    icon: const Icon(Icons.send_rounded),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+

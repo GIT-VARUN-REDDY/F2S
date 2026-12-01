@@ -5,7 +5,8 @@ export default defineConfig({
   format: ['esm'],
   target: 'node20',
   platform: 'node',
-  sourcemap: true,
+  sourcemap: false,
+  minify: true,
   clean: true,
   // The shared workspace package ships TypeScript source, so it must be bundled.
   noExternal: ['@f2s/shared'],
