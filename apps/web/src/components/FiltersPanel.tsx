@@ -75,7 +75,7 @@ export function FiltersPanel({ value, onChange, locationMissing }: Props) {
           ))}
         </div>
         <span className="field__hint">
-          {value.gender.length ? 'This replaces "I want to meet" on your profile.' : 'Empty uses the "I want to meet" saved on your profile.'}
+          {value.gender.length ? 'Only these genders.' : 'Empty shows everyone unpaired.'}
         </span>
       </Field>
 

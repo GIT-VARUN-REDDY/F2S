@@ -54,9 +54,10 @@ export async function buildEligibleFilter(
     pairId: null,
   };
 
-  const wanted = f.gender?.length ? f.gender : viewer.lookingFor;
-  if (wanted?.length) filter.gender = { $in: wanted };
-  if (viewer.gender) filter.lookingFor = viewer.gender;
+  // Every unpaired person is in Find Pair. Gender narrows the deck only when the viewer
+  // picks chips in the filter panel; the "I want to meet" lists are no longer a mutual
+  // gate, because that hid people who simply had not ticked the viewer's gender.
+  if (f.gender?.length) filter.gender = { $in: f.gender };
 
   if (f.ageMin !== undefined || f.ageMax !== undefined) {
     const { gte, lte } = dobBoundsForAges(f.ageMin ?? 18, f.ageMax ?? 80);

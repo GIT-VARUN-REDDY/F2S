@@ -270,8 +270,8 @@ export default function Discover() {
               }
             >
               {isDefault(applied)
-                ? 'New people join every day. Check back soon, or send a wave to someone you skipped. Matching is mutual: you only appear to people whose "I want to meet" includes you.'
-                : 'Try widening the age range or removing a filter. You only see people whose "I want to meet" includes your gender.'}
+                ? 'New people join every day, and everyone who is unpaired shows up here. Check back soon, or undo a skip.'
+                : 'Try widening the age range or removing a filter. Only the filters you picked here narrow this list.'}
             </Empty>
           ) : (
             <>
