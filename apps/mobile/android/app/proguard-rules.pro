@@ -8,15 +8,20 @@
 -keep class io.flutter.plugins.** { *; }
 -keep class io.flutter.embedding.** { *; }
 
-# Keep AndroidX Security Crypto / Tink & FlutterSecureStorage
+# Keep AndroidX Startup, ProfileInstaller & Security Crypto / Tink
+-keep class androidx.startup.** { *; }
+-keep class androidx.profileinstaller.** { *; }
 -keep class com.google.crypto.tink.** { *; }
 -keep class androidx.security.crypto.** { *; }
 -keep class com.it_nomads.fluttersecurestorage.** { *; }
 -dontwarn com.google.crypto.tink.**
 
-# Keep WebRTC native JNI hooks
+# Keep WebRTC, Audio, Record & Plugin JNI hooks
 -keep class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
+-keep class com.cloudwebrtc.** { *; }
+-keep class com.llfbandit.** { *; }
+-keep class xyz.luan.** { *; }
 
 # Keep Firebase Messaging & Google Sign-In classes
 -keep class com.google.firebase.** { *; }

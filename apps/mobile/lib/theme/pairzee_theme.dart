@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class PairzeeColors {
   final bool isDark;
@@ -123,11 +122,11 @@ class PairzeeColors {
 ThemeData buildPairzeeTheme(Brightness brightness) {
   final c = brightness == Brightness.dark ? PairzeeColors.dark : PairzeeColors.light;
   final base = brightness == Brightness.dark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
-  final bodyTheme = GoogleFonts.figtreeTextTheme(base.textTheme).apply(
+  final bodyTheme = base.textTheme.apply(
     bodyColor: c.ink,
     displayColor: c.ink,
   );
-  final displayStyle = GoogleFonts.bricolageGrotesque(color: c.ink, fontWeight: FontWeight.w700);
+  final displayStyle = TextStyle(color: c.ink, fontWeight: FontWeight.w800);
 
   return base.copyWith(
     scaffoldBackgroundColor: c.bg,

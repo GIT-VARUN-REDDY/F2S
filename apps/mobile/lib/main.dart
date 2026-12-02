@@ -13,26 +13,36 @@ import 'theme/pairzee_theme.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
-  state.boot();
   runApp(PairzeeApp(appState: state));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    state.boot();
+  });
 }
 
-class PairzeeApp extends StatelessWidget {
+class PairzeeApp extends StatefulWidget {
   const PairzeeApp({super.key, required this.appState});
   final AppState appState;
 
   @override
+  State<PairzeeApp> createState() => _PairzeeAppState();
+}
+
+class _PairzeeAppState extends State<PairzeeApp> {
+  late final ThemeData _lightTheme = buildPairzeeTheme(Brightness.light);
+  late final ThemeData _darkTheme = buildPairzeeTheme(Brightness.dark);
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: appState,
+      animation: widget.appState,
       builder: (context, _) => MaterialApp(
         title: 'Pairzee',
         debugShowCheckedModeBanner: false,
-        themeMode: appState.themeMode,
-        theme: buildPairzeeTheme(Brightness.light),
-        darkTheme: buildPairzeeTheme(Brightness.dark),
+        themeMode: widget.appState.themeMode,
+        theme: _lightTheme,
+        darkTheme: _darkTheme,
         home: LiquidBackdrop(
-          child: _RootGate(appState: appState),
+          child: _RootGate(appState: widget.appState),
         ),
       ),
     );
