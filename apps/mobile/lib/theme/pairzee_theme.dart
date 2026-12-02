@@ -281,6 +281,7 @@ class _BackdropPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
     final rect = Offset.zero & size;
     final basePaint = Paint()
       ..shader = LinearGradient(
@@ -335,7 +336,8 @@ class _BackdropPainter extends CustomPainter {
     // Smooth crossing ribbons
     final p1 = Path()..moveTo(0, h * 0.44 + math.sin(t) * 28);
     final p2 = Path()..moveTo(0, h * 0.56 - math.sin(t) * 28);
-    for (double x = 0; x <= w; x += w / 6) {
+    for (var i = 0; i <= 6; i++) {
+      final x = (w * i) / 6.0;
       p1.lineTo(x, h * 0.44 + math.sin(t + (x / w) * math.pi * 2.0) * 32);
       p2.lineTo(x, h * 0.56 + math.cos(t + (x / w) * math.pi * 2.0) * 32);
     }
