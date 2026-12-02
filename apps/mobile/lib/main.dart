@@ -85,9 +85,12 @@ class _RootGateState extends State<_RootGate> {
 
   @override
   Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
-    final sec = widget.appState.securityReport;
-    if (sec != null && !sec.passed) {
+    return AnimatedBuilder(
+      animation: widget.appState,
+      builder: (context, _) {
+        final c = PairzeeColors.of(context);
+        final sec = widget.appState.securityReport;
+        if (sec != null && !sec.passed) {
       return Scaffold(
         backgroundColor: Colors.transparent,
         body: Center(
@@ -144,10 +147,12 @@ class _RootGateState extends State<_RootGate> {
     }
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 220),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       child: screen,
+    );
+      },
     );
   }
 }

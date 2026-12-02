@@ -79,36 +79,30 @@ class AppState extends ChangeNotifier {
 
   Future<void> boot() async {
     try {
-      await Future.wait([
-        AppConfig.load(),
-        AppConfig.loadThemePref().then((t) {
-          themeMode = t == 'dark' ? ThemeMode.dark : ThemeMode.light;
-        }),
-        ApiClient.loadTokens(),
-      ]).timeout(const Duration(milliseconds: 1200));
-
-      if (ApiClient.hasSession) {
-        final prefs = await SharedPreferences.getInstance().timeout(const Duration(milliseconds: 500));
-        final raw = prefs.getString(_cachedUserKey);
-        if (raw != null && raw.isNotEmpty) {
-          try {
-            user = UserMe.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-            if (user?.pairId != null && activeTab == 0) activeTab = 1;
-          } catch (_) {}
-        }
+      final prefs = await SharedPreferences.getInstance().timeout(const Duration(milliseconds: 300));
+      final t = prefs.getString('pairzee.theme_mode');
+      themeMode = t == 'dark' ? ThemeMode.dark : ThemeMode.light;
+      final raw = prefs.getString(_cachedUserKey);
+      if (raw != null && raw.isNotEmpty) {
+        try {
+          user = UserMe.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+          if (user?.pairId != null && activeTab == 0) activeTab = 1;
+        } catch (_) {}
       }
     } catch (_) {
-      // Never block app launch if local storage or keystore throws/times out.
+      // Never block opening frame if storage is slow.
     } finally {
       booted = true;
       notifyListeners();
     }
 
-    // Run non-blocking background initialization so opening screen is instant.
+    // Load Keystore tokens, integrity check, FCM, and live session in the background.
     unawaited(_backgroundBoot());
   }
 
   Future<void> _backgroundBoot() async {
+    await AppConfig.load().catchError((_) {});
+    await ApiClient.loadTokens();
     final sec = await SecurityGuard.verifyAppIntegrity();
     securityReport = sec;
     if (!sec.passed) {
@@ -118,6 +112,11 @@ class AppState extends ChangeNotifier {
     unawaited(PushService.init());
     if (ApiClient.hasSession) {
       await refreshSession();
+    } else if (user != null) {
+      // Cached user existed but Keystore has no valid token -> return cleanly to Auth.
+      user = null;
+      pair = null;
+      notifyListeners();
     }
   }
 
