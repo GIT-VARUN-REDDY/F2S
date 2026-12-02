@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/api_client.dart';
 import 'core/app_state.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/calls/call_overlay.dart';
@@ -64,7 +65,7 @@ class _RootGateState extends State<_RootGate> {
       if (_pageCtrl.hasClients) {
         _pageCtrl.animateToPage(
           target,
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 280),
           curve: Curves.easeOutCubic,
         );
       }
@@ -98,7 +99,7 @@ class _RootGateState extends State<_RootGate> {
                   Text('Build Verification Failed', style: Theme.of(context).textTheme.headlineMedium),
                   const SizedBox(height: 8),
                   Text(
-                    'Please install the official Pairzee release from pairzee.',
+                    'Please install the official Pairzee release.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.ink2),
                   ),
@@ -117,16 +118,9 @@ class _RootGateState extends State<_RootGate> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
-                child: const Center(
-                  child: Text('P', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 30)),
-                ),
-              ),
+              const PairzeeLogo(height: 44),
               const SizedBox(height: 18),
-              const ShimmerBox(width: 140, height: 14, radius: 99),
+              const ShimmerBox(width: 140, height: 12, radius: 99),
             ],
           ),
         ),
@@ -144,26 +138,17 @@ class _RootGateState extends State<_RootGate> {
         Scaffold(
           backgroundColor: Colors.transparent,
           appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(66),
+            preferredSize: const Size.fromHeight(64),
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
                 child: LiquidGlassCard(
-                  radius: 99,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  radius: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   child: Row(
                     children: [
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
-                        child: const Center(
-                          child: Text('P', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 16)),
-                        ),
-                      ),
-                      const SizedBox(width: 9),
-                      Text('Pairzee', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                      const PairzeeLogo(height: 24),
                       const Spacer(),
                       SpringTap(
                         onTap: () => widget.appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
@@ -172,7 +157,7 @@ class _RootGateState extends State<_RootGate> {
                           child: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20, color: c.ink2),
                         ),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 2),
                       SpringTap(
                         onTap: () => showNotificationsSheet(context, widget.appState),
                         child: Padding(
@@ -198,6 +183,27 @@ class _RootGateState extends State<_RootGate> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 4),
+                      PopupMenuButton<String>(
+                        offset: const Offset(0, 46),
+                        onSelected: (v) async {
+                          if (v == 'profile') {
+                            widget.appState.setTab(2);
+                          } else if (v == 'dnd') {
+                            final next = await ApiClient.setSettings(dnd: !u.dnd);
+                            widget.appState.setUser(next);
+                          } else if (v == 'logout') {
+                            await widget.appState.logout();
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(value: 'profile', child: Text('Profile & Settings')),
+                          PopupMenuItem(value: 'dnd', child: Text(u.dnd ? 'Turn off Do Not Disturb' : 'Do Not Disturb')),
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(value: 'logout', child: Text('Sign out')),
+                        ],
+                        child: AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 34),
+                      ),
                     ],
                   ),
                 ),
@@ -219,31 +225,37 @@ class _RootGateState extends State<_RootGate> {
           bottomNavigationBar: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
               child: LiquidGlassCard(
-                radius: 99,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                solid: true,
+                radius: 34,
+                padding: const EdgeInsets.all(6),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _NavPill(
-                      icon: Icons.explore_rounded,
-                      label: 'Discover',
-                      active: tab == 0,
-                      onTap: () => widget.appState.setTab(0),
+                    Expanded(
+                      child: _WebTabItem(
+                        icon: Icons.explore_rounded,
+                        label: 'Find Pair',
+                        active: tab == 0,
+                        onTap: () => widget.appState.setTab(0),
+                      ),
                     ),
-                    _NavPill(
-                      icon: Icons.favorite_rounded,
-                      label: 'Pair Space',
-                      active: tab == 1,
-                      dot: widget.appState.pair != null,
-                      onTap: () => widget.appState.setTab(1),
+                    Expanded(
+                      child: _WebTabItem(
+                        icon: Icons.link_rounded,
+                        label: 'Pair Space',
+                        active: tab == 1,
+                        dot: widget.appState.pair != null,
+                        onTap: () => widget.appState.setTab(1),
+                      ),
                     ),
-                    _NavPill(
-                      icon: Icons.person_rounded,
-                      label: 'Profile',
-                      active: tab == 2,
-                      onTap: () => widget.appState.setTab(2),
+                    Expanded(
+                      child: _WebTabItem(
+                        icon: Icons.person_rounded,
+                        label: 'Profile',
+                        active: tab == 2,
+                        onTap: () => widget.appState.setTab(2),
+                      ),
                     ),
                   ],
                 ),
@@ -257,8 +269,15 @@ class _RootGateState extends State<_RootGate> {
   }
 }
 
-class _NavPill extends StatelessWidget {
-  const _NavPill({required this.icon, required this.label, required this.active, required this.onTap, this.dot = false});
+class _WebTabItem extends StatelessWidget {
+  const _WebTabItem({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+    this.dot = false,
+  });
+
   final IconData icon;
   final String label;
   final bool active;
@@ -273,31 +292,39 @@ class _NavPill extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+        height: 52,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(99),
-          gradient: active ? c.brandGrad : null,
-          boxShadow: active
-              ? [BoxShadow(color: c.ember.withValues(alpha: 0.30), blurRadius: 12, offset: const Offset(0, 4))]
-              : null,
+          borderRadius: BorderRadius.circular(26),
+          gradient: active ? c.activePillGrad : null,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            Icon(icon, size: 19, color: active ? Colors.white : c.ink3),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                color: active ? Colors.white : c.ink3,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 21, color: active ? c.activePillInk : c.ink3),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                    color: active ? c.activePillInk : c.ink3,
+                  ),
+                ),
+              ],
             ),
-            if (dot) ...[
-              const SizedBox(width: 5),
-              Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: active ? Colors.white : c.ok)),
-            ],
+            if (dot)
+              Positioned(
+                top: 8,
+                right: 26,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: c.ok),
+                ),
+              ),
           ],
         ),
       ),

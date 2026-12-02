@@ -1,14 +1,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/config.dart';
 import '../../core/models.dart';
-import '../../core/security_guard.dart';
 import '../../theme/pairzee_theme.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -37,7 +35,6 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void initState() {
     super.initState();
-    SecurityGuard.setSecureScreen(true);
     _loadGoogleConfig();
   }
 
@@ -52,7 +49,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
-    SecurityGuard.setSecureScreen(false);
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passCtrl.dispose();
@@ -128,25 +124,63 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _forgotPassword() async {
     final ctrl = TextEditingController(text: _emailCtrl.text);
-    final email = await showDialog<String>(
+    final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Reset password'),
         content: TextField(controller: ctrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
         actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, '__token__'), child: const Text('Have a token?')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Send link')),
         ],
       ),
     );
     ctrl.dispose();
-    if (email == null || email.trim().isEmpty) return;
+    if (res == '__token__') {
+      await _resetWithTokenDialog();
+      return;
+    }
+    if (res == null || res.trim().isEmpty) return;
     try {
-      final msg = await ApiClient.forgotPassword(email);
+      final msg = await ApiClient.forgotPassword(res);
       if (mounted) setState(() => _info = msg);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     }
+  }
+
+  Future<void> _resetWithTokenDialog() async {
+    final tokCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Enter reset token'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: tokCtrl, decoration: const InputDecoration(labelText: 'Reset token')),
+            const SizedBox(height: 10),
+            TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Reset password')),
+        ],
+      ),
+    );
+    if (ok == true && tokCtrl.text.trim().isNotEmpty && passCtrl.text.isNotEmpty) {
+      try {
+        final msg = await ApiClient.resetPassword(tokCtrl.text, passCtrl.text);
+        if (mounted) setState(() => _info = msg);
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      }
+    }
+    tokCtrl.dispose();
+    passCtrl.dispose();
   }
 
   Future<void> _editServerDialog() async {
@@ -211,20 +245,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
-                              child: Center(
-                                child: Text('P', style: GoogleFonts.bricolageGrotesque(fontWeight: FontWeight.w800, color: c.onAccent, fontSize: 18)),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text('Pairzee', style: GoogleFonts.bricolageGrotesque(fontSize: 22, fontWeight: FontWeight.w800, color: c.ink)),
-                          ],
-                        ),
+                        const PairzeeLogo(height: 28),
                         Row(
                           children: [
                             IconButton(
@@ -421,7 +442,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _photos.addAll(u.photos);
     _lat = u.lat;
     _lng = u.lng;
+    _discoverable = u.discoverable;
   }
+
+  bool _discoverable = true;
 
   @override
   void dispose() {
@@ -499,6 +523,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         'bio': _bioCtrl.text.trim(),
         'city': _cityCtrl.text.trim(),
         'photos': _photos.map((p) => p.toInput()).toList(),
+        'discoverable': _discoverable,
         if (_lat != null && _lng != null) 'location': {'lat': _lat, 'lng': _lng},
       });
       widget.appState.needsDiscoverTutorial = true;
@@ -703,6 +728,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         onPressed: _busy ? null : _detectGps,
                         icon: const Icon(Icons.my_location_rounded),
                         label: Text(_lat != null ? 'Location pinned ✓' : 'Use my GPS location'),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Show me in Discover'),
+                        subtitle: const Text('You can pause this any time in Settings.'),
+                        value: _discoverable,
+                        onChanged: (v) => setState(() => _discoverable = v),
                       ),
                     ],
                     const SizedBox(height: 20),

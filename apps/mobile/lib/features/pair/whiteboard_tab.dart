@@ -38,7 +38,7 @@ class WhiteboardTab extends StatefulWidget {
 
 class _WhiteboardTabState extends State<WhiteboardTab> {
   final List<_Stroke> _strokes = [];
-  String _colorHex = '#46e3d2';
+  String _colorHex = '#ee4a73';
   double _size = 5;
   String _brush = 'pen';
   String _mode = 'stroke'; // 'stroke' | 'fill'

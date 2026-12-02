@@ -58,6 +58,17 @@ class PairzeeColors {
         stops: const [0.0, 0.54, 1.0],
       );
 
+  /// Exact web light-mode active nav/tab gradient (shell.css:250).
+  LinearGradient get activePillGrad => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isDark
+            ? [const Color(0x38FFFFFF), const Color(0x24FFFFFF)]
+            : const [Color(0xFFF4BEDE), Color(0xFFCDB9FA)],
+      );
+
+  Color get activePillInk => isDark ? ink : const Color(0xFF43264F);
+
   static const dark = PairzeeColors(
     isDark: true,
     bg: Color(0xFF0A0718),
@@ -83,25 +94,25 @@ class PairzeeColors {
 
   static const light = PairzeeColors(
     isDark: false,
-    bg: Color(0xFFFFF3F7),
-    bg2: Color(0xFFFBE7F2),
-    ink: Color(0xFF1D112B),
-    ink2: Color(0xCC1D112B),
-    ink3: Color(0x991D112B),
-    ink4: Color(0x661D112B),
-    tide: Color(0xFFFF7AA8),
+    bg: Color(0xFFF5F6FC),
+    bg2: Color(0xFFEAEDF9),
+    ink: Color(0xFF15133A),
+    ink2: Color(0xC715133A),
+    ink3: Color(0x9E15133A),
+    ink4: Color(0x6615133A),
+    tide: Color(0xFF7EE6DB),
     ember: Color(0xFFEE4A73),
-    cross: Color(0xFF8B5CF6),
+    cross: Color(0xFF6A55F5),
     onAccent: Colors.white,
-    glass: Color(0xCCFFFFFF),
-    glass2: Color(0xE6FFFFFF),
-    glass3: Color(0xF5FFFFFF),
-    glassSolid: Color(0xFAFFFFFF),
-    edge: Color(0xFFFFFFFF),
-    edgeStrong: Color(0x26EE4A73),
-    ok: Color(0xFF10B981),
-    warn: Color(0xFFD97706),
-    danger: Color(0xFFE11D48),
+    glass: Color(0xB8FFFFFF),
+    glass2: Color(0xD8FFFFFF),
+    glass3: Color(0xF0FFFFFF),
+    glassSolid: Color(0xF7FFFFFF),
+    edge: Color(0xE8FFFFFF),
+    edgeStrong: Color(0x2E15133A),
+    ok: Color(0xFF12A06A),
+    warn: Color(0xFFB97700),
+    danger: Color(0xFFD6264F),
   );
 
   static PairzeeColors of(BuildContext context) {
@@ -290,46 +301,59 @@ class _BackdropPainter extends CustomPainter {
 
     final w = size.width;
     final h = size.height;
-    final scale = c.isDark ? 0.92 : 1.0;
+    final approach = 0.5 + 0.5 * math.sin(t);
+
+    // Dual crossing silk ribbons matching LiquidBackground.tsx shader
+    final bandA = c.isDark ? const Color(0xFF46E3D2) : const Color(0xFF7EE6DB);
+    final bandX = c.isDark ? const Color(0xFF9A86FF) : const Color(0xFFB8ACFF);
+    final bandB = c.isDark ? const Color(0xFFFF7E95) : const Color(0xFFF7B4C6);
 
     drawLobe(
-      Offset(w * (0.18 + 0.08 * math.sin(t)), h * (0.16 + 0.05 * math.cos(t))),
-      w * 0.85,
-      c.ember,
-      (c.isDark ? 0.20 : 0.24) * scale,
+      Offset(w * (0.28 + 0.14 * approach), h * (0.30 + 0.08 * math.cos(t))),
+      w * 0.72,
+      bandA,
+      c.isDark ? 0.24 : 0.28,
     );
     drawLobe(
-      Offset(w * (0.84 + 0.06 * math.cos(t * 0.85)), h * (0.28 + 0.06 * math.sin(t))),
+      Offset(w * (0.72 - 0.14 * approach), h * (0.34 + 0.08 * math.sin(t))),
+      w * 0.72,
+      bandX,
+      c.isDark ? 0.26 : 0.30,
+    );
+    drawLobe(
+      Offset(w * (0.50 + 0.05 * math.sin(t * 0.6)), h * (0.58 + 0.06 * math.cos(t))),
       w * 0.78,
-      c.cross,
-      (c.isDark ? 0.22 : 0.16) * scale,
+      bandB,
+      (c.isDark ? 0.22 : 0.32) * (0.55 + 0.45 * approach),
     );
     drawLobe(
-      Offset(w * (0.45 + 0.08 * math.sin(t + 1.8)), h * (0.86 + 0.05 * math.cos(t))),
-      w * 0.82,
-      c.tide,
-      (c.isDark ? 0.16 : 0.22) * scale,
+      Offset(w * (0.18 + 0.06 * math.sin(t + 1.4)), h * 0.88),
+      w * 0.68,
+      bandB,
+      c.isDark ? 0.16 : 0.24,
     );
 
-    // Subtle flowing wave ribbon matching the web strand motif.
-    final path = Path();
-    final yBase = h * 0.52;
-    path.moveTo(0, yBase + math.sin(t) * 24);
+    // Smooth crossing ribbons
+    final p1 = Path()..moveTo(0, h * 0.44 + math.sin(t) * 28);
+    final p2 = Path()..moveTo(0, h * 0.56 - math.sin(t) * 28);
     for (double x = 0; x <= w; x += w / 6) {
-      final y = yBase + math.sin(t + (x / w) * math.pi * 2.2) * 34;
-      path.lineTo(x, y);
+      p1.lineTo(x, h * 0.44 + math.sin(t + (x / w) * math.pi * 2.0) * 32);
+      p2.lineTo(x, h * 0.56 + math.cos(t + (x / w) * math.pi * 2.0) * 32);
     }
-    final strandPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..shader = LinearGradient(
-        colors: [
-          c.ember.withValues(alpha: c.isDark ? 0.16 : 0.20),
-          c.cross.withValues(alpha: c.isDark ? 0.18 : 0.18),
-          c.tide.withValues(alpha: c.isDark ? 0.14 : 0.20),
-        ],
-      ).createShader(rect);
-    canvas.drawPath(path, strandPaint);
+    canvas.drawPath(
+      p1,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..color = bandA.withValues(alpha: c.isDark ? 0.18 : 0.24),
+    );
+    canvas.drawPath(
+      p2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..color = bandB.withValues(alpha: c.isDark ? 0.20 : 0.28),
+    );
   }
 
   @override
@@ -593,6 +617,57 @@ class AvatarBadge extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class PairzeeLogo extends StatelessWidget {
+  const PairzeeLogo({super.key, this.height = 24, this.showSub = false});
+  final double height;
+  final bool showSub;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Image.asset(
+          'assets/pairzee-mark.png',
+          height: height,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => Container(
+            width: height,
+            height: height,
+            decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
+            child: Center(
+              child: Text('P', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: height * 0.56)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 2),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'airzee',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: height * 0.82,
+                    letterSpacing: -0.6,
+                    height: 1.0,
+                  ),
+            ),
+            if (showSub)
+              Text(
+                'one real person',
+                style: TextStyle(fontSize: 10, color: c.ink3, height: 1.1),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
@@ -25,9 +26,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   bool _busy = false;
 
   int _minAge = 18;
-  int _maxAge = 45;
+  int _maxAge = 80;
   int? _maxKm;
+  bool _onlineOnly = false;
   bool _verifiedOnly = false;
+  final Set<String> _filterGenders = {};
   final Set<String> _filterInterests = {};
 
   double _dragX = 0;
@@ -37,6 +40,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   );
   Animation<double>? _snapAnim;
   int? _tutorialStep;
+
+  int get _activeFilterCount =>
+      (_filterGenders.isNotEmpty ? 1 : 0) +
+      (_filterInterests.isNotEmpty ? 1 : 0) +
+      (_minAge != 18 || _maxAge != 80 ? 1 : 0) +
+      (_maxKm != null ? 1 : 0) +
+      (_onlineOnly ? 1 : 0) +
+      (_verifiedOnly ? 1 : 0);
 
   @override
   void initState() {
@@ -97,7 +108,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
           minAge: _minAge,
           maxAge: _maxAge,
           maxKm: _maxKm,
+          onlineOnly: _onlineOnly,
           verifiedOnly: _verifiedOnly,
+          genders: _filterGenders.toList(),
           interests: _filterInterests.toList(),
           cursor: reset ? null : _cursor,
         ),
@@ -185,90 +198,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     if (p == null || _busy) return;
     if (p.reaction == 'heart') return;
     final idx = _index;
-    setState(() {
-      _items[idx] = p.copyWith(reaction: 'heart');
-    });
+    setState(() => _items[idx] = p.copyWith(reaction: 'heart'));
     try {
       await ApiClient.swipe(p.id, 'heart');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sent a heart to ${p.name} ❤️')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You sent ${p.name} a heart ❤️')));
       }
     } catch (e) {
       if (mounted) {
         setState(() => _items[idx] = p);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
-    }
-  }
-
-  Future<void> _sendRequestDialog() async {
-    final p = _current;
-    if (p == null) return;
-    final ctrl = TextEditingController();
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: LiquidGlassCard(
-          solid: true,
-          radius: 28,
-          margin: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Ask ${p.name} to pair', style: Theme.of(ctx).textTheme.headlineMedium),
-              const SizedBox(height: 6),
-              Text(
-                'Pairzee is one pair at a time. Add an optional note with your request.',
-                style: TextStyle(color: PairzeeColors.of(ctx).ink2),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                maxLength: 140,
-                decoration: const InputDecoration(hintText: 'Write a quick hello...'),
-              ),
-              const SizedBox(height: 10),
-              PairzeeGradientButton(
-                label: 'Send pair request',
-                onPressed: () => Navigator.pop(ctx, true),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (ok != true) {
-      ctrl.dispose();
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      final res = await ApiClient.sendPairRequest(p.id, message: ctrl.text);
-      if (!mounted) return;
-      if (res['paired'] == true) {
-        await widget.appState.refreshSession();
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You are now paired with ${p.name}!')));
-      } else {
-        final reqs = await ApiClient.pairRequests().catchError((_) => _requests);
-        if (!mounted) return;
-        setState(() {
-          _requests = reqs;
-          _items[_index] = p.copyWith(relation: 'sent');
-        });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Pair request sent to ${p.name}.')));
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-    } finally {
-      ctrl.dispose();
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -320,10 +260,74 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     }
   }
 
+  Future<void> _sendRequestDialog() async {
+    final p = _current;
+    if (p == null) return;
+    final ctrl = TextEditingController();
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: LiquidGlassCard(
+          solid: true,
+          radius: 28,
+          margin: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Ask ${p.name} to pair', style: Theme.of(ctx).textTheme.headlineMedium),
+              const SizedBox(height: 6),
+              Text(
+                'Pairzee is one pair at a time. Add an optional note with your request.',
+                style: TextStyle(color: PairzeeColors.of(ctx).ink2),
+              ),
+              const SizedBox(height: 12),
+              TextField(controller: ctrl, maxLength: 140, decoration: const InputDecoration(hintText: 'Write a quick hello...')),
+              const SizedBox(height: 10),
+              PairzeeGradientButton(label: 'Send pair request', onPressed: () => Navigator.pop(ctx, true)),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true) {
+      ctrl.dispose();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final res = await ApiClient.sendPairRequest(p.id, message: ctrl.text);
+      if (!mounted) return;
+      if (res['paired'] == true) {
+        await widget.appState.refreshSession();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You are now paired with ${p.name}!')));
+      } else {
+        final reqs = await ApiClient.pairRequests().catchError((_) => _requests);
+        if (!mounted) return;
+        setState(() {
+          _requests = reqs;
+          _items[_index] = p.copyWith(relation: 'sent');
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Pair request sent to ${p.name}.')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      ctrl.dispose();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _openFilters() async {
     var ages = RangeValues(_minAge.toDouble(), _maxAge.toDouble());
     var km = _maxKm;
+    var online = _onlineOnly;
     var ver = _verifiedOnly;
+    final selGen = Set<String>.from(_filterGenders);
     final selInt = Set<String>.from(_filterInterests);
 
     final apply = await showModalBottomSheet<bool>(
@@ -335,62 +339,91 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
           solid: true,
           radius: 28,
           margin: const EdgeInsets.all(12),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Discover filters', style: Theme.of(ctx).textTheme.headlineMedium),
-                const SizedBox(height: 12),
-                Text('Age: ${ages.start.round()} – ${ages.end.round()}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                RangeSlider(
-                  min: 18,
-                  max: 70,
-                  values: ages,
-                  onChanged: (v) => setS(() => ages = v),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(km == null ? 'Distance: Anywhere' : 'Within $km km', style: const TextStyle(fontWeight: FontWeight.w600)),
-                    TextButton(
-                      onPressed: () => setS(() => km = km == null ? 50 : null),
-                      child: Text(km == null ? 'Limit km' : 'Anywhere'),
-                    ),
-                  ],
-                ),
-                if (km != null)
-                  Slider(
-                    min: 5,
-                    max: 250,
-                    value: km!.toDouble(),
-                    onChanged: (v) => setS(() => km = v.round()),
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.78,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Filters', style: Theme.of(ctx).textTheme.headlineMedium),
+                      TextButton(
+                        onPressed: () => setS(() {
+                          ages = const RangeValues(18, 80);
+                          km = null;
+                          online = false;
+                          ver = false;
+                          selGen.clear();
+                          selInt.clear();
+                        }),
+                        child: const Text('Reset filters'),
+                      ),
+                    ],
                   ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Verified profiles only'),
-                  value: ver,
-                  onChanged: (v) => setS(() => ver = v),
-                ),
-                const SizedBox(height: 6),
-                const Text('Shared interests', style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: kInterests.take(16).map((i) {
-                    final on = selInt.contains(i.id);
-                    return FilterChip(
-                      label: Text('${i.emoji} ${i.label}', style: const TextStyle(fontSize: 12)),
-                      selected: on,
-                      onSelected: (v) => setS(() => v ? selInt.add(i.id) : selInt.remove(i.id)),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-                PairzeeGradientButton(label: 'Apply filters', onPressed: () => Navigator.pop(ctx, true)),
-              ],
+                  const SizedBox(height: 8),
+                  const Text('Show me', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: kGenders
+                        .map(
+                          (g) => FilterChip(
+                            label: Text(g.$2),
+                            selected: selGen.contains(g.$1),
+                            onSelected: (v) => setS(() => v ? selGen.add(g.$1) : selGen.remove(g.$1)),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Age: ${ages.start.round()} to ${ages.end.round() >= 80 ? '80+' : ages.end.round()}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  RangeSlider(min: 18, max: 80, values: ages, onChanged: (v) => setS(() => ages = v)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(km == null ? 'Distance: any' : 'Distance: within $km km', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      TextButton(onPressed: () => setS(() => km = km == null ? 50 : null), child: Text(km == null ? 'Limit km' : 'Anywhere')),
+                    ],
+                  ),
+                  if (km != null)
+                    Slider(min: 5, max: 205, divisions: 40, value: km!.toDouble(), onChanged: (v) => setS(() => km = v.round())),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Online now'),
+                    subtitle: const Text('Only people active right now.'),
+                    value: online,
+                    onChanged: (v) => setS(() => online = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Verified only'),
+                    subtitle: const Text('Profiles that passed a selfie check.'),
+                    value: ver,
+                    onChanged: (v) => setS(() => ver = v),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text('Interests', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: kInterests.map((i) {
+                      final on = selInt.contains(i.id);
+                      return FilterChip(
+                        label: Text('${i.emoji} ${i.label}', style: const TextStyle(fontSize: 12)),
+                        selected: on,
+                        onSelected: (v) => setS(() => v ? selInt.add(i.id) : selInt.remove(i.id)),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  PairzeeGradientButton(label: 'Show people', onPressed: () => Navigator.pop(ctx, true)),
+                ],
+              ),
             ),
           ),
         ),
@@ -401,7 +434,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
         _minAge = ages.start.round();
         _maxAge = ages.end.round();
         _maxKm = km;
+        _onlineOnly = online;
         _verifiedOnly = ver;
+        _filterGenders
+          ..clear()
+          ..addAll(selGen);
         _filterInterests
           ..clear()
           ..addAll(selInt);
@@ -445,9 +482,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                   },
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: kReportReasons
-                        .map((r) => RadioListTile<String>(dense: true, value: r.$1, title: Text(r.$2)))
-                        .toList(),
+                    children: kReportReasons.map((r) => RadioListTile<String>(dense: true, value: r.$1, title: Text(r.$2))).toList(),
                   ),
                 ),
                 TextField(controller: details, decoration: const InputDecoration(hintText: 'Optional details')),
@@ -472,6 +507,233 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
       if (mounted) _onSwipeLeft();
     }
     details.dispose();
+  }
+
+  Widget _buildCard(ProfileDto p, {required bool front}) {
+    final c = PairzeeColors.of(context);
+    final idx = p.photos.isEmpty ? 0 : (front ? _photoIdx.clamp(0, p.photos.length - 1) : 0);
+    final mood = kMoods.where((m) => m.id == p.mood).firstOrNull;
+    final shared = p.sharedInterests.toSet();
+    final orderedInterests = [
+      ...p.interests.where(shared.contains),
+      ...p.interests.where((i) => !shared.contains(i)),
+    ].take(8);
+    final genderLabel = kGenders.where((g) => g.$1 == p.gender).firstOrNull?.$2 ?? '';
+    final metaParts = [
+      if (genderLabel.isNotEmpty) genderLabel,
+      if (p.city.isNotEmpty) p.city,
+      if (p.distanceKm != null) '${p.distanceKm! < 1 ? 'under 1' : p.distanceKm!.round()} km away',
+    ].join(' · ');
+
+    return LiquidGlassCard(
+      padding: EdgeInsets.zero,
+      radius: 32,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(32),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (p.photos.isNotEmpty)
+              Image.network(p.photos[idx].url, fit: BoxFit.cover)
+            else
+              Container(
+                decoration: BoxDecoration(gradient: c.brandGrad),
+                child: Center(
+                  child: Text(
+                    p.name.isEmpty ? 'P' : p.name[0].toUpperCase(),
+                    style: const TextStyle(color: Colors.white, fontSize: 72, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            if (front && p.photos.length > 1) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => setState(() => _photoIdx = (_photoIdx - 1 + p.photos.length) % p.photos.length),
+                    ),
+                  ),
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => setState(() => _photoIdx = (_photoIdx + 1) % p.photos.length),
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(
+                top: 10,
+                left: 16,
+                right: 16,
+                child: Row(
+                  children: List.generate(
+                    p.photos.length,
+                    (i) => Expanded(
+                      child: Container(
+                        height: 3,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(99),
+                          color: i == idx ? Colors.white : Colors.white38,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            Positioned(
+              top: 20,
+              left: 14,
+              right: 14,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (p.isOnline)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(color: const Color(0x8C080618), borderRadius: BorderRadius.circular(99)),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(width: 7, height: 7, decoration: BoxDecoration(shape: BoxShape.circle, color: c.ok)),
+                          const SizedBox(width: 6),
+                          const Text('Online', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (front)
+                    SpringTap(
+                      onTap: _openReport,
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x8C080618)),
+                        child: const Icon(Icons.flag_rounded, color: Color(0xFFFF4D6D), size: 20),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (front && _dragX.abs() > 24)
+              Positioned(
+                top: 72,
+                left: _dragX > 0 ? 18 : null,
+                right: _dragX < 0 ? 18 : null,
+                child: Opacity(
+                  opacity: (_dragX.abs() / 90).clamp(0.0, 1.0),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: _dragX < 0 ? Colors.black87 : c.ember,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      _dragX < 0 ? 'NEXT →' : '← BACK',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(18, 36, 18, 16),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [Color(0xF0080618), Color(0x99080618), Colors.transparent],
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '${p.name}${p.age != null ? ', ${p.age}' : ''}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (p.verified) ...[
+                                const SizedBox(width: 6),
+                                Icon(Icons.verified_rounded, color: c.ember, size: 20),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _MatchRing(value: p.compat),
+                      ],
+                    ),
+                    if (metaParts.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(metaParts, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      ),
+                    if (mood != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(99)),
+                          child: Text('${mood.emoji} ${mood.label}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                    if (p.bio.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(p.bio, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: orderedInterests.map((id) {
+                        final meta = kInterests.where((i) => i.id == id).firstOrNull;
+                        final isShared = shared.contains(id);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(99),
+                            gradient: isShared ? c.brandGrad : null,
+                            color: isShared ? null : Colors.white24,
+                          ),
+                          child: Text(
+                            meta != null ? '${meta.emoji} ${meta.label}' : id,
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    if (p.relation == 'received')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(color: c.ember.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(99)),
+                          child: Text('🔔 ${p.name} wants to pair with you', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -515,7 +777,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Discover', style: Theme.of(context).textTheme.headlineLarge),
+                      Text('Find your pair', style: Theme.of(context).textTheme.headlineLarge),
                       if ((me?.city.isNotEmpty ?? false) || (me?.lat != null))
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -541,6 +803,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                           Icon(Icons.tune_rounded, size: 18, color: c.ember),
                           const SizedBox(width: 6),
                           Text('Filters', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink)),
+                          if (_activeFilterCount > 0) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(color: c.ember, borderRadius: BorderRadius.circular(99)),
+                              child: Text('$_activeFilterCount', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -552,7 +822,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                 child: _loading
                     ? const Column(
                         children: [
-                          Expanded(child: ShimmerBox(radius: 28)),
+                          Expanded(child: ShimmerBox(radius: 32)),
                           SizedBox(height: 12),
                           ShimmerBox(height: 52, radius: 18),
                         ],
@@ -565,7 +835,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                                 children: [
                                   Text(_error!, textAlign: TextAlign.center),
                                   const SizedBox(height: 12),
-                                  PairzeeGradientButton(label: 'Retry', onPressed: () => _load(reset: true)),
+                                  PairzeeGradientButton(label: 'Try again', onPressed: () => _load(reset: true)),
                                 ],
                               ),
                             ),
@@ -576,11 +846,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text("You've seen everyone nearby for now.", style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+                                      Text("You've seen everyone for now.", style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
                                       const SizedBox(height: 6),
-                                      Text('Swipe right to go back, adjust filters, or refresh.', style: TextStyle(color: c.ink3), textAlign: TextAlign.center),
+                                      Text('Swipe right to go back, loosen your filters, or check again.', style: TextStyle(color: c.ink3), textAlign: TextAlign.center),
                                       const SizedBox(height: 14),
-                                      PairzeeGradientButton(label: 'Refresh deck', onPressed: () => _load(reset: true)),
+                                      PairzeeGradientButton(label: 'Check again', onPressed: () => _load(reset: true)),
                                     ],
                                   ),
                                 ),
@@ -588,211 +858,60 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                             : Column(
                                 children: [
                                   Expanded(
-                                    child: GestureDetector(
-                                      onPanUpdate: (d) {
-                                        if (_snapCtrl.isAnimating) _snapCtrl.stop();
-                                        setState(() {
-                                          _dragX += d.delta.dx;
-                                          if (_index == 0 && _dragX > 0) _dragX *= 0.35;
-                                        });
-                                      },
-                                      onPanEnd: (d) {
-                                        final vx = d.velocity.pixelsPerSecond.dx;
-                                        if (_dragX < -70 || vx < -420) {
-                                          _onSwipeLeft();
-                                        } else if ((_dragX > 70 || vx > 420) && _index > 0) {
-                                          _onSwipeRightBack();
-                                        } else {
-                                          _animateDragTo(0);
-                                        }
-                                      },
-                                      child: Transform.translate(
-                                        offset: Offset(_dragX, _dragX.abs() * 0.04),
-                                        child: Transform.rotate(
-                                          angle: _dragX * 0.0011,
-                                          child: LiquidGlassCard(
-                                            padding: EdgeInsets.zero,
-                                            radius: 28,
-                                            child: ClipRRect(
-                                              borderRadius: BorderRadius.circular(28),
-                                              child: Stack(
-                                                fit: StackFit.expand,
-                                                children: [
-                                                  if (p.photos.isNotEmpty)
-                                                    Image.network(
-                                                      p.photos[_photoIdx.clamp(0, p.photos.length - 1)].url,
-                                                      fit: BoxFit.cover,
-                                                    )
-                                                  else
-                                                    Container(color: c.bg2),
-                                                  if (p.photos.length > 1) ...[
-                                                    Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: GestureDetector(
-                                                            behavior: HitTestBehavior.translucent,
-                                                            onTap: () => setState(() => _photoIdx = (_photoIdx - 1).clamp(0, p.photos.length - 1)),
-                                                          ),
-                                                        ),
-                                                        Expanded(
-                                                          child: GestureDetector(
-                                                            behavior: HitTestBehavior.translucent,
-                                                            onTap: () => setState(() => _photoIdx = (_photoIdx + 1).clamp(0, p.photos.length - 1)),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    Positioned(
-                                                      top: 8,
-                                                      left: 16,
-                                                      right: 16,
-                                                      child: Row(
-                                                        children: List.generate(
-                                                          p.photos.length,
-                                                          (i) => Expanded(
-                                                            child: Container(
-                                                              height: 3,
-                                                              margin: const EdgeInsets.symmetric(horizontal: 2),
-                                                              decoration: BoxDecoration(
-                                                                borderRadius: BorderRadius.circular(99),
-                                                                color: i == _photoIdx ? Colors.white : Colors.white38,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                  Positioned(
-                                                    top: 18,
-                                                    left: 12,
-                                                    right: 12,
-                                                    child: Row(
-                                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                                      children: [
-                                                        Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                                          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(99)),
-                                                          child: Row(
-                                                            mainAxisSize: MainAxisSize.min,
-                                                            children: [
-                                                              Container(
-                                                                width: 7,
-                                                                height: 7,
-                                                                decoration: BoxDecoration(shape: BoxShape.circle, color: p.isOnline ? c.ok : Colors.white54),
-                                                              ),
-                                                              const SizedBox(width: 6),
-                                                              Text('${p.compat}% match', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                        SpringTap(
-                                                          onTap: _openReport,
-                                                          child: Container(
-                                                            width: 38,
-                                                            height: 38,
-                                                            decoration: const BoxDecoration(
-                                                              shape: BoxShape.circle,
-                                                              color: Colors.black54,
-                                                            ),
-                                                            child: const Icon(Icons.flag_rounded, color: Color(0xFFFF4D6D), size: 20),
-                                                          ),
-                                                        ),
-                                                      ],
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        for (int o = 2; o >= 1; o--)
+                                          if (_index + o < _items.length)
+                                            Positioned.fill(
+                                              child: IgnorePointer(
+                                                child: Transform.translate(
+                                                  offset: Offset(o * 12.0, o * 4.0),
+                                                  child: Transform.scale(
+                                                    scale: 1.0 - o * 0.045,
+                                                    child: Opacity(
+                                                      opacity: (1.0 - o * 0.24).clamp(0.0, 1.0),
+                                                      child: _buildCard(_items[_index + o], front: false),
                                                     ),
                                                   ),
-                                                  if (_dragX.abs() > 24)
-                                                    Positioned(
-                                                      top: 72,
-                                                      left: _dragX > 0 ? 18 : null,
-                                                      right: _dragX < 0 ? 18 : null,
-                                                      child: Opacity(
-                                                        opacity: (_dragX.abs() / 90).clamp(0.0, 1.0),
-                                                        child: Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                                          decoration: BoxDecoration(
-                                                            color: _dragX < 0 ? Colors.black87 : c.ember,
-                                                            borderRadius: BorderRadius.circular(99),
-                                                          ),
-                                                          child: Text(
-                                                            _dragX < 0 ? 'NEXT →' : '← BACK',
-                                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 0.8),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  Positioned(
-                                                    left: 0,
-                                                    right: 0,
-                                                    bottom: 0,
-                                                    child: Container(
-                                                      padding: const EdgeInsets.all(18),
-                                                      decoration: const BoxDecoration(
-                                                        gradient: LinearGradient(
-                                                          begin: Alignment.bottomCenter,
-                                                          end: Alignment.topCenter,
-                                                          colors: [Color(0xE8050412), Color(0x88050412), Colors.transparent],
-                                                        ),
-                                                      ),
-                                                      child: Column(
-                                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                                        children: [
-                                                          Row(
-                                                            children: [
-                                                              Text(
-                                                                '${p.name}${p.age != null ? ', ${p.age}' : ''}',
-                                                                style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
-                                                              ),
-                                                              if (p.verified) ...[
-                                                                const SizedBox(width: 6),
-                                                                Icon(Icons.verified_rounded, color: c.ember, size: 20),
-                                                              ],
-                                                            ],
-                                                          ),
-                                                          if (p.city.isNotEmpty || p.distanceKm != null)
-                                                            Text(
-                                                              [
-                                                                if (p.city.isNotEmpty) '📍 ${p.city}',
-                                                                if (p.distanceKm != null) '${p.distanceKm! < 1 ? '<1' : p.distanceKm!.round()} km away',
-                                                              ].join(' · '),
-                                                              style: const TextStyle(color: Colors.white70, fontSize: 13),
-                                                            ),
-                                                          if (p.bio.isNotEmpty) ...[
-                                                            const SizedBox(height: 6),
-                                                            Text(p.bio, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14)),
-                                                          ],
-                                                          const SizedBox(height: 8),
-                                                          Wrap(
-                                                            spacing: 6,
-                                                            runSpacing: 4,
-                                                            children: p.interests.take(5).map((id) {
-                                                              final meta = kInterests.where((i) => i.id == id).firstOrNull;
-                                                              return Container(
-                                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                                                decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(99)),
-                                                                child: Text(meta != null ? '${meta.emoji} ${meta.label}' : id, style: const TextStyle(color: Colors.white, fontSize: 11)),
-                                                              );
-                                                            }).toList(),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
+                                                ),
+                                              ),
+                                            ),
+                                        Positioned.fill(
+                                          child: GestureDetector(
+                                            onPanUpdate: (d) {
+                                              if (_snapCtrl.isAnimating) _snapCtrl.stop();
+                                              setState(() {
+                                                _dragX += d.delta.dx;
+                                                if (_index == 0 && _dragX > 0) _dragX *= 0.35;
+                                              });
+                                            },
+                                            onPanEnd: (d) {
+                                              final vx = d.velocity.pixelsPerSecond.dx;
+                                              if (_dragX < -70 || vx < -420) {
+                                                _onSwipeLeft();
+                                              } else if ((_dragX > 70 || vx > 420) && _index > 0) {
+                                                _onSwipeRightBack();
+                                              } else {
+                                                _animateDragTo(0);
+                                              }
+                                            },
+                                            child: Transform.translate(
+                                              offset: Offset(_dragX, _dragX.abs() * 0.04),
+                                              child: Transform.rotate(
+                                                angle: _dragX * 0.0011,
+                                                child: _buildCard(p, front: true),
                                               ),
                                             ),
                                           ),
                                         ),
-                                      ),
+                                      ],
                                     ),
                                   ),
                                   const SizedBox(height: 12),
                                   Row(
                                     children: [
-                                      _HeartAction(
-                                        active: p.reaction == 'heart',
-                                        onTap: _toggleHeart,
-                                      ),
+                                      _HeartAction(active: p.reaction == 'heart', onTap: _toggleHeart),
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: PairzeeGradientButton(
@@ -800,7 +919,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                                               ? 'Accept request'
                                               : p.relation == 'sent'
                                                   ? 'Cancel request'
-                                                  : 'Ask to pair',
+                                                  : 'Request to pair',
                                           loading: _busy,
                                           icon: p.relation == 'sent'
                                               ? Icons.close_rounded
@@ -836,22 +955,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                           'Welcome to Discover 👋',
                           'Swipe Left & Right',
                           'Tap Photos & Send a Heart',
-                          'Ask to Pair & Stay Safe',
+                          'Request to Pair & Stay Safe',
                         ][_tutorialStep!],
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        'Step ${_tutorialStep! + 1} of 4',
-                        style: TextStyle(color: c.ember, fontWeight: FontWeight.w700, fontSize: 12),
-                      ),
+                      Text('Step ${_tutorialStep! + 1} of 4', style: TextStyle(color: c.ember, fontWeight: FontWeight.w700, fontSize: 12)),
                       const SizedBox(height: 12),
                       Text(
                         [
-                          'Every person here has a complete profile. Tap Filters at the top right to filter by age, distance, verified badge, and shared interests.',
-                          'Swipe left on a card to move to the next person, or swipe right anytime to go back to the previous person.',
-                          'Tap the left or right half of any photo to cycle pictures. Tap the Heart button below to send a quick heart.',
-                          'Tap Ask to pair to invite someone into your private Pair Space. Need to report or block someone? Tap the red flag icon at the top right of their card.',
+                          'Every profile here is complete. Tap Filters at the top right to filter by gender, age, distance, online status, verified badge, and shared interests.',
+                          'Swipe left on any card to move to the next person, or swipe right anytime to go back to the previous person.',
+                          'Tap the left or right edge of a photo to flip pictures. Tap the Heart button below to send a quick heart.',
+                          'Tap Request to pair to invite someone into your private Pair Space. Need to report or block? Tap the red flag icon at the top right of any card.',
                         ][_tutorialStep!],
                         style: TextStyle(color: c.ink2, height: 1.5),
                       ),
@@ -884,6 +1000,61 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
       ],
     );
   }
+}
+
+class _MatchRing extends StatelessWidget {
+  const _MatchRing({required this.value});
+  final int value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: CustomPaint(
+        painter: _MatchRingPainter(value: value, color: c.ember),
+        child: Center(
+          child: Text('$value', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+        ),
+      ),
+    );
+  }
+}
+
+class _MatchRingPainter extends CustomPainter {
+  const _MatchRingPainter({required this.value, required this.color});
+  final int value;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = size.width / 2 - 3;
+    canvas.drawCircle(center, r, Paint()..color = const Color(0x88080618));
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..color = Colors.white24,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: r),
+      -math.pi / 2,
+      (value.clamp(0, 100) / 100.0) * math.pi * 2,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MatchRingPainter old) => old.value != value || old.color != color;
 }
 
 class _HeartAction extends StatelessWidget {

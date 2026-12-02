@@ -4,7 +4,6 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
-import 'browser_tab.dart';
 import 'chat_sheet.dart';
 import 'games_hub.dart';
 import 'watch_tab.dart';
@@ -157,8 +156,20 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: c.ink2),
                 ),
+                const SizedBox(height: 14),
+                const Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    Chip(label: Text('🎮 Two-player games', style: TextStyle(fontSize: 12))),
+                    Chip(label: Text('✏️ Drawing board', style: TextStyle(fontSize: 12))),
+                    Chip(label: Text('🍿 Watch together', style: TextStyle(fontSize: 12))),
+                    Chip(label: Text('💬 Chat and calls', style: TextStyle(fontSize: 12))),
+                  ],
+                ),
                 const SizedBox(height: 16),
-                PairzeeGradientButton(label: 'Go to Discover', onPressed: () => widget.appState.setTab(0)),
+                PairzeeGradientButton(label: 'Find your pair', onPressed: () => widget.appState.setTab(0)),
               ],
             ),
           ),
@@ -251,8 +262,53 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  // 3-column stats bar matching web PairSpace.tsx
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: c.glass2,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: c.edge),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text('Games', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Text('${pair.stats.games}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text('Wins', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Text('${pair.stats.myWins} – ${pair.stats.partnerWins}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text('Streak', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Text(
+                                streakText.isEmpty ? 'None' : streakText.replaceFirst(' · ', ''),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: c.ember),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 10),
-                  // Emoji burst quick bar + scoreboard
+                  // Emoji burst quick bar + Open Chat button
                   Row(
                     children: [
                       Expanded(
@@ -261,7 +317,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           child: Row(
                             children: kEmojiBursts
                                 .map(
-                                  (e) => GestureDetector(
+                                  (e) => SpringTap(
                                     onTap: () => widget.appState.socket?.emit('emoji:send', {'emoji': e}),
                                     child: Container(
                                       margin: const EdgeInsets.only(right: 6),
@@ -276,9 +332,19 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        '${pair.stats.games}g · ${pair.stats.myWins}:${pair.stats.partnerWins}$streakText',
-                        style: TextStyle(fontWeight: FontWeight.w800, color: c.ember, fontSize: 12),
+                      SizedBox(
+                        width: 112,
+                        child: PairzeeGradientButton(
+                          height: 36,
+                          icon: Icons.chat_bubble_rounded,
+                          label: daysTogether <= 1 && pair.stats.games == 0 ? 'Say hi' : 'Chat',
+                          onPressed: () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) => ChatSheet(appState: widget.appState),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -287,13 +353,13 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             ),
             const SizedBox(height: 12),
 
-            // 4-tab Pair Space selector: Games, Browser, Draw, Watch
+            // 3-tab Pair Space selector matching web: Games, Draw, Watch
             LiquidGlassCard(
               radius: 99,
               padding: const EdgeInsets.all(5),
               child: Row(
                 children: [
-                  for (final entry in [(0, 'Games'), (1, 'Browser'), (2, 'Draw'), (3, 'Watch')])
+                  for (final entry in [(0, 'Games'), (2, 'Draw'), (3, 'Watch')])
                     Expanded(
                       child: SpringTap(
                         onTap: () => widget.appState.setPairSubTab(entry.$1),
@@ -330,11 +396,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 key: ValueKey(tabIdx),
                 child: tabIdx == 0
                     ? GamesHub(appState: widget.appState)
-                    : tabIdx == 1
-                        ? SharedBrowserTab(appState: widget.appState)
-                        : tabIdx == 2
-                            ? WhiteboardTab(appState: widget.appState)
-                            : WatchTab(appState: widget.appState),
+                    : tabIdx == 2
+                        ? WhiteboardTab(appState: widget.appState)
+                        : WatchTab(appState: widget.appState),
               ),
             ),
           ],

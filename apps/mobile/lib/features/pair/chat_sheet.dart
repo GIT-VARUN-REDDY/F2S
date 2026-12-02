@@ -246,6 +246,37 @@ class _ChatSheetState extends State<ChatSheet> {
     }
   }
 
+  Future<void> _editMessage(ChatMessageDto m) async {
+    final editCtrl = TextEditingController(text: m.text);
+    final nextText = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit message'),
+        content: TextField(controller: editCtrl, autofocus: true, maxLines: 3),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, editCtrl.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    editCtrl.dispose();
+    if (nextText != null && nextText.isNotEmpty && nextText != m.text) {
+      widget.appState.socket?.emit('chat:edit', {'id': m.id, 'text': nextText});
+    }
+  }
+
+  String _dayHeader(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(dt.year, dt.month, dt.day);
+    final diff = today.difference(d).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    return '${dt.day}/${dt.month}/${dt.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
@@ -289,19 +320,53 @@ class _ChatSheetState extends State<ChatSheet> {
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
-                    : ListView.builder(
-                        controller: _scroll,
-                        itemCount: _messages.length + (_nextCursor != null ? 1 : 0),
-                        itemBuilder: (_, i) {
-                          if (_nextCursor != null && i == 0) {
-                            return Center(
-                              child: TextButton(
-                                onPressed: _loadingMore ? null : _loadOlder,
-                                child: Text(_loadingMore ? 'Loading...' : 'Load older messages'),
+                    : _messages.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('Break the ice ✨', style: Theme.of(context).textTheme.titleLarge),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    alignment: WrapAlignment.center,
+                                    children: [
+                                      'Two truths and a lie?',
+                                      'What made your week?',
+                                      'Pick our first game!',
+                                    ]
+                                        .map(
+                                          (q) => ActionChip(
+                                            label: Text(q),
+                                            onPressed: () => _sendPayload({'kind': 'text', 'text': q}),
+                                          ),
+                                        )
+                                        .toList(),
+                                  ),
+                                ],
                               ),
-                            );
-                          }
-                          final m = _messages[_nextCursor != null ? i - 1 : i];
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: _scroll,
+                            itemCount: _messages.length + (_nextCursor != null ? 1 : 0),
+                            itemBuilder: (_, i) {
+                              if (_nextCursor != null && i == 0) {
+                                return Center(
+                                  child: TextButton(
+                                    onPressed: _loadingMore ? null : _loadOlder,
+                                    child: Text(_loadingMore ? 'Loading...' : 'Load older messages'),
+                                  ),
+                                );
+                              }
+                              final msgIdx = _nextCursor != null ? i - 1 : i;
+                              final m = _messages[msgIdx];
+                              final dayLabel = _dayHeader(m.createdAt);
+                              final prevDay = msgIdx > 0 ? _dayHeader(_messages[msgIdx - 1].createdAt) : '';
+                              final showDay = dayLabel.isNotEmpty && dayLabel != prevDay;
                           final mine = m.senderId == meId;
                           if (m.senderId == null || m.kind == 'system') {
                             return Center(
@@ -312,7 +377,7 @@ class _ChatSheetState extends State<ChatSheet> {
                             );
                           }
                           final mediaUrl = m.media?['url'] as String?;
-                          return GestureDetector(
+                          final bubble = GestureDetector(
                             onLongPress: () => showModalBottomSheet<void>(
                               context: context,
                               backgroundColor: Colors.transparent,
@@ -342,6 +407,15 @@ class _ChatSheetState extends State<ChatSheet> {
                                         setState(() => _replyTo = m);
                                       },
                                     ),
+                                    if (mine && m.kind == 'text')
+                                      ListTile(
+                                        leading: const Icon(Icons.edit_outlined),
+                                        title: const Text('Edit'),
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          _editMessage(m);
+                                        },
+                                      ),
                                     if (mine)
                                       ListTile(
                                         leading: const Icon(Icons.delete_outline_rounded),
@@ -410,6 +484,21 @@ class _ChatSheetState extends State<ChatSheet> {
                                 ),
                               ),
                             ),
+                          );
+                          if (!showDay) return bubble;
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                  decoration: BoxDecoration(color: c.glass, borderRadius: BorderRadius.circular(99)),
+                                  child: Text(dayLabel, style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                                ),
+                              ),
+                              bubble,
+                            ],
                           );
                         },
                       ),

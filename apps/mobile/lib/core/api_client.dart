@@ -236,6 +236,11 @@ class ApiClient {
     return (res['message'] as String?) ?? 'Reset instructions sent if account exists.';
   }
 
+  static Future<String> resetPassword(String token, String password) async {
+    final res = await _post('/auth/reset-password', {'token': token.trim(), 'password': password});
+    return (res['message'] as String?) ?? 'Password updated. You can sign in now.';
+  }
+
   static Future<String?> googleClientId() async {
     final res = await _get('/auth/google/config');
     return res['clientId'] as String?;
@@ -325,6 +330,8 @@ class ApiClient {
     int maxAge = 80,
     int? maxKm,
     bool verifiedOnly = false,
+    bool onlineOnly = false,
+    List<String> genders = const [],
     List<String> interests = const [],
     String? cursor,
   }) async {
@@ -333,6 +340,8 @@ class ApiClient {
       'maxAge': maxAge,
       if (maxKm != null) 'maxKm': maxKm,
       if (verifiedOnly) 'verified': 'true',
+      if (onlineOnly) 'online': 'true',
+      if (genders.isNotEmpty) 'gender': genders.join(','),
       if (interests.isNotEmpty) 'interests': interests.join(','),
       if (cursor != null) 'cursor': cursor,
     });

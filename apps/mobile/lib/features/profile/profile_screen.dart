@@ -9,6 +9,7 @@ import '../../core/models.dart';
 import '../../core/push_service.dart';
 import '../../core/security_guard.dart';
 import '../../theme/pairzee_theme.dart';
+import 'mood_orb.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.appState});
@@ -19,6 +20,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  int _tab = 0; // 0 = Edit profile, 1 = Settings
   bool _busy = false;
   late TextEditingController _nameCtrl;
   late TextEditingController _bioCtrl;
@@ -36,9 +38,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     final u = widget.appState.user!;
-    _nameCtrl = TextEditingController(text: u.name);
-    _bioCtrl = TextEditingController(text: u.bio);
-    _cityCtrl = TextEditingController(text: u.city);
+    _nameCtrl = TextEditingController(text: u.name)..addListener(() => setState(() {}));
+    _bioCtrl = TextEditingController(text: u.bio)..addListener(() => setState(() {}));
+    _cityCtrl = TextEditingController(text: u.city)..addListener(() => setState(() {}));
     _gender = u.gender ?? 'other';
     _dob = (u.dob != null && u.dob!.length >= 10) ? u.dob!.substring(0, 10) : '2000-01-01';
     _lookingFor = Set<String>.from(u.lookingFor);
@@ -52,6 +54,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _bioCtrl.dispose();
     _cityCtrl.dispose();
     super.dispose();
+  }
+
+  bool _dirty(UserMe u) {
+    final baseDob = (u.dob != null && u.dob!.length >= 10) ? u.dob!.substring(0, 10) : '2000-01-01';
+    return _nameCtrl.text.trim() != u.name ||
+        _bioCtrl.text.trim() != u.bio ||
+        _cityCtrl.text.trim() != u.city ||
+        _gender != (u.gender ?? 'other') ||
+        _dob != baseDob ||
+        _pendingLat != null ||
+        _lookingFor.length != u.lookingFor.length ||
+        !_lookingFor.containsAll(u.lookingFor) ||
+        _interests.length != u.interests.length ||
+        !_interests.containsAll(u.interests);
   }
 
   Future<void> _loadBlocked() async {
@@ -94,7 +110,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _pendingLat = null;
       _pendingLng = null;
       widget.appState.setUser(updated);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     } finally {
@@ -114,6 +130,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _pendingLat = pos.latitude;
       _pendingLng = pos.longitude;
       final updated = await ApiClient.saveProfile(_fullPayload(widget.appState.user!));
+      _pendingLat = null;
+      _pendingLng = null;
       widget.appState.setUser(updated);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('GPS location updated 📍')));
     } catch (e) {
@@ -203,29 +221,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   Text('Delete your account?', style: Theme.of(ctx).textTheme.headlineMedium),
                   const SizedBox(height: 6),
-                  Text(
-                    'This permanently deletes your profile, photos, pair, and messages. This cannot be undone.',
-                    style: TextStyle(color: c.ink2),
-                  ),
+                  Text('This permanently deletes your profile, photos, pair, and messages.', style: TextStyle(color: c.ink2)),
                   if (err != null) ...[
                     const SizedBox(height: 10),
                     Text(err!, style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
                   ],
                   const SizedBox(height: 12),
                   if (u.hasPassword) ...[
-                    TextField(
-                      controller: passCtrl,
-                      obscureText: true,
-                      onChanged: (_) => setS(() {}),
-                      decoration: const InputDecoration(labelText: 'Current password'),
-                    ),
+                    TextField(controller: passCtrl, obscureText: true, onChanged: (_) => setS(() {}), decoration: const InputDecoration(labelText: 'Your password')),
                     const SizedBox(height: 10),
                   ],
-                  TextField(
-                    controller: confirmCtrl,
-                    onChanged: (_) => setS(() {}),
-                    decoration: const InputDecoration(labelText: 'Type DELETE to confirm'),
-                  ),
+                  TextField(controller: confirmCtrl, onChanged: (_) => setS(() {}), decoration: const InputDecoration(labelText: 'Type DELETE to confirm')),
                   const SizedBox(height: 14),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -272,332 +278,453 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final u = widget.appState.user!;
+    final isDirty = _tab == 0 && _dirty(u);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+    return Stack(
       children: [
-        Text('Profile & Settings', style: Theme.of(context).textTheme.headlineLarge),
-        const SizedBox(height: 12),
-
-        // Profile header, location & mood
-        LiquidGlassCard(
-          strong: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 58, isOnline: true, showPresence: true),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(child: Text(u.name, style: Theme.of(context).textTheme.titleLarge, overflow: TextOverflow.ellipsis)),
-                            if (u.verificationStatus == 'verified') ...[
-                              const SizedBox(width: 6),
-                              Icon(Icons.verified_rounded, color: c.ember, size: 18),
-                            ],
+        ListView(
+          padding: EdgeInsets.fromLTRB(16, 6, 16, isDirty ? 96 : 28),
+          children: [
+            // Profile Header matching Profile.tsx
+            Row(
+              children: [
+                AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 68, isOnline: true, showPresence: true),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(child: Text(u.name, style: Theme.of(context).textTheme.headlineMedium, overflow: TextOverflow.ellipsis)),
+                          if (u.verificationStatus == 'verified') ...[
+                            const SizedBox(width: 6),
+                            Icon(Icons.verified_rounded, color: c.ember, size: 18),
                           ],
-                        ),
-                        Text(u.email, style: TextStyle(color: c.ink3, fontSize: 13)),
-                        if (u.city.isNotEmpty || u.lat != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: Row(
-                              children: [
-                                Icon(Icons.location_on_rounded, size: 14, color: c.ember),
-                                const SizedBox(width: 4),
-                                Text(
-                                  u.city.isNotEmpty
-                                      ? '${u.city}${u.lat != null ? ' · GPS enabled' : ''}'
-                                      : 'GPS location enabled',
-                                  style: TextStyle(color: c.ink2, fontSize: 12, fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text('Current mood', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: kMoods.map((m) {
-                  final active = u.mood == m.id;
-                  return ChoiceChip(
-                    label: Text('${m.emoji} ${m.label}'),
-                    selected: active,
-                    onSelected: (_) async {
-                      final next = await ApiClient.setMood(active ? null : m.id);
-                      widget.appState.setUser(next);
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Photos
-        LiquidGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Photos (${u.photos.length}/6)', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ...u.photos.asMap().entries.map(
-                        (e) => Stack(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: Image.network(e.value.thumb, width: 78, height: 98, fit: BoxFit.cover),
-                            ),
-                            if (u.photos.length > 1)
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: GestureDetector(
-                                  onTap: _busy ? null : () => _removePhoto(e.key),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                                    child: const Icon(Icons.close, size: 13, color: Colors.white),
-                                  ),
-                                ),
+                        ],
+                      ),
+                      Text(u.email, style: TextStyle(color: c.ink3, fontSize: 13)),
+                      if (u.city.isNotEmpty || u.lat != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Row(
+                            children: [
+                              Icon(Icons.location_on_rounded, size: 14, color: c.ember),
+                              const SizedBox(width: 4),
+                              Text(
+                                u.city.isNotEmpty ? '${u.city}${u.lat != null ? ' · GPS enabled' : ''}' : 'GPS location active',
+                                style: TextStyle(color: c.ink2, fontSize: 12, fontWeight: FontWeight.w600),
                               ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                  if (u.photos.length < 6)
-                    SpringTap(
-                      onTap: _busy ? null : _addPhoto,
-                      child: Container(
-                        width: 78,
-                        height: 98,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: c.edgeStrong),
-                          color: c.glass2,
-                        ),
-                        child: Icon(Icons.add_photo_alternate_outlined, color: c.ember),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Edit details, looking for, interests & location
-        LiquidGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('About you', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 10),
-              TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Name')),
-              const SizedBox(height: 10),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Date of birth'),
-                subtitle: Text(_dob),
-                trailing: const Icon(Icons.calendar_today_rounded, size: 18),
-                onTap: () async {
-                  final now = DateTime.now();
-                  final initial = DateTime.tryParse(_dob) ?? DateTime(now.year - 22, now.month, now.day);
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: initial,
-                    firstDate: DateTime(now.year - 90),
-                    lastDate: DateTime(now.year - 18, now.month, now.day),
-                  );
-                  if (picked != null && mounted) {
-                    setState(() {
-                      _dob = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-                    });
-                  }
-                },
-              ),
-              const Text('I am', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: kGenders
-                    .map(
-                      (g) => ChoiceChip(
-                        label: Text(g.$2),
-                        selected: _gender == g.$1,
-                        onSelected: (_) => setState(() => _gender = g.$1),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 10),
-              TextField(controller: _cityCtrl, decoration: const InputDecoration(labelText: 'City')),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _detectGps,
-                icon: Icon(Icons.my_location_rounded, color: c.ember),
-                label: Text(u.lat != null ? 'Update GPS location' : 'Use my GPS location'),
-              ),
-              const SizedBox(height: 10),
-              TextField(controller: _bioCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Bio')),
-              const SizedBox(height: 14),
-              const Text('Who I want to meet', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: kGenders
-                    .map(
-                      (g) => FilterChip(
-                        label: Text(g.$2),
-                        selected: _lookingFor.contains(g.$1),
-                        onSelected: (v) => setState(() => v ? _lookingFor.add(g.$1) : _lookingFor.remove(g.$1)),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 14),
-              Text('Interests (${_interests.length}/10)', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: kInterests
-                    .map(
-                      (i) => FilterChip(
-                        label: Text('${i.emoji} ${i.label}', style: const TextStyle(fontSize: 12)),
-                        selected: _interests.contains(i.id),
-                        onSelected: (v) => setState(() {
-                          if (v && _interests.length < 10) _interests.add(i.id);
-                          if (!v) _interests.remove(i.id);
-                        }),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 14),
-              PairzeeGradientButton(label: 'Save profile', loading: _busy, onPressed: _saveBasics),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Preferences, Privacy & Account
-        LiquidGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Dark theme'),
-                value: widget.appState.themeMode == ThemeMode.dark,
-                onChanged: (v) => widget.appState.setThemeMode(v ? ThemeMode.dark : ThemeMode.light),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Show me in Discover'),
-                subtitle: const Text('Pause appearing to new people'),
-                value: u.discoverable,
-                onChanged: (v) async {
-                  final next = await ApiClient.saveProfile(_fullPayload(u, discoverable: v));
-                  widget.appState.setUser(next);
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Do Not Disturb'),
-                subtitle: const Text('Pause push alerts while resting'),
-                value: u.dnd,
-                onChanged: (v) async {
-                  final next = await ApiClient.setSettings(dnd: v);
-                  widget.appState.setUser(next);
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Push Notifications'),
-                subtitle: Text(PushService.fcmReady ? 'Instant alerts when app is closed' : 'Live in-app alerts active'),
-                value: _pushOn,
-                onChanged: (v) async {
-                  setState(() => _pushOn = v);
-                  if (v) {
-                    await PushService.init();
-                    await PushService.syncTokenWithApi();
-                  } else if (PushService.currentToken != null) {
-                    await ApiClient.unregisterFcmToken(PushService.currentToken!).catchError((_) {});
-                  }
-                },
-              ),
-              if (u.verificationStatus != 'verified')
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.verified_user_outlined, color: c.ember),
-                  title: const Text('Selfie verification'),
-                  subtitle: Text('Status: ${u.verificationStatus}'),
-                  trailing: TextButton(onPressed: _busy ? null : _submitSelfie, child: const Text('Verify')),
-                ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.share_outlined, color: c.ember),
-                title: Text('Invite code: ${u.inviteCode}'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.ios_share_rounded),
-                  onPressed: () => Share.share('Join me on Pairzee with invite code ${u.inviteCode}: https://pairzee.vercel.app/signup?ref=${u.inviteCode}'),
-                ),
-              ),
-              if (_blocked != null && _blocked!.isNotEmpty) ...[
-                const Divider(height: 20),
-                const Text('Blocked people', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                const SizedBox(height: 6),
-                ..._blocked!.map(
-                  (b) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: AvatarBadge(name: b.name, photoUrl: b.photo, size: 36),
-                    title: Text(b.name),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        await ApiClient.unblockUser(b.id);
-                        await _loadBlocked();
-                      },
-                      child: const Text('Unblock'),
-                    ),
+                    ],
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: widget.appState.logout,
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Sign out'),
+            ),
+            const SizedBox(height: 14),
+
+            // 2-Tab Switcher matching web: Edit profile / Settings
+            LiquidGlassCard(
+              radius: 99,
+              padding: const EdgeInsets.all(5),
+              child: Row(
+                children: [
+                  for (final entry in [(0, Icons.person_outline_rounded, 'Edit profile'), (1, Icons.settings_outlined, 'Settings')])
+                    Expanded(
+                      child: SpringTap(
+                        onTap: () => setState(() => _tab = entry.$1),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(99),
+                            gradient: _tab == entry.$1 ? c.activePillGrad : null,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(entry.$2, size: 17, color: _tab == entry.$1 ? c.activePillInk : c.ink3),
+                              const SizedBox(width: 6),
+                              Text(
+                                entry.$3,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  color: _tab == entry.$1 ? c.activePillInk : c.ink3,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: c.danger,
-                  side: BorderSide(color: c.danger.withValues(alpha: 0.5)),
+            ),
+            const SizedBox(height: 14),
+
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              child: _tab == 0
+                  ? Column(
+                      key: const ValueKey('edit'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Interactive Mochi MoodOrb card
+                        LiquidGlassCard(
+                          strong: true,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('Your mood', style: Theme.of(context).textTheme.titleLarge),
+                              MoodOrb(
+                                mood: u.mood,
+                                onCycle: (nextId) async {
+                                  final next = await ApiClient.setMood(nextId);
+                                  widget.appState.setUser(next);
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                alignment: WrapAlignment.center,
+                                children: kMoods.map((m) {
+                                  final active = u.mood == m.id;
+                                  return ChoiceChip(
+                                    label: Text('${m.emoji} ${m.label}'),
+                                    selected: active,
+                                    onSelected: (_) async {
+                                      final next = await ApiClient.setMood(active ? null : m.id);
+                                      widget.appState.setUser(next);
+                                    },
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Verification
+                        if (u.verificationStatus != 'verified')
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: LiquidGlassCard(
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(Icons.verified_user_outlined, color: c.ember),
+                                title: const Text('Selfie verification', style: TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text('Status: ${u.verificationStatus}'),
+                                trailing: TextButton(onPressed: _busy ? null : _submitSelfie, child: const Text('Verify')),
+                              ),
+                            ),
+                          ),
+
+                        // Photos
+                        LiquidGlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Photos (${u.photos.length}/6)', style: Theme.of(context).textTheme.titleLarge),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ...u.photos.asMap().entries.map(
+                                        (e) => Stack(
+                                          children: [
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(14),
+                                              child: Image.network(e.value.thumb, width: 78, height: 98, fit: BoxFit.cover),
+                                            ),
+                                            if (u.photos.length > 1)
+                                              Positioned(
+                                                top: 4,
+                                                right: 4,
+                                                child: GestureDetector(
+                                                  onTap: _busy ? null : () => _removePhoto(e.key),
+                                                  child: Container(
+                                                    padding: const EdgeInsets.all(3),
+                                                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                                    child: const Icon(Icons.close, size: 13, color: Colors.white),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                  if (u.photos.length < 6)
+                                    SpringTap(
+                                      onTap: _busy ? null : _addPhoto,
+                                      child: Container(
+                                        width: 78,
+                                        height: 98,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(color: c.edgeStrong),
+                                          color: c.glass2,
+                                        ),
+                                        child: Icon(Icons.add_photo_alternate_outlined, color: c.ember),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Basics, DOB, Gender, Location, LookingFor, Interests
+                        LiquidGlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('The basics', style: Theme.of(context).textTheme.titleLarge),
+                              const SizedBox(height: 10),
+                              TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'First name')),
+                              const SizedBox(height: 8),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Date of birth'),
+                                subtitle: Text(_dob),
+                                trailing: const Icon(Icons.calendar_today_rounded, size: 18),
+                                onTap: () async {
+                                  final now = DateTime.now();
+                                  final initial = DateTime.tryParse(_dob) ?? DateTime(now.year - 22, now.month, now.day);
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: initial,
+                                    firstDate: DateTime(now.year - 90),
+                                    lastDate: DateTime(now.year - 18, now.month, now.day),
+                                  );
+                                  if (picked != null && mounted) {
+                                    setState(() {
+                                      _dob = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                                    });
+                                  }
+                                },
+                              ),
+                              const Text('I am', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: kGenders
+                                    .map((g) => ChoiceChip(label: Text(g.$2), selected: _gender == g.$1, onSelected: (_) => setState(() => _gender = g.$1)))
+                                    .toList(),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(controller: _cityCtrl, decoration: const InputDecoration(labelText: 'City')),
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _detectGps,
+                                icon: Icon(Icons.my_location_rounded, color: c.ember),
+                                label: Text(u.lat != null ? 'Update my location' : 'Use my location'),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(controller: _bioCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'About you')),
+                              const SizedBox(height: 14),
+                              const Text('I want to meet', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: kGenders
+                                    .map(
+                                      (g) => FilterChip(
+                                        label: Text(g.$2),
+                                        selected: _lookingFor.contains(g.$1),
+                                        onSelected: (v) => setState(() => v ? _lookingFor.add(g.$1) : _lookingFor.remove(g.$1)),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                              const SizedBox(height: 14),
+                              Text('Interests (${_interests.length}/10)', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: kInterests
+                                    .map(
+                                      (i) => FilterChip(
+                                        label: Text('${i.emoji} ${i.label}', style: const TextStyle(fontSize: 12)),
+                                        selected: _interests.contains(i.id),
+                                        onSelected: (v) => setState(() {
+                                          if (v && _interests.length < 10) _interests.add(i.id);
+                                          if (!v) _interests.remove(i.id);
+                                        }),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                              const SizedBox(height: 14),
+                              PairzeeGradientButton(label: 'Save profile', loading: _busy, onPressed: _saveBasics),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      key: const ValueKey('settings'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LiquidGlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('Appearance and alerts', style: Theme.of(context).textTheme.titleLarge),
+                              const SizedBox(height: 6),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Light theme'),
+                                subtitle: const Text('Switch between light and dark.'),
+                                value: widget.appState.themeMode == ThemeMode.light,
+                                onChanged: (v) => widget.appState.setThemeMode(v ? ThemeMode.light : ThemeMode.dark),
+                              ),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Do Not Disturb'),
+                                subtitle: const Text('Mutes sounds and push notifications.'),
+                                value: u.dnd,
+                                onChanged: (v) async {
+                                  final next = await ApiClient.setSettings(dnd: v);
+                                  widget.appState.setUser(next);
+                                },
+                              ),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Push notifications'),
+                                subtitle: Text(PushService.fcmReady ? 'Get requests and messages when closed.' : 'Live in-app alerts active.'),
+                                value: _pushOn,
+                                onChanged: (v) async {
+                                  setState(() => _pushOn = v);
+                                  if (v) {
+                                    await PushService.init();
+                                    await PushService.syncTokenWithApi();
+                                  } else if (PushService.currentToken != null) {
+                                    await ApiClient.unregisterFcmToken(PushService.currentToken!).catchError((_) {});
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        LiquidGlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('Privacy & Invite', style: Theme.of(context).textTheme.titleLarge),
+                              const SizedBox(height: 6),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Show me in Discover'),
+                                subtitle: const Text('Turn off to pause appearing to new people.'),
+                                value: u.discoverable,
+                                onChanged: (v) async {
+                                  final next = await ApiClient.saveProfile(_fullPayload(u, discoverable: v));
+                                  widget.appState.setUser(next);
+                                },
+                              ),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(Icons.share_outlined, color: c.ember),
+                                title: Text('Invite code: ${u.inviteCode}'),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.ios_share_rounded),
+                                  onPressed: () => Share.share('Join me on Pairzee with invite code ${u.inviteCode}: https://pairzee.vercel.app/signup?ref=${u.inviteCode}'),
+                                ),
+                              ),
+                              if (_blocked != null && _blocked!.isNotEmpty) ...[
+                                const Divider(height: 16),
+                                const Text('Blocked people', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                const SizedBox(height: 6),
+                                ..._blocked!.map(
+                                  (b) => ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: AvatarBadge(name: b.name, photoUrl: b.photo, size: 36),
+                                    title: Text(b.name),
+                                    trailing: TextButton(
+                                      onPressed: () async {
+                                        await ApiClient.unblockUser(b.id);
+                                        await _loadBlocked();
+                                      },
+                                      child: const Text('Unblock'),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        LiquidGlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('Account', style: Theme.of(context).textTheme.titleLarge),
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: widget.appState.logout,
+                                icon: const Icon(Icons.logout_rounded),
+                                label: const Text('Sign out'),
+                              ),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: c.danger,
+                                  side: BorderSide(color: c.danger.withValues(alpha: 0.5)),
+                                ),
+                                onPressed: _openDeleteDialog,
+                                icon: const Icon(Icons.delete_forever_rounded),
+                                label: const Text('Delete my account'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+
+        // Sticky floating Save bar matching web .savebar
+        Positioned(
+          left: 14,
+          right: 14,
+          bottom: 10,
+          child: IgnorePointer(
+            ignoring: !isDirty,
+            child: AnimatedSlide(
+              offset: isDirty ? Offset.zero : const Offset(0, 1.4),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: AnimatedOpacity(
+                opacity: isDirty ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: LiquidGlassCard(
+                  solid: true,
+                  radius: 99,
+                  padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      const Expanded(child: Text('Unsaved changes', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+                      SizedBox(
+                        width: 138,
+                        child: PairzeeGradientButton(height: 40, label: 'Save changes', loading: _busy, onPressed: _saveBasics),
+                      ),
+                    ],
+                  ),
                 ),
-                onPressed: _openDeleteDialog,
-                icon: const Icon(Icons.delete_forever_rounded),
-                label: const Text('Delete my account'),
               ),
-            ],
+            ),
           ),
         ),
       ],
