@@ -135,7 +135,6 @@ export default function Landing() {
       : pair
         ? { to: '/pair', label: 'Open your Pair Space' }
         : { to: '/discover', label: 'Find your pair' };
-  const secondary = user ? { to: '/#features', label: 'See what you can do' } : { to: '/signin', label: 'Sign in' };
 
   return (
     <div className="landing">
@@ -157,9 +156,11 @@ export default function Landing() {
               <Link to={primary.to} className="btn btn--primary btn--lg">
                 {primary.label}
               </Link>
-              <Link to={secondary.to} className="hero__secondary">
-                {secondary.label}
-              </Link>
+              {user ? (
+                <Link to="/#features" className="hero__secondary">
+                  See what you can do
+                </Link>
+              ) : null}
               <a
                 href={APK_URL}
                 target="_blank"

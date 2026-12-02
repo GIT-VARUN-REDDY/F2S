@@ -10,6 +10,7 @@ import '../../core/push_service.dart';
 import '../../core/security_guard.dart';
 import '../../core/update_service.dart';
 import '../../theme/pairzee_theme.dart';
+import '../admin/admin_screen.dart';
 import 'mood_orb.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -34,6 +35,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   double? _pendingLat;
   double? _pendingLng;
   List<({String id, String name, String? photo})>? _blocked;
+  ({String code, String url, int joined})? _inviteInfo;
 
   @override
   void initState() {
@@ -47,6 +49,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _lookingFor = Set<String>.from(u.lookingFor);
     _interests = Set<String>.from(u.interests);
     _loadBlocked();
+    _loadInvite();
+  }
+
+  Future<void> _loadInvite() async {
+    try {
+      final info = await ApiClient.inviteInfo();
+      if (mounted) setState(() => _inviteInfo = info);
+    } catch (_) {}
   }
 
   @override
@@ -658,10 +668,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: Icon(Icons.share_outlined, color: c.ember),
-                                title: Text('Invite code: ${u.inviteCode}'),
+                                title: Text('Invite code: ${_inviteInfo?.code.isNotEmpty == true ? _inviteInfo!.code : u.inviteCode}'),
+                                subtitle: _inviteInfo == null
+                                    ? null
+                                    : Text('${_inviteInfo!.joined} ${_inviteInfo!.joined == 1 ? 'friend' : 'friends'} joined'),
                                 trailing: IconButton(
                                   icon: const Icon(Icons.ios_share_rounded),
-                                  onPressed: () => Share.share('Join me on Pairzee with invite code ${u.inviteCode}: https://pairzee.vercel.app/signup?ref=${u.inviteCode}'),
+                                  onPressed: () {
+                                    final code = _inviteInfo?.code.isNotEmpty == true ? _inviteInfo!.code : u.inviteCode;
+                                    final link = _inviteInfo?.url.isNotEmpty == true
+                                        ? _inviteInfo!.url
+                                        : 'https://pairzee.vercel.app/signup?ref=$code';
+                                    Share.share('Join me on Pairzee with invite code $code: $link');
+                                  },
                                 ),
                               ),
                               if (_blocked != null && _blocked!.isNotEmpty) ...[
@@ -693,6 +712,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             children: [
                               Text('Account', style: Theme.of(context).textTheme.titleLarge),
                               const SizedBox(height: 10),
+                              if (u.role == 'admin')
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(Icons.shield_outlined, color: c.ember),
+                                  title: const Text('Moderator'),
+                                  subtitle: const Text('Analytics, verifications, and safety reports'),
+                                  trailing: const Icon(Icons.chevron_right_rounded),
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute(builder: (_) => AdminScreen(appState: widget.appState)),
+                                  ),
+                                ),
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: Icon(Icons.system_update_rounded, color: c.ember),

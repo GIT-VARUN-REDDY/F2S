@@ -59,38 +59,13 @@ class _RootGate extends StatefulWidget {
 
 class _RootGateState extends State<_RootGate> {
   final GlobalKey<CallOverlayState> _callKey = GlobalKey<CallOverlayState>();
-  late final PageController _pageCtrl = PageController(initialPage: widget.appState.activeTab);
-  int _lastTab = 0;
 
   @override
   void initState() {
     super.initState();
-    _lastTab = widget.appState.activeTab;
-    widget.appState.addListener(_onAppState);
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) UpdateService.checkAndPrompt(context);
     });
-  }
-
-  void _onAppState() {
-    final target = widget.appState.activeTab;
-    if (target != _lastTab) {
-      _lastTab = target;
-      if (_pageCtrl.hasClients) {
-        _pageCtrl.animateToPage(
-          target,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-        );
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.appState.removeListener(_onAppState);
-    _pageCtrl.dispose();
-    super.dispose();
   }
 
   @override
@@ -152,7 +127,7 @@ class _RootGateState extends State<_RootGate> {
     } else {
       screen = KeyedSubtree(
         key: const ValueKey('shell'),
-        child: _MainShell(appState: widget.appState, pageCtrl: _pageCtrl, callKey: _callKey),
+        child: _MainShell(appState: widget.appState, callKey: _callKey),
       );
     }
 
@@ -168,9 +143,8 @@ class _RootGateState extends State<_RootGate> {
 }
 
 class _MainShell extends StatelessWidget {
-  const _MainShell({required this.appState, required this.pageCtrl, required this.callKey});
+  const _MainShell({required this.appState, required this.callKey});
   final AppState appState;
-  final PageController pageCtrl;
   final GlobalKey<CallOverlayState> callKey;
 
   @override
@@ -256,17 +230,28 @@ class _MainShell extends StatelessWidget {
               ),
             ),
           ),
-          body: PageView(
-            controller: pageCtrl,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              DiscoverScreen(appState: appState),
-              PairSpaceScreen(
-                appState: appState,
-                onStartCall: (mode) => callKey.currentState?.startCall(mode),
+          body: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 360),
+            switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+            switchOutCurve: Curves.easeOut,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
+              child: SlideTransition(
+                position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim),
+                child: child,
               ),
-              ProfileScreen(appState: appState),
-            ],
+            ),
+            child: KeyedSubtree(
+              key: ValueKey<int>(tab),
+              child: switch (tab) {
+                1 => PairSpaceScreen(
+                    appState: appState,
+                    onStartCall: (mode) => callKey.currentState?.startCall(mode),
+                  ),
+                2 => ProfileScreen(appState: appState),
+                _ => DiscoverScreen(appState: appState),
+              },
+            ),
           ),
           bottomNavigationBar: SafeArea(
             top: false,

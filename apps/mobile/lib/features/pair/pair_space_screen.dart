@@ -398,9 +398,16 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             const SizedBox(height: 12),
 
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
+              duration: const Duration(milliseconds: 480),
+              switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+              switchOutCurve: Curves.easeOut,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: Tween<double>(begin: 0.35, end: 1).animate(anim),
+                child: SlideTransition(
+                  position: Tween<Offset>(begin: const Offset(0, 0.014), end: Offset.zero).animate(anim),
+                  child: child,
+                ),
+              ),
               child: KeyedSubtree(
                 key: ValueKey(tabIdx),
                 child: tabIdx == 0

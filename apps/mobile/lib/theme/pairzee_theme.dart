@@ -47,14 +47,12 @@ class PairzeeColors {
     required this.danger,
   });
 
-  /// Pure rose-pink → violet brand gradient (zero green).
+  /// Exact web `--grad`: `linear-gradient(118deg, var(--tide) 0%, var(--cross) 52%, var(--ember) 100%)`.
   LinearGradient get brandGrad => LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: isDark
-            ? const [Color(0xFFFF5E8E), Color(0xFFB56CFF), Color(0xFF7D6BFF)]
-            : const [Color(0xFFEE4A73), Color(0xFFC252E8), Color(0xFF7B5CFF)],
-        stops: const [0.0, 0.54, 1.0],
+        begin: const Alignment(-0.9, -0.7),
+        end: const Alignment(0.9, 0.7),
+        colors: [tide, cross, ember],
+        stops: const [0.0, 0.52, 1.0],
       );
 
   /// Exact web light-mode active nav/tab gradient (shell.css:250).
@@ -70,25 +68,25 @@ class PairzeeColors {
 
   static const dark = PairzeeColors(
     isDark: true,
-    bg: Color(0xFF0A0718),
-    bg2: Color(0xFF150E2D),
-    ink: Color(0xFFF9F5FF),
-    ink2: Color(0xCCF9F5FF),
-    ink3: Color(0x94F9F5FF),
-    ink4: Color(0x5CF9F5FF),
-    tide: Color(0xFFFF88B5),
-    ember: Color(0xFFFF5E8E),
+    bg: Color(0xFF090818),
+    bg2: Color(0xFF100E2A),
+    ink: Color(0xFFF6F5FF),
+    ink2: Color(0xC2F6F5FF),
+    ink3: Color(0x8FF6F5FF),
+    ink4: Color(0x57F6F5FF),
+    tide: Color(0xFF46E3D2),
+    ember: Color(0xFFFF7E95),
     cross: Color(0xFF9A86FF),
-    onAccent: Colors.white,
-    glass: Color(0x1C251C4A),
-    glass2: Color(0x2B2F245C),
-    glass3: Color(0x403D2F73),
-    glassSolid: Color(0xF0171232),
-    edge: Color(0x33FFFFFF),
-    edgeStrong: Color(0x59FFFFFF),
-    ok: Color(0xFF34D399),
+    onAccent: Color(0xFF06141C),
+    glass: Color(0x11FFFFFF),
+    glass2: Color(0x1CFFFFFF),
+    glass3: Color(0x2EFFFFFF),
+    glassSolid: Color(0xE012102C),
+    edge: Color(0x2BFFFFFF),
+    edgeStrong: Color(0x57FFFFFF),
+    ok: Color(0xFF5FE3A1),
     warn: Color(0xFFFFC866),
-    danger: Color(0xFFFF4D6D),
+    danger: Color(0xFFFF6B86),
   );
 
   static const light = PairzeeColors(
@@ -99,15 +97,15 @@ class PairzeeColors {
     ink2: Color(0xC715133A),
     ink3: Color(0x9E15133A),
     ink4: Color(0x6615133A),
-    tide: Color(0xFF7EE6DB),
+    tide: Color(0xFF0BB3A3),
     ember: Color(0xFFEE4A73),
     cross: Color(0xFF6A55F5),
-    onAccent: Colors.white,
-    glass: Color(0xB8FFFFFF),
-    glass2: Color(0xD8FFFFFF),
-    glass3: Color(0xF0FFFFFF),
-    glassSolid: Color(0xF7FFFFFF),
-    edge: Color(0xE8FFFFFF),
+    onAccent: Color(0xFF07131A),
+    glass: Color(0x8AFFFFFF),
+    glass2: Color(0xB8FFFFFF),
+    glass3: Color(0xE6FFFFFF),
+    glassSolid: Color(0xEBFFFFFF),
+    edge: Color(0xDBFFFFFF),
     edgeStrong: Color(0x2E15133A),
     ok: Color(0xFF12A06A),
     warn: Color(0xFFB97700),
@@ -221,9 +219,9 @@ class _SpringTapState extends State<SpringTap> {
         if (_down) setState(() => _down = false);
       },
       child: AnimatedScale(
-        scale: _down ? 0.95 : 1.0,
-        duration: const Duration(milliseconds: 90),
-        curve: Curves.easeOutCubic,
+        scale: _down ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 70),
+        curve: const Cubic(0.22, 1, 0.36, 1),
         child: widget.child,
       ),
     );
@@ -400,19 +398,19 @@ class LiquidGlassCard extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: c.isDark
               ? [
-                  Colors.white.withValues(alpha: strong ? 0.13 : 0.09),
+                  Colors.white.withValues(alpha: strong ? 0.16 : 0.14),
                   Colors.white.withValues(alpha: 0.02),
-                  c.ember.withValues(alpha: 0.05),
+                  Colors.white.withValues(alpha: 0.08),
                 ]
               : [
-                  Colors.white.withValues(alpha: 0.92),
-                  Colors.white.withValues(alpha: 0.78),
-                  const Color(0xFFFFEBF3).withValues(alpha: 0.85),
+                  Colors.white.withValues(alpha: 0.88),
+                  Colors.white.withValues(alpha: 0.62),
+                  Colors.white.withValues(alpha: 0.82),
                 ],
         ),
         border: Border.all(
-          color: c.isDark ? c.edge : const Color(0xFFFFFFFF),
-          width: 1.15,
+          color: c.edge,
+          width: 1.1,
         ),
       ),
       child: child,
@@ -428,8 +426,8 @@ class LiquidGlassCard extends StatelessWidget {
         borderRadius: br,
         boxShadow: [
           BoxShadow(
-            color: c.isDark ? Colors.black.withValues(alpha: 0.36) : c.ember.withValues(alpha: 0.11),
-            blurRadius: 22,
+            color: c.isDark ? const Color(0xC7020110) : const Color(0x38261E78),
+            blurRadius: 24,
             offset: const Offset(0, 10),
           ),
         ],
@@ -471,9 +469,9 @@ class PairzeeGradientButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             boxShadow: [
               BoxShadow(
-                color: c.ember.withValues(alpha: 0.36),
-                blurRadius: 16,
-                offset: const Offset(0, 7),
+                color: c.cross.withValues(alpha: 0.48),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
@@ -484,13 +482,13 @@ class PairzeeGradientButton extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (icon != null) ...[
-                        Icon(icon, size: 18, color: Colors.white),
+                        Icon(icon, size: 18, color: c.onAccent),
                         const SizedBox(width: 8),
                       ],
                       Text(
                         label,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: c.onAccent,
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
                         ),
@@ -533,8 +531,8 @@ class _PairzeeDotLoaderState extends State<PairzeeDotLoader> with SingleTickerPr
     final h = widget.compact ? 18.0 : 24.0;
     final dotSize = widget.compact ? 8.0 : 11.0;
     final travel = widget.compact ? 10.0 : 15.0;
-    final colorA = widget.compact ? Colors.white : c.tide;
-    final colorB = widget.compact ? Colors.white.withValues(alpha: 0.78) : c.ember;
+    final colorA = widget.compact ? c.onAccent : c.tide;
+    final colorB = widget.compact ? c.onAccent.withValues(alpha: 0.72) : c.ember;
 
     final dots = RepaintBoundary(
       child: SizedBox(

@@ -21,6 +21,7 @@ class _GamesHubState extends State<GamesHub> {
   StreamSubscription? _s1;
   StreamSubscription? _s2;
   StreamSubscription? _s3;
+  StreamSubscription? _s4;
 
   @override
   void initState() {
@@ -40,6 +41,9 @@ class _GamesHubState extends State<GamesHub> {
     _s3 = widget.appState.onGameInvite.listen((inv) {
       if (mounted) setState(() => _invite = inv);
     });
+    _s4 = widget.appState.onGameInviteResolved.listen((_) {
+      if (mounted) setState(() => _invite = null);
+    });
   }
 
   @override
@@ -47,6 +51,7 @@ class _GamesHubState extends State<GamesHub> {
     _s1?.cancel();
     _s2?.cancel();
     _s3?.cancel();
+    _s4?.cancel();
     super.dispose();
   }
 

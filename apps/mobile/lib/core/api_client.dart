@@ -302,6 +302,19 @@ class ApiClient {
     await _post('/profile/verification', {'publicId': publicId});
   }
 
+  static Future<({String code, String url, int joined})> inviteInfo() async {
+    final res = await _get('/profile/invite');
+    return (
+      code: (res['code'] as String?) ?? '',
+      url: (res['url'] as String?) ?? '',
+      joined: (res['joined'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  static Future<void> recordActivity(String page) async {
+    await _post('/profile/activity', {'page': page});
+  }
+
   static Future<PhotoDto> uploadMedia(File file, String kind, {void Function(double progress)? onProgress}) async {
     final sign = await _post('/uploads/sign', {'kind': kind});
     final uploadUrl = sign['uploadUrl'] as String;
@@ -428,6 +441,16 @@ class ApiClient {
     return (items: items, nextCursor: res['nextCursor'] as String?);
   }
 
+  static Future<ChatMessageDto?> sendChatMessageRest(Map<String, dynamic> payload) async {
+    final res = await _post('/chat/messages', payload);
+    final raw = res['message'];
+    return raw is Map<String, dynamic> ? ChatMessageDto.fromJson(raw) : null;
+  }
+
+  static Future<void> markChatReadRest() async {
+    await _post('/chat/read');
+  }
+
   static Future<void> reportUser(String userId, String reason, {String? details}) async {
     await _post('/safety/report', {
       'userId': userId,
@@ -477,6 +500,29 @@ class ApiClient {
 
   static Future<void> unregisterFcmToken(String token) async {
     await _post('/push/fcm/unregister', {'token': token});
+  }
+
+  // ---- Admin / Moderation ----
+  static Future<Map<String, dynamic>> adminAnalytics() async {
+    return _get('/admin/analytics');
+  }
+
+  static Future<List<Map<String, dynamic>>> adminVerifications() async {
+    final res = await _get('/admin/verifications');
+    return (res['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
+  }
+
+  static Future<void> adminReviewVerification(String userId, bool approve) async {
+    await _post('/admin/verifications/$userId', {'approve': approve});
+  }
+
+  static Future<List<Map<String, dynamic>>> adminReports() async {
+    final res = await _get('/admin/reports');
+    return (res['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
+  }
+
+  static Future<void> adminReviewReport(String id, bool hideTarget) async {
+    await _post('/admin/reports/$id/review', {'hideTarget': hideTarget});
   }
 }
 

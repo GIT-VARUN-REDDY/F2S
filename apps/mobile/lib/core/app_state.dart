@@ -33,6 +33,30 @@ class AppState extends ChangeNotifier {
 
   io.Socket? socket;
   bool socketConnected = false;
+  Timer? _heartbeatTimer;
+
+  String get currentRouteLabel {
+    if (user == null) return '/signin';
+    if (!user!.onboarded) return '/onboarding';
+    return switch (activeTab) {
+      1 => '/pair',
+      2 => '/profile',
+      _ => '/discover',
+    };
+  }
+
+  void _startHeartbeat() {
+    _heartbeatTimer?.cancel();
+    if (user == null) return;
+    unawaited(ApiClient.recordActivity(currentRouteLabel).catchError((_) {}));
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (user == null) return;
+      unawaited(ApiClient.recordActivity(currentRouteLabel).catchError((_) {}));
+      if (socket != null && socketConnected) {
+        socket!.emit('presence:ping');
+      }
+    });
+  }
 
   // Live incoming signals exposed as broadcast streams so active widgets react immediately.
   final _chatMsgCtrl = StreamController<ChatMessageDto>.broadcast();
@@ -45,6 +69,7 @@ class AppState extends ChangeNotifier {
   final _gameStateCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _gameClosedCtrl = StreamController<void>.broadcast();
   final _gameInviteCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _gameInviteResolvedCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _boardStrokeCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _boardUndoCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _boardClearCtrl = StreamController<void>.broadcast();
@@ -65,6 +90,7 @@ class AppState extends ChangeNotifier {
   Stream<Map<String, dynamic>> get onGameState => _gameStateCtrl.stream;
   Stream<void> get onGameClosed => _gameClosedCtrl.stream;
   Stream<Map<String, dynamic>> get onGameInvite => _gameInviteCtrl.stream;
+  Stream<Map<String, dynamic>> get onGameInviteResolved => _gameInviteResolvedCtrl.stream;
   Stream<Map<String, dynamic>> get onBoardStroke => _boardStrokeCtrl.stream;
   Stream<Map<String, dynamic>> get onBoardUndo => _boardUndoCtrl.stream;
   Stream<void> get onBoardClear => _boardClearCtrl.stream;
@@ -141,6 +167,7 @@ class AppState extends ChangeNotifier {
         if (me.pairId != null && activeTab == 0) {
           activeTab = 1;
         }
+        _startHeartbeat();
         await connectSocket();
       } else {
         await prefs.remove(_cachedUserKey);
@@ -190,6 +217,9 @@ class AppState extends ChangeNotifier {
   void setTab(int idx) {
     activeTab = idx;
     notifyListeners();
+    if (user != null) {
+      unawaited(ApiClient.recordActivity(currentRouteLabel).catchError((_) {}));
+    }
   }
 
   void setPairSubTab(int idx) {
@@ -256,6 +286,7 @@ class AppState extends ChangeNotifier {
 
       s.onConnect((_) {
         socketConnected = true;
+        s.emit('presence:ping');
         notifyListeners();
       });
       s.onDisconnect((_) {
@@ -403,6 +434,9 @@ class AppState extends ChangeNotifier {
       s.on('chat:message:patch', (raw) {
         if (raw is Map<String, dynamic>) _chatPatchCtrl.add(raw);
       });
+      s.on('chat:message:update', (raw) {
+        if (raw is Map<String, dynamic>) _chatMsgCtrl.add(ChatMessageDto.fromJson(raw));
+      });
       s.on('chat:message:delete', (raw) {
         if (raw is Map<String, dynamic>) _chatDeleteCtrl.add(raw);
       });
@@ -425,6 +459,9 @@ class AppState extends ChangeNotifier {
       s.on('game:closed', (_) => _gameClosedCtrl.add(null));
       s.on('game:invite', (raw) {
         if (raw is Map<String, dynamic>) _gameInviteCtrl.add(raw);
+      });
+      s.on('game:invite:resolved', (raw) {
+        if (raw is Map<String, dynamic>) _gameInviteResolvedCtrl.add(raw);
       });
 
       s.on('board:stroke', (raw) {
@@ -457,6 +494,8 @@ class AppState extends ChangeNotifier {
   }
 
   void disconnectSocket() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     socket?.dispose();
     socket = null;
     socketConnected = false;

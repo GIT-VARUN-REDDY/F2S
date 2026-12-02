@@ -171,7 +171,13 @@ class _ChatSheetState extends State<ChatSheet> {
 
   void _markRead() {
     final last = _messages.where((m) => m.senderId != null && m.senderId != widget.appState.user?.id).lastOrNull;
-    if (last != null) widget.appState.socket?.emit('chat:read', {'upTo': last.id});
+    if (last == null) return;
+    final sock = widget.appState.socket;
+    if (sock != null && widget.appState.socketConnected) {
+      sock.emit('chat:read', {'upTo': last.id});
+    } else {
+      unawaited(ApiClient.markChatReadRest().catchError((_) {}));
+    }
   }
 
   void _scrollBottom() {
@@ -183,8 +189,6 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 
   void _sendPayload(Map<String, dynamic> payload) {
-    final sock = widget.appState.socket;
-    if (sock == null) return;
     final reply = _replyTo == null
         ? null
         : {
@@ -194,11 +198,27 @@ class _ChatSheetState extends State<ChatSheet> {
             'text': _replyTo!.text.substring(0, _replyTo!.text.length.clamp(0, 120)),
           };
     setState(() => _replyTo = null);
-    sock.emitWithAck('chat:send', {
+    final body = {
       ...payload,
       'clientId': '${DateTime.now().microsecondsSinceEpoch}',
       if (reply != null) 'replyTo': reply,
-    }, ack: (_) {});
+    };
+    final sock = widget.appState.socket;
+    if (sock != null && widget.appState.socketConnected) {
+      sock.emitWithAck('chat:send', body, ack: (_) {});
+      return;
+    }
+    unawaited(
+      ApiClient.sendChatMessageRest(body).then((msg) {
+        if (!mounted || msg == null) return;
+        setState(() {
+          if (_messages.indexWhere((x) => x.id == msg.id) < 0) _messages.add(msg);
+        });
+        _scrollBottom();
+      }).catchError((e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }),
+    );
   }
 
   Future<void> _sendPhoto() async {
