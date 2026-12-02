@@ -119,7 +119,7 @@ const JSON_LD = {
 };
 
 const APK_URL =
-  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/latest/download/pairzee.apk';
+  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/pairzee/pairzee.apk';
 
 export default function Landing() {
   const { user, status } = useAuth();
