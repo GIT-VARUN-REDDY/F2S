@@ -367,14 +367,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                   const Text('Show me', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: kGenders
                         .map(
-                          (g) => FilterChip(
-                            label: Text(g.$2),
+                          (g) => PairzeeChip(
+                            label: g.$2,
                             selected: selGen.contains(g.$1),
-                            onSelected: (v) => setS(() => v ? selGen.add(g.$1) : selGen.remove(g.$1)),
+                            onTap: () => setS(() => selGen.contains(g.$1) ? selGen.remove(g.$1) : selGen.add(g.$1)),
                           ),
                         )
                         .toList(),
@@ -409,14 +409,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                   const Text('Interests', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: kInterests.map((i) {
                       final on = selInt.contains(i.id);
-                      return FilterChip(
-                        label: Text('${i.emoji} ${i.label}', style: const TextStyle(fontSize: 12)),
+                      return PairzeeChip(
+                        label: '${i.emoji} ${i.label}',
+                        fontSize: 12,
                         selected: on,
-                        onSelected: (v) => setS(() => v ? selInt.add(i.id) : selInt.remove(i.id)),
+                        onTap: () => setS(() => on ? selInt.remove(i.id) : selInt.add(i.id)),
                       );
                     }).toList(),
                   ),
@@ -699,16 +700,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
-                      runSpacing: 4,
+                      runSpacing: 6,
                       children: orderedInterests.map((id) {
                         final meta = kInterests.where((i) => i.id == id).firstOrNull;
-                        final isShared = shared.contains(id);
                         return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(99),
-                            gradient: isShared ? c.brandGrad : null,
-                            color: isShared ? null : Colors.white24,
+                            color: Colors.white.withValues(alpha: 0.16),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.0),
                           ),
                           child: Text(
                             meta != null ? '${meta.emoji} ${meta.label}' : id,
@@ -864,54 +864,66 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                             : Column(
                                 children: [
                                   Expanded(
-                                    child: Stack(
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        for (int o = 2; o >= 1; o--)
-                                          if (_index + o < _items.length)
+                                    child: Builder(
+                                      builder: (_) {
+                                        final dragProgress = (_dragX.abs() / 220.0).clamp(0.0, 1.0);
+                                        final frontOpacity = (1.0 - dragProgress * 0.88).clamp(0.12, 1.0);
+                                        return Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            for (int o = 2; o >= 1; o--)
+                                              if (_index + o < _items.length)
+                                                Positioned.fill(
+                                                  child: IgnorePointer(
+                                                    child: Transform.translate(
+                                                      offset: Offset(
+                                                        (o - dragProgress) * 12.0,
+                                                        (o - dragProgress) * 4.0,
+                                                      ),
+                                                      child: Transform.scale(
+                                                        scale: (1.0 - (o - dragProgress) * 0.045).clamp(0.85, 1.0),
+                                                        child: Opacity(
+                                                          opacity: (1.0 - (o - dragProgress) * 0.24).clamp(0.0, 1.0),
+                                                          child: _buildCard(_items[_index + o], front: false),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                             Positioned.fill(
-                                              child: IgnorePointer(
-                                                child: Transform.translate(
-                                                  offset: Offset(o * 12.0, o * 4.0),
-                                                  child: Transform.scale(
-                                                    scale: 1.0 - o * 0.045,
-                                                    child: Opacity(
-                                                      opacity: (1.0 - o * 0.24).clamp(0.0, 1.0),
-                                                      child: _buildCard(_items[_index + o], front: false),
+                                              child: GestureDetector(
+                                                onPanUpdate: (d) {
+                                                  if (_snapCtrl.isAnimating) _snapCtrl.stop();
+                                                  setState(() {
+                                                    _dragX += d.delta.dx;
+                                                    if (_index == 0 && _dragX > 0) _dragX *= 0.35;
+                                                  });
+                                                },
+                                                onPanEnd: (d) {
+                                                  final vx = d.velocity.pixelsPerSecond.dx;
+                                                  if (_dragX < -70 || vx < -420) {
+                                                    _onSwipeLeft();
+                                                  } else if ((_dragX > 70 || vx > 420) && _index > 0) {
+                                                    _onSwipeRightBack();
+                                                  } else {
+                                                    _animateDragTo(0);
+                                                  }
+                                                },
+                                                child: Opacity(
+                                                  opacity: frontOpacity,
+                                                  child: Transform.translate(
+                                                    offset: Offset(_dragX, _dragX.abs() * 0.03),
+                                                    child: Transform.rotate(
+                                                      angle: _dragX * 0.0009,
+                                                      child: _buildCard(p, front: true),
                                                     ),
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                        Positioned.fill(
-                                          child: GestureDetector(
-                                            onPanUpdate: (d) {
-                                              if (_snapCtrl.isAnimating) _snapCtrl.stop();
-                                              setState(() {
-                                                _dragX += d.delta.dx;
-                                                if (_index == 0 && _dragX > 0) _dragX *= 0.35;
-                                              });
-                                            },
-                                            onPanEnd: (d) {
-                                              final vx = d.velocity.pixelsPerSecond.dx;
-                                              if (_dragX < -70 || vx < -420) {
-                                                _onSwipeLeft();
-                                              } else if ((_dragX > 70 || vx > 420) && _index > 0) {
-                                                _onSwipeRightBack();
-                                              } else {
-                                                _animateDragTo(0);
-                                              }
-                                            },
-                                            child: Transform.translate(
-                                              offset: Offset(_dragX, _dragX.abs() * 0.04),
-                                              child: Transform.rotate(
-                                                angle: _dragX * 0.0011,
-                                                child: _buildCard(p, front: true),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                          ],
+                                        );
+                                      },
                                     ),
                                   ),
                                   const SizedBox(height: 12),

@@ -545,10 +545,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const Text('I am', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                               const SizedBox(height: 6),
                               Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: kGenders
-                                    .map((g) => ChoiceChip(label: Text(g.$2), selected: _gender == g.$1, onSelected: (_) => setState(() => _gender = g.$1)))
+                                    .map((g) => PairzeeChip(label: g.$2, selected: _gender == g.$1, onTap: () => setState(() => _gender = g.$1)))
                                     .toList(),
                               ),
                               const SizedBox(height: 10),
@@ -565,32 +565,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const Text('I want to meet', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                               const SizedBox(height: 6),
                               Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: kGenders
                                     .map(
-                                      (g) => FilterChip(
-                                        label: Text(g.$2),
+                                      (g) => PairzeeChip(
+                                        label: g.$2,
                                         selected: _lookingFor.contains(g.$1),
-                                        onSelected: (v) => setState(() => v ? _lookingFor.add(g.$1) : _lookingFor.remove(g.$1)),
+                                        onTap: () => setState(() => _lookingFor.contains(g.$1) ? _lookingFor.remove(g.$1) : _lookingFor.add(g.$1)),
                                       ),
                                     )
                                     .toList(),
                               ),
                               const SizedBox(height: 14),
                               Text('Interests (${_interests.length}/10)', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 8),
                               Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: kInterests
                                     .map(
-                                      (i) => FilterChip(
-                                        label: Text('${i.emoji} ${i.label}', style: const TextStyle(fontSize: 12)),
+                                      (i) => PairzeeChip(
+                                        label: '${i.emoji} ${i.label}',
+                                        fontSize: 12,
                                         selected: _interests.contains(i.id),
-                                        onSelected: (v) => setState(() {
-                                          if (v && _interests.length < 10) _interests.add(i.id);
-                                          if (!v) _interests.remove(i.id);
+                                        onTap: () => setState(() {
+                                          if (_interests.contains(i.id)) {
+                                            _interests.remove(i.id);
+                                          } else if (_interests.length < 10) {
+                                            _interests.add(i.id);
+                                          }
                                         }),
                                       ),
                                     )

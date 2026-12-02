@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui show PointMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -47,11 +48,14 @@ class PairzeeColors {
     required this.danger,
   });
 
-  /// Exact web `--grad`: `linear-gradient(118deg, var(--tide) 0%, var(--cross) 52%, var(--ember) 100%)`.
+  /// Light theme: pure rose-pink → lavender/violet (zero green/teal).
+  /// Dark theme: mixed web gradient `tide` (#46E3D2) → `cross` (#9A86FF) → `ember` (#FF7E95).
   LinearGradient get brandGrad => LinearGradient(
         begin: const Alignment(-0.9, -0.7),
         end: const Alignment(0.9, 0.7),
-        colors: [tide, cross, ember],
+        colors: isDark
+            ? [tide, cross, ember]
+            : const [Color(0xFFEE4A73), Color(0xFFC252E8), Color(0xFF7B5CFF)],
         stops: const [0.0, 0.52, 1.0],
       );
 
@@ -100,7 +104,7 @@ class PairzeeColors {
     tide: Color(0xFF0BB3A3),
     ember: Color(0xFFEE4A73),
     cross: Color(0xFF6A55F5),
-    onAccent: Color(0xFF07131A),
+    onAccent: Colors.white,
     glass: Color(0x8AFFFFFF),
     glass2: Color(0xB8FFFFFF),
     glass3: Color(0xE6FFFFFF),
@@ -153,10 +157,20 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       bodySmall: bodyTheme.bodySmall?.copyWith(fontSize: 12, color: c.ink3),
     ),
     chipTheme: base.chipTheme.copyWith(
+      showCheckmark: false,
       selectedColor: c.ember.withValues(alpha: 0.16),
-      checkmarkColor: c.ember,
-      side: BorderSide(color: c.isDark ? c.edge : c.edgeStrong),
+      side: BorderSide(color: c.edge),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: c.ink,
+        backgroundColor: c.glass2,
+        side: BorderSide(color: c.edge, width: 1.0),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+      ),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected) ? Colors.white : c.ink3),
@@ -164,20 +178,21 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: c.isDark ? c.bg.withValues(alpha: 0.55) : Colors.white.withValues(alpha: 0.88),
+      fillColor: c.isDark ? Colors.white.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.78),
       hintStyle: TextStyle(color: c.ink3),
+      labelStyle: TextStyle(color: c.ink2, fontWeight: FontWeight.w600),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.edge),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.isDark ? c.edge : c.edgeStrong),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.ember, width: 1.7),
+        borderSide: BorderSide(color: c.cross.withValues(alpha: 0.65), width: 1.4),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
@@ -185,6 +200,29 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       contentTextStyle: TextStyle(color: c.ink, fontWeight: FontWeight.w600),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: c.glassSolid,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      shadowColor: c.isDark ? const Color(0xC7020110) : const Color(0x40261E78),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: c.edge, width: 1.1),
+      ),
+      textStyle: TextStyle(color: c.ink, fontWeight: FontWeight.w600, fontSize: 14),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: c.glassSolid,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: BorderSide(color: c.edge, width: 1.1),
+      ),
+    ),
+    dividerTheme: DividerThemeData(
+      color: c.isDark ? c.edge : c.edgeStrong,
+      thickness: 0.8,
     ),
   );
 }
@@ -277,6 +315,12 @@ class _BackdropPainter extends CustomPainter {
   final PairzeeColors c;
   final double t;
 
+  static final List<Offset> _grainNorm = List<Offset>.generate(420, (i) {
+    final a = ((i * 73856093) ^ (i * 19349663)) & 0xFFFF;
+    final b = ((i * 83492791) ^ (i * 2971215073)) & 0xFFFF;
+    return Offset((a % 1000) / 1000.0, (b % 1000) / 1000.0);
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
@@ -301,8 +345,8 @@ class _BackdropPainter extends CustomPainter {
     final h = size.height;
     final approach = 0.5 + 0.5 * math.sin(t);
 
-    // Dual crossing silk ribbons matching LiquidBackground.tsx shader
-    final bandA = c.isDark ? const Color(0xFF46E3D2) : const Color(0xFF7EE6DB);
+    // Drifting studio aurora lobes (dark: cyan/violet/rose; light: pink/lavender/rose)
+    final bandA = c.isDark ? const Color(0xFF46E3D2) : const Color(0xFFF6A5C7);
     final bandX = c.isDark ? const Color(0xFF9A86FF) : const Color(0xFFB8ACFF);
     final bandB = c.isDark ? const Color(0xFFFF7E95) : const Color(0xFFF7B4C6);
 
@@ -310,48 +354,51 @@ class _BackdropPainter extends CustomPainter {
       Offset(w * (0.28 + 0.14 * approach), h * (0.30 + 0.08 * math.cos(t))),
       w * 0.72,
       bandA,
-      c.isDark ? 0.24 : 0.28,
+      c.isDark ? 0.22 : 0.28,
     );
     drawLobe(
       Offset(w * (0.72 - 0.14 * approach), h * (0.34 + 0.08 * math.sin(t))),
       w * 0.72,
       bandX,
-      c.isDark ? 0.26 : 0.30,
+      c.isDark ? 0.24 : 0.30,
     );
     drawLobe(
       Offset(w * (0.50 + 0.05 * math.sin(t * 0.6)), h * (0.58 + 0.06 * math.cos(t))),
       w * 0.78,
       bandB,
-      (c.isDark ? 0.22 : 0.32) * (0.55 + 0.45 * approach),
+      (c.isDark ? 0.20 : 0.30) * (0.55 + 0.45 * approach),
     );
     drawLobe(
       Offset(w * (0.18 + 0.06 * math.sin(t + 1.4)), h * 0.88),
       w * 0.68,
       bandB,
-      c.isDark ? 0.16 : 0.24,
+      c.isDark ? 0.15 : 0.24,
     );
 
-    // Smooth crossing ribbons
-    final p1 = Path()..moveTo(0, h * 0.44 + math.sin(t) * 28);
-    final p2 = Path()..moveTo(0, h * 0.56 - math.sin(t) * 28);
-    for (var i = 0; i <= 6; i++) {
-      final x = (w * i) / 6.0;
-      p1.lineTo(x, h * 0.44 + math.sin(t + (x / w) * math.pi * 2.0) * 32);
-      p2.lineTo(x, h * 0.56 + math.cos(t + (x / w) * math.pi * 2.0) * 32);
-    }
-    canvas.drawPath(
-      p1,
+    // Subtle studio vignette
+    canvas.drawRect(
+      rect,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..color = bandA.withValues(alpha: c.isDark ? 0.18 : 0.24),
+        ..shader = RadialGradient(
+          center: Alignment.center,
+          radius: 1.05,
+          colors: [Colors.transparent, c.bg.withValues(alpha: c.isDark ? 0.38 : 0.22)],
+        ).createShader(rect),
     );
-    canvas.drawPath(
-      p2,
+
+    // Subtle drifting film-grain micro-texture
+    final driftX = math.sin(t * 0.5) * 6.0;
+    final driftY = math.cos(t * 0.5) * 6.0;
+    final pts = _grainNorm
+        .map((n) => Offset(((n.dx * w + driftX) % w + w) % w, ((n.dy * h + driftY) % h + h) % h))
+        .toList(growable: false);
+    canvas.drawPoints(
+      ui.PointMode.points,
+      pts,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..color = bandB.withValues(alpha: c.isDark ? 0.20 : 0.28),
+        ..color = c.isDark ? Colors.white.withValues(alpha: 0.045) : c.ink.withValues(alpha: 0.032)
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round,
     );
   }
 
@@ -467,6 +514,7 @@ class PairzeeGradientButton extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: c.brandGrad,
             borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65), width: 1.0),
             boxShadow: [
               BoxShadow(
                 color: c.cross.withValues(alpha: 0.48),
@@ -495,6 +543,74 @@ class PairzeeGradientButton extends StatelessWidget {
                       ),
                     ],
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Web-parity pill chip matching `.chip` / `.chip.is-on` (ui.css):
+/// frosted 3D glass when unselected, full brand gradient + dark ink when selected (no tick).
+class PairzeeChip extends StatelessWidget {
+  const PairzeeChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.fontSize = 13,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return SpringTap(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: const Cubic(0.22, 1, 0.36, 1),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: selected
+              ? c.brandGrad
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: c.isDark
+                      ? [Colors.white.withValues(alpha: 0.14), Colors.white.withValues(alpha: 0.04)]
+                      : [Colors.white.withValues(alpha: 0.88), Colors.white.withValues(alpha: 0.62)],
+                ),
+          border: Border.all(
+            color: selected ? Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65) : c.edge,
+            width: 1.0,
+          ),
+          boxShadow: [
+            if (selected)
+              BoxShadow(
+                color: c.cross.withValues(alpha: 0.42),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
+              )
+            else
+              BoxShadow(
+                color: c.isDark ? Colors.black.withValues(alpha: 0.28) : const Color(0x18261E78),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+          ],
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? c.onAccent : c.ink2,
           ),
         ),
       ),

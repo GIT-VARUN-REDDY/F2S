@@ -205,7 +205,13 @@ class _MainShell extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       PopupMenuButton<String>(
-                        offset: const Offset(0, 46),
+                        offset: const Offset(0, 48),
+                        color: c.glassSolid,
+                        surfaceTintColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          side: BorderSide(color: c.edge, width: 1.1),
+                        ),
                         onSelected: (v) async {
                           if (v == 'profile') {
                             appState.setTab(2);
@@ -217,10 +223,44 @@ class _MainShell extends StatelessWidget {
                           }
                         },
                         itemBuilder: (_) => [
-                          const PopupMenuItem(value: 'profile', child: Text('Profile & Settings')),
-                          PopupMenuItem(value: 'dnd', child: Text(u.dnd ? 'Turn off Do Not Disturb' : 'Do Not Disturb')),
-                          const PopupMenuDivider(),
-                          const PopupMenuItem(value: 'logout', child: Text('Sign out')),
+                          PopupMenuItem(
+                            value: 'profile',
+                            child: Row(
+                              children: [
+                                Icon(Icons.person_outline_rounded, size: 18, color: c.ink2),
+                                const SizedBox(width: 10),
+                                Text('Profile & Settings', style: TextStyle(color: c.ink, fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'dnd',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  u.dnd ? Icons.notifications_active_outlined : Icons.do_not_disturb_on_outlined,
+                                  size: 18,
+                                  color: c.ink2,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  u.dnd ? 'Turn off Do Not Disturb' : 'Do Not Disturb',
+                                  style: TextStyle(color: c.ink, fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuDivider(height: 8),
+                          PopupMenuItem(
+                            value: 'logout',
+                            child: Row(
+                              children: [
+                                Icon(Icons.logout_rounded, size: 18, color: c.danger),
+                                const SizedBox(width: 10),
+                                Text('Sign out', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          ),
                         ],
                         child: AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 34),
                       ),
@@ -231,9 +271,9 @@ class _MainShell extends StatelessWidget {
             ),
           ),
           body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 360),
+            duration: const Duration(milliseconds: 260),
+            reverseDuration: Duration.zero,
             switchInCurve: const Cubic(0.22, 1, 0.36, 1),
-            switchOutCurve: Curves.easeOut,
             transitionBuilder: (child, anim) => FadeTransition(
               opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
               child: SlideTransition(

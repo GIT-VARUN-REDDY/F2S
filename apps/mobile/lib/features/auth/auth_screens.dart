@@ -607,10 +607,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         runSpacing: 8,
                         children: kGenders
                             .map(
-                              (g) => ChoiceChip(
-                                label: Text(g.$2),
+                              (g) => PairzeeChip(
+                                label: g.$2,
                                 selected: _gender == g.$1,
-                                onSelected: (_) => setState(() => _gender = g.$1),
+                                onTap: () => setState(() => _gender = g.$1),
                               ),
                             )
                             .toList(),
@@ -623,14 +623,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         runSpacing: 8,
                         children: kGenders
                             .map(
-                              (g) => FilterChip(
-                                label: Text(g.$2),
+                              (g) => PairzeeChip(
+                                label: g.$2,
                                 selected: _lookingFor.contains(g.$1),
-                                onSelected: (v) => setState(() {
-                                  if (v) {
+                                onTap: () => setState(() {
+                                  if (_lookingFor.contains(g.$1)) {
+                                    if (_lookingFor.length > 1) _lookingFor.remove(g.$1);
+                                  } else {
                                     _lookingFor.add(g.$1);
-                                  } else if (_lookingFor.length > 1) {
-                                    _lookingFor.remove(g.$1);
                                   }
                                 }),
                               ),
@@ -705,14 +705,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             runSpacing: 6,
                             children: kInterests
                                 .map(
-                                  (i) => FilterChip(
-                                    label: Text('${i.emoji} ${i.label}'),
+                                  (i) => PairzeeChip(
+                                    label: '${i.emoji} ${i.label}',
                                     selected: _interests.contains(i.id),
-                                    onSelected: (v) => setState(() {
-                                      if (v && _interests.length < 10) {
-                                        _interests.add(i.id);
-                                      } else if (!v) {
+                                    onTap: () => setState(() {
+                                      if (_interests.contains(i.id)) {
                                         _interests.remove(i.id);
+                                      } else if (_interests.length < 10) {
+                                        _interests.add(i.id);
                                       }
                                     }),
                                   ),
