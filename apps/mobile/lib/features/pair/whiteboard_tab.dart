@@ -1,5 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/app_state.dart';
 import '../../theme/pairzee_theme.dart';
 
@@ -37,6 +42,7 @@ class WhiteboardTab extends StatefulWidget {
 }
 
 class _WhiteboardTabState extends State<WhiteboardTab> {
+  final GlobalKey _boardKey = GlobalKey();
   final List<_Stroke> _strokes = [];
   String _colorHex = '#ee4a73';
   double _size = 5;
@@ -171,6 +177,22 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                 label: const Text('Clear'),
                 onPressed: () => widget.appState.socket?.emit('board:clear'),
               ),
+              ActionChip(
+                label: const Text('Save PNG'),
+                onPressed: () async {
+                  try {
+                    final boundary = _boardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+                    if (boundary == null) return;
+                    final img = await boundary.toImage(pixelRatio: 2.0);
+                    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+                    if (bytes == null) return;
+                    final dir = await getTemporaryDirectory();
+                    final file = File('${dir.path}/pairzee-drawing-${DateTime.now().millisecondsSinceEpoch}.png');
+                    await file.writeAsBytes(bytes.buffer.asUint8List());
+                    await Share.shareXFiles([XFile(file.path)], text: 'Drawn together on Pairzee');
+                  } catch (_) {}
+                },
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -283,9 +305,12 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                               }
                               _active = null;
                             },
-                      child: CustomPaint(
-                        painter: _BoardPainter(strokes: List.of(_strokes), bg: c.isDark ? const Color(0xFF0D0B22) : Colors.white),
-                        child: const SizedBox.expand(),
+                      child: RepaintBoundary(
+                        key: _boardKey,
+                        child: CustomPaint(
+                          painter: _BoardPainter(strokes: List.of(_strokes), bg: c.isDark ? const Color(0xFF0D0B22) : Colors.white),
+                          child: const SizedBox.expand(),
+                        ),
                       ),
                     ),
                   ),

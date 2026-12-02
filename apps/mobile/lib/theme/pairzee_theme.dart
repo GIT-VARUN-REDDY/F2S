@@ -478,11 +478,7 @@ class PairzeeGradientButton extends StatelessWidget {
           ),
           child: Center(
             child: loading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
-                  )
+                ? const PairzeeDotLoader(compact: true)
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -503,6 +499,101 @@ class PairzeeGradientButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Pairzee 4D 2-dot horizontal revolving loader matching web `.spinner` (ui.css).
+class PairzeeDotLoader extends StatefulWidget {
+  const PairzeeDotLoader({super.key, this.label, this.compact = false});
+  final String? label;
+  final bool compact;
+
+  @override
+  State<PairzeeDotLoader> createState() => _PairzeeDotLoaderState();
+}
+
+class _PairzeeDotLoaderState extends State<PairzeeDotLoader> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1050),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final w = widget.compact ? 36.0 : 52.0;
+    final h = widget.compact ? 18.0 : 24.0;
+    final dotSize = widget.compact ? 8.0 : 11.0;
+    final travel = widget.compact ? 10.0 : 15.0;
+    final colorA = widget.compact ? Colors.white : c.tide;
+    final colorB = widget.compact ? Colors.white.withValues(alpha: 0.78) : c.ember;
+
+    final dots = RepaintBoundary(
+      child: SizedBox(
+        width: w,
+        height: h,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) {
+            final angle = _c.value * math.pi * 2;
+            final xA = math.sin(angle) * travel;
+            final zA = math.cos(angle);
+            final xB = -xA;
+            final zB = -zA;
+
+            Widget dot(double x, double z, Color color) {
+              final scale = 0.82 + 0.34 * ((z + 1) * 0.5);
+              final alpha = 0.65 + 0.35 * ((z + 1) * 0.5);
+              return Transform.translate(
+                offset: Offset(x, 0),
+                child: Transform.scale(
+                  scale: scale,
+                  child: Opacity(
+                    opacity: alpha,
+                    child: Container(
+                      width: dotSize,
+                      height: dotSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color,
+                        boxShadow: [
+                          BoxShadow(
+                            color: color.withValues(alpha: 0.65),
+                            blurRadius: widget.compact ? 6 : 10,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final aFront = zA >= zB;
+            return Stack(
+              alignment: Alignment.center,
+              children: aFront ? [dot(xB, zB, colorB), dot(xA, zA, colorA)] : [dot(xA, zA, colorA), dot(xB, zB, colorB)],
+            );
+          },
+        ),
+      ),
+    );
+
+    if (widget.label == null) return dots;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        dots,
+        const SizedBox(height: 8),
+        Text(widget.label!, style: TextStyle(color: c.ink3, fontSize: 13, fontWeight: FontWeight.w600)),
+      ],
     );
   }
 }

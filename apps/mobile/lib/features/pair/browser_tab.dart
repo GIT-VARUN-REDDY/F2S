@@ -144,7 +144,7 @@ class _SharedBrowserTabState extends State<SharedBrowserTab> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (_phase == 'connecting') const CircularProgressIndicator() else Text(_error, textAlign: TextAlign.center),
+                            if (_phase == 'connecting') const PairzeeDotLoader(label: 'Starting browser...') else Text(_error, textAlign: TextAlign.center),
                             if (_phase != 'connecting') ...[
                               const SizedBox(height: 10),
                               OutlinedButton(onPressed: _connect, child: const Text('Reconnect')),

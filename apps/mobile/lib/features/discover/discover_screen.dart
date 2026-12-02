@@ -820,11 +820,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
               const SizedBox(height: 10),
               Expanded(
                 child: _loading
-                    ? const Column(
+                    ? const Stack(
+                        alignment: Alignment.center,
                         children: [
-                          Expanded(child: ShimmerBox(radius: 32)),
-                          SizedBox(height: 12),
-                          ShimmerBox(height: 52, radius: 18),
+                          Column(
+                            children: [
+                              Expanded(child: ShimmerBox(radius: 32)),
+                              SizedBox(height: 12),
+                              ShimmerBox(height: 52, radius: 18),
+                            ],
+                          ),
+                          PairzeeDotLoader(label: 'Finding people'),
                         ],
                       )
                     : _error != null

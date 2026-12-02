@@ -220,6 +220,53 @@ class UserMe {
       lng: (loc?['lng'] as num?)?.toDouble(),
     );
   }
+
+  UserMe withMood(String? nextMood) => UserMe(
+        id: id,
+        email: email,
+        name: name,
+        role: role,
+        onboarded: onboarded,
+        discoverable: discoverable,
+        dnd: dnd,
+        hasPassword: hasPassword,
+        inviteCode: inviteCode,
+        verificationStatus: verificationStatus,
+        dob: dob,
+        gender: gender,
+        lookingFor: lookingFor,
+        interests: interests,
+        bio: bio,
+        city: city,
+        photos: photos,
+        mood: nextMood,
+        pairId: pairId,
+        lat: lat,
+        lng: lng,
+      );
+
+  Map<String, dynamic> toCacheJson() => {
+        'id': id,
+        'email': email,
+        'name': name,
+        'role': role,
+        'onboarded': onboarded,
+        'discoverable': discoverable,
+        'settings': {'dnd': dnd},
+        'hasPassword': hasPassword,
+        'inviteCode': inviteCode,
+        'verification': {'status': verificationStatus},
+        'dob': dob,
+        'gender': gender,
+        'lookingFor': lookingFor,
+        'interests': interests,
+        'bio': bio,
+        'city': city,
+        'photos': photos.map((p) => {'publicId': p.publicId, 'url': p.url, 'thumb': p.thumb, 'width': p.width, 'height': p.height}).toList(),
+        'mood': mood,
+        'pairId': pairId,
+        if (lat != null && lng != null) 'location': {'lat': lat, 'lng': lng},
+      };
 }
 
 class ProfileDto {

@@ -107,7 +107,7 @@ class _GamesHubState extends State<GamesHub> {
     final partnerName = widget.appState.pair?.partner.name.split(' ').first ?? 'Partner';
 
     if (!_loaded) {
-      return const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()));
+      return const Center(child: Padding(padding: EdgeInsets.all(32), child: PairzeeDotLoader(label: 'Loading games')));
     }
 
     if (_session != null) {

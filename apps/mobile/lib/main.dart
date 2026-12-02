@@ -9,10 +9,10 @@ import 'features/pair/pair_space_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'theme/pairzee_theme.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
-  await state.boot();
+  state.boot();
   runApp(PairzeeApp(appState: state));
 }
 
@@ -112,15 +112,15 @@ class _RootGateState extends State<_RootGate> {
     }
 
     if (!widget.appState.booted) {
-      return Scaffold(
+      return const Scaffold(
         backgroundColor: Colors.transparent,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const PairzeeLogo(height: 44),
-              const SizedBox(height: 18),
-              const ShimmerBox(width: 140, height: 12, radius: 99),
+              PairzeeLogo(height: 44, showSub: true),
+              SizedBox(height: 22),
+              PairzeeDotLoader(),
             ],
           ),
         ),

@@ -319,7 +319,7 @@ class _ChatSheetState extends State<ChatSheet> {
               const Divider(height: 16),
               Expanded(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: PairzeeDotLoader(label: 'Loading chat'))
                     : _messages.isEmpty
                         ? Center(
                             child: Padding(

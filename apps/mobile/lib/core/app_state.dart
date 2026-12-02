@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'api_client.dart';
 import 'config.dart';
@@ -73,19 +75,43 @@ class AppState extends ChangeNotifier {
   Stream<Map<String, dynamic>> get onCallSignal => _callSignalCtrl.stream;
   Stream<Map<String, dynamic>> get onCallMedia => _callMediaCtrl.stream;
 
+  static const _cachedUserKey = 'pairzee.cached_user';
+
   Future<void> boot() async {
     await AppConfig.load();
     final t = await AppConfig.loadThemePref();
     themeMode = t == 'dark' ? ThemeMode.dark : ThemeMode.light;
-    securityReport = await SecurityGuard.verifyAppIntegrity();
     await ApiClient.loadTokens();
-    await PushService.init();
 
+    if (ApiClient.hasSession) {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cachedUserKey);
+      if (raw != null && raw.isNotEmpty) {
+        try {
+          user = UserMe.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+          if (user?.pairId != null && activeTab == 0) activeTab = 1;
+        } catch (_) {}
+      }
+    }
+
+    booted = true;
+    notifyListeners();
+
+    // Run non-blocking background initialization so opening screen is instant.
+    unawaited(_backgroundBoot());
+  }
+
+  Future<void> _backgroundBoot() async {
+    final sec = await SecurityGuard.verifyAppIntegrity();
+    securityReport = sec;
+    if (!sec.passed) {
+      notifyListeners();
+      return;
+    }
+    unawaited(PushService.init());
     if (ApiClient.hasSession) {
       await refreshSession();
     }
-    booted = true;
-    notifyListeners();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -98,8 +124,10 @@ class AppState extends ChangeNotifier {
     try {
       final me = await ApiClient.me();
       user = me;
+      final prefs = await SharedPreferences.getInstance();
       if (me != null) {
-        await PushService.syncTokenWithApi();
+        await prefs.setString(_cachedUserKey, jsonEncode(me.toCacheJson()));
+        unawaited(PushService.syncTokenWithApi());
         await Future.wait([
           loadPair(),
           loadNotifications(),
@@ -109,6 +137,7 @@ class AppState extends ChangeNotifier {
         }
         await connectSocket();
       } else {
+        await prefs.remove(_cachedUserKey);
         disconnectSocket();
       }
     } catch (_) {
@@ -171,6 +200,24 @@ class AppState extends ChangeNotifier {
   void setUser(UserMe next) {
     user = next;
     notifyListeners();
+    SharedPreferences.getInstance().then((p) => p.setString(_cachedUserKey, jsonEncode(next.toCacheJson())));
+  }
+
+  Future<void> setMoodOptimistic(String? nextMood) async {
+    final cur = user;
+    if (cur == null) return;
+    final prevMood = cur.mood;
+    user = cur.withMood(nextMood);
+    notifyListeners();
+    try {
+      final saved = await ApiClient.setMood(nextMood);
+      setUser(saved);
+    } catch (_) {
+      if (user != null) {
+        user = user!.withMood(prevMood);
+        notifyListeners();
+      }
+    }
   }
 
   void handleNotificationRoute(String url, Map<String, dynamic> data) {
@@ -419,6 +466,7 @@ class AppState extends ChangeNotifier {
     unreadChat = 0;
     activeTab = 0;
     needsDiscoverTutorial = false;
+    SharedPreferences.getInstance().then((p) => p.remove(_cachedUserKey));
     notifyListeners();
   }
 
@@ -432,6 +480,7 @@ class AppState extends ChangeNotifier {
     unreadChat = 0;
     activeTab = 0;
     needsDiscoverTutorial = false;
+    SharedPreferences.getInstance().then((p) => p.remove(_cachedUserKey));
     notifyListeners();
   }
 }

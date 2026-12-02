@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
+import '../notifications/notifications_sheet.dart';
 import 'chat_sheet.dart';
 import 'games_hub.dart';
 import 'watch_tab.dart';
@@ -170,6 +171,14 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 ),
                 const SizedBox(height: 16),
                 PairzeeGradientButton(label: 'Find your pair', onPressed: () => widget.appState.setTab(0)),
+                if (widget.appState.notifications.any((n) => n.type == 'pair_request')) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => showNotificationsSheet(context, widget.appState),
+                    icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                    label: const Text('View incoming pair requests'),
+                  ),
+                ],
               ],
             ),
           ),
