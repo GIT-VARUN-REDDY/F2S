@@ -8,6 +8,7 @@ import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../core/push_service.dart';
 import '../../core/security_guard.dart';
+import '../../core/update_service.dart';
 import '../../theme/pairzee_theme.dart';
 import 'mood_orb.dart';
 
@@ -692,6 +693,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             children: [
                               Text('Account', style: Theme.of(context).textTheme.titleLarge),
                               const SizedBox(height: 10),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(Icons.system_update_rounded, color: c.ember),
+                                title: const Text('App updates'),
+                                subtitle: const Text('Check for a newer Pairzee release'),
+                                trailing: TextButton(
+                                  onPressed: () => UpdateService.checkAndPrompt(context, manual: true),
+                                  child: const Text('Check'),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
                               OutlinedButton.icon(
                                 onPressed: widget.appState.logout,
                                 icon: const Icon(Icons.logout_rounded),

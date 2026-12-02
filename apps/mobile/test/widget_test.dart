@@ -2,9 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/config.dart';
 import 'package:pairzee/core/models.dart';
+import 'package:pairzee/core/update_service.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
 
 void main() {
+  test('UpdateService.isNewerVersion compares semantic versions accurately', () {
+    expect(UpdateService.isNewerVersion('v1.0.1', '1.0.0'), isTrue);
+    expect(UpdateService.isNewerVersion('v1.1.0', '1.0.9'), isTrue);
+    expect(UpdateService.isNewerVersion('v1.0.0', '1.0.0'), isFalse);
+    expect(UpdateService.isNewerVersion('1.0.0', '1.0.1'), isFalse);
+  });
+
   test('AppConfig.normalizeBaseUrl strips trailing slashes and /api suffix', () {
     expect(AppConfig.normalizeBaseUrl('https://f2s-api.onrender.com/'), 'https://f2s-api.onrender.com');
     expect(AppConfig.normalizeBaseUrl('https://f2s-api.onrender.com/api/'), 'https://f2s-api.onrender.com');

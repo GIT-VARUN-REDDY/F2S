@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
+import 'core/update_service.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/calls/call_overlay.dart';
 import 'features/discover/discover_screen.dart';
@@ -56,6 +57,9 @@ class _RootGateState extends State<_RootGate> {
     super.initState();
     _lastTab = widget.appState.activeTab;
     widget.appState.addListener(_onAppState);
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) UpdateService.checkAndPrompt(context);
+    });
   }
 
   void _onAppState() {
@@ -111,27 +115,54 @@ class _RootGateState extends State<_RootGate> {
       );
     }
 
+    final u = widget.appState.user;
+    final Widget screen;
     if (!widget.appState.booted) {
-      return const Scaffold(
+      screen = const Scaffold(
+        key: ValueKey('splash'),
         backgroundColor: Colors.transparent,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PairzeeLogo(height: 44, showSub: true),
-              SizedBox(height: 22),
+              PairzeeLogo(height: 50, showSub: true),
+              SizedBox(height: 24),
               PairzeeDotLoader(),
             ],
           ),
         ),
       );
+    } else if (u == null) {
+      screen = KeyedSubtree(key: const ValueKey('auth'), child: AuthScreen(appState: widget.appState));
+    } else if (!u.onboarded) {
+      screen = KeyedSubtree(key: const ValueKey('onboard'), child: OnboardingScreen(appState: widget.appState));
+    } else {
+      screen = KeyedSubtree(
+        key: const ValueKey('shell'),
+        child: _MainShell(appState: widget.appState, pageCtrl: _pageCtrl, callKey: _callKey),
+      );
     }
 
-    final u = widget.appState.user;
-    if (u == null) return AuthScreen(appState: widget.appState);
-    if (!u.onboarded) return OnboardingScreen(appState: widget.appState);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: screen,
+    );
+  }
+}
 
-    final tab = widget.appState.activeTab;
+class _MainShell extends StatelessWidget {
+  const _MainShell({required this.appState, required this.pageCtrl, required this.callKey});
+  final AppState appState;
+  final PageController pageCtrl;
+  final GlobalKey<CallOverlayState> callKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final u = appState.user!;
+    final tab = appState.activeTab;
 
     return Stack(
       children: [
@@ -151,7 +182,7 @@ class _RootGateState extends State<_RootGate> {
                       const PairzeeLogo(height: 24),
                       const Spacer(),
                       SpringTap(
-                        onTap: () => widget.appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
+                        onTap: () => appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
                         child: Padding(
                           padding: const EdgeInsets.all(6),
                           child: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20, color: c.ink2),
@@ -159,14 +190,14 @@ class _RootGateState extends State<_RootGate> {
                       ),
                       const SizedBox(width: 2),
                       SpringTap(
-                        onTap: () => showNotificationsSheet(context, widget.appState),
+                        onTap: () => showNotificationsSheet(context, appState),
                         child: Padding(
                           padding: const EdgeInsets.all(6),
                           child: Stack(
                             clipBehavior: Clip.none,
                             children: [
                               Icon(Icons.notifications_outlined, size: 22, color: c.ink),
-                              if (widget.appState.unreadNotifs > 0)
+                              if (appState.unreadNotifs > 0)
                                 Positioned(
                                   right: -5,
                                   top: -4,
@@ -174,7 +205,7 @@ class _RootGateState extends State<_RootGate> {
                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                     decoration: BoxDecoration(color: c.ember, borderRadius: BorderRadius.circular(99)),
                                     child: Text(
-                                      '${widget.appState.unreadNotifs}',
+                                      '${appState.unreadNotifs}',
                                       style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
                                     ),
                                   ),
@@ -188,12 +219,12 @@ class _RootGateState extends State<_RootGate> {
                         offset: const Offset(0, 46),
                         onSelected: (v) async {
                           if (v == 'profile') {
-                            widget.appState.setTab(2);
+                            appState.setTab(2);
                           } else if (v == 'dnd') {
                             final next = await ApiClient.setSettings(dnd: !u.dnd);
-                            widget.appState.setUser(next);
+                            appState.setUser(next);
                           } else if (v == 'logout') {
-                            await widget.appState.logout();
+                            await appState.logout();
                           }
                         },
                         itemBuilder: (_) => [
@@ -211,15 +242,15 @@ class _RootGateState extends State<_RootGate> {
             ),
           ),
           body: PageView(
-            controller: _pageCtrl,
+            controller: pageCtrl,
             physics: const NeverScrollableScrollPhysics(),
             children: [
-              DiscoverScreen(appState: widget.appState),
+              DiscoverScreen(appState: appState),
               PairSpaceScreen(
-                appState: widget.appState,
-                onStartCall: (mode) => _callKey.currentState?.startCall(mode),
+                appState: appState,
+                onStartCall: (mode) => callKey.currentState?.startCall(mode),
               ),
-              ProfileScreen(appState: widget.appState),
+              ProfileScreen(appState: appState),
             ],
           ),
           bottomNavigationBar: SafeArea(
@@ -237,7 +268,7 @@ class _RootGateState extends State<_RootGate> {
                         icon: Icons.explore_rounded,
                         label: 'Find Pair',
                         active: tab == 0,
-                        onTap: () => widget.appState.setTab(0),
+                        onTap: () => appState.setTab(0),
                       ),
                     ),
                     Expanded(
@@ -245,8 +276,8 @@ class _RootGateState extends State<_RootGate> {
                         icon: Icons.link_rounded,
                         label: 'Pair Space',
                         active: tab == 1,
-                        dot: widget.appState.pair != null,
-                        onTap: () => widget.appState.setTab(1),
+                        dot: appState.pair != null,
+                        onTap: () => appState.setTab(1),
                       ),
                     ),
                     Expanded(
@@ -254,7 +285,7 @@ class _RootGateState extends State<_RootGate> {
                         icon: Icons.person_rounded,
                         label: 'Profile',
                         active: tab == 2,
-                        onTap: () => widget.appState.setTab(2),
+                        onTap: () => appState.setTab(2),
                       ),
                     ),
                   ],
@@ -263,7 +294,7 @@ class _RootGateState extends State<_RootGate> {
             ),
           ),
         ),
-        CallOverlay(key: _callKey, appState: widget.appState),
+        CallOverlay(key: callKey, appState: appState),
       ],
     );
   }

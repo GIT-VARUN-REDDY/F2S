@@ -79,8 +79,14 @@ class ApiClient {
   }
 
   static Future<void> loadTokens() async {
-    _accessToken = await _storage.read(key: _kAccess);
-    _refreshToken = await _storage.read(key: _kRefresh);
+    try {
+      _accessToken = await _storage.read(key: _kAccess).timeout(const Duration(milliseconds: 900));
+      _refreshToken = await _storage.read(key: _kRefresh).timeout(const Duration(milliseconds: 900));
+    } catch (_) {
+      _accessToken = null;
+      _refreshToken = null;
+      await _storage.deleteAll().catchError((_) {});
+    }
   }
 
   static bool get hasSession => _accessToken != null && _accessToken!.isNotEmpty;

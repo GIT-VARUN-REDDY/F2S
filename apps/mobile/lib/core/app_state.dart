@@ -78,24 +78,31 @@ class AppState extends ChangeNotifier {
   static const _cachedUserKey = 'pairzee.cached_user';
 
   Future<void> boot() async {
-    await AppConfig.load();
-    final t = await AppConfig.loadThemePref();
-    themeMode = t == 'dark' ? ThemeMode.dark : ThemeMode.light;
-    await ApiClient.loadTokens();
+    try {
+      await Future.wait([
+        AppConfig.load(),
+        AppConfig.loadThemePref().then((t) {
+          themeMode = t == 'dark' ? ThemeMode.dark : ThemeMode.light;
+        }),
+        ApiClient.loadTokens(),
+      ]).timeout(const Duration(milliseconds: 1200));
 
-    if (ApiClient.hasSession) {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_cachedUserKey);
-      if (raw != null && raw.isNotEmpty) {
-        try {
-          user = UserMe.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-          if (user?.pairId != null && activeTab == 0) activeTab = 1;
-        } catch (_) {}
+      if (ApiClient.hasSession) {
+        final prefs = await SharedPreferences.getInstance().timeout(const Duration(milliseconds: 500));
+        final raw = prefs.getString(_cachedUserKey);
+        if (raw != null && raw.isNotEmpty) {
+          try {
+            user = UserMe.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+            if (user?.pairId != null && activeTab == 0) activeTab = 1;
+          } catch (_) {}
+        }
       }
+    } catch (_) {
+      // Never block app launch if local storage or keystore throws/times out.
+    } finally {
+      booted = true;
+      notifyListeners();
     }
-
-    booted = true;
-    notifyListeners();
 
     // Run non-blocking background initialization so opening screen is instant.
     unawaited(_backgroundBoot());
