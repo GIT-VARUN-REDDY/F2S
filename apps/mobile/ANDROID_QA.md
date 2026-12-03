@@ -12,7 +12,23 @@ This build combines the Android stability, nine-game, calling, and Watch Togethe
 
 ## Check on both phones
 
-- Register different test accounts. Finish onboarding: only add photos with test Cloudinary credentials; use fictional profiles. Pair the accounts and check that the request, acceptance and Pair Space appear on both phones.
+- Register `pairzee-qa-a@example.test` and `pairzee-qa-b@example.test` with different test passwords. For full onboarding including photo upload, use a separate test Cloudinary account and fictional profile photos. For Pair Space-only testing without Cloudinary, register both accounts normally, and then run the commands below **only** in the disposable test database while still in onboarding:
+
+  ```javascript
+  // Open with: docker exec -it pairzee-qa-mongo mongosh pairzee_qa
+  db.users.updateOne({email: "pairzee-qa-a@example.test"}, {$set: {
+    onboarded: true, discoverable: true, gender: "man", lookingFor: ["woman"],
+    dob: ISODate("1995-01-01"), city: "QA City",
+    location: {type: "Point", coordinates: [77.60, 12.97]}
+  }})
+  db.users.updateOne({email: "pairzee-qa-b@example.test"}, {$set: {
+    onboarded: true, discoverable: true, gender: "woman", lookingFor: ["man"],
+    dob: ISODate("1995-01-01"), city: "QA City",
+    location: {type: "Point", coordinates: [77.60, 12.97]}
+  }})
+  ```
+
+  Force-close and reopen the app on both phones to fetch the new profiles. From Discover, pair the two accounts and confirm the request, acceptance, and Pair Space on both phones.
 - Open every game. Alternate at least one valid move from each side. Confirm the other phone displays the same board, turn, result and rematch. Try one invalid/out-of-turn move and reconnect after moving.
 - Make voice and video calls in both directions. Verify outgoing, incoming, accepted, permission, reconnect, and hangup screens. Record tap-to-first audio/video times in three runs. Check mic, camera, rotate, and speaker controls; try another network with a test TURN relay before assessing production.
 - Try a public, embeddable YouTube video on both phones. Confirm actual picture and sound, shared play/pause/seek, and resync after backgrounding or reconnecting. Check that a nonembeddable video reports a useful error. These checks require real devices and are not covered by the visual fixture.
