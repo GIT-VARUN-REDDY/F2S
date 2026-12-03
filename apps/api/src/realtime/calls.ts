@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { CallEndReason, CallMode } from '@f2s/shared';
 import { postSystemMessage } from '../lib/messages';
@@ -9,6 +10,9 @@ import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
 interface Call {
+  id: string;
+  pushTimer: NodeJS.Timeout | null;
+  ringShown: boolean;
   mode: CallMode;
   from: string;
   to: string;
@@ -18,6 +22,7 @@ interface Call {
 }
 
 const RING_MS = 45_000;
+const RING_PUSH_GRACE_MS = 1_500;
 const RING_DISCONNECT_GRACE_MS = 10_000;
 const ACTIVE_DISCONNECT_GRACE_MS = 120_000;
 
@@ -85,10 +90,16 @@ function summary(c: Call, reason: CallEndReason, sec: number): string {
   }
 }
 
+function clearPushTimer(call: Call) {
+  if (call.pushTimer) clearTimeout(call.pushTimer);
+  call.pushTimer = null;
+}
+
 function endCall(pairId: string, reason: CallEndReason, by: string | null) {
   const c = calls.get(pairId);
   if (!c) return;
   if (c.timer) clearTimeout(c.timer);
+  clearPushTimer(c);
   clearDisconnectTimer(pairId);
   calls.delete(pairId);
   const durationSec = c.startedAt ? Math.round((Date.now() - c.startedAt) / 1000) : 0;
@@ -100,6 +111,7 @@ export function initCalls() {
   onPairEnded((pairId) => {
     const c = calls.get(pairId);
     if (c?.timer) clearTimeout(c.timer);
+    if (c) clearPushTimer(c);
     clearDisconnectTimer(pairId);
     calls.delete(pairId);
   });
@@ -134,6 +146,9 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
 
         const ringExpiresAt = Date.now() + RING_MS;
         const call: Call = {
+          id: randomUUID(),
+          pushTimer: null,
+          ringShown: false,
           mode: parsed.data.mode,
           from: ctx.userId,
           to: ctx.partnerId,
@@ -149,26 +164,49 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
 
         // Acknowledge before the callee can accept; push is a best-effort wakeup.
         succeed(ack);
-        emitToUser(ctx.partnerId, 'call:incoming', { mode: call.mode, from: ctx.userId });
-        if (!online) {
-          void (async () => {
-            const caller = await User.findById(ctx.userId).select('name').lean();
-            if (calls.get(ctx.pairId) !== call || call.state !== 'ringing') return;
-            await sendPush(ctx.partnerId, {
-              title: `${caller?.name ?? 'Your pair'} is ${call.mode === 'video' ? 'video ' : ''}calling`,
-              body: 'Open Pairzee to answer.',
-              url: '/pair',
-              tag: 'call',
-              channelId: 'calls',
-              expiresAt: ringExpiresAt,
-              data: { type: 'call', mode: call.mode, from: ctx.userId, pairId: ctx.pairId },
-            });
-          })().catch(() => undefined);
+        emitToUser(ctx.partnerId, 'call:incoming', { mode: call.mode, from: ctx.userId, callId: call.id });
+        const shouldPush = () =>
+          calls.get(ctx.pairId) === call && call.state === 'ringing' && !call.ringShown
+          && Date.now() < ringExpiresAt;
+        const pushIfUnshown = async () => {
+          if (!shouldPush()) return;
+          const caller = await User.findById(ctx.userId).select('name').lean();
+          if (!shouldPush()) return;
+          await sendPush(ctx.partnerId, {
+            title: `${caller?.name ?? 'Your pair'} is ${call.mode === 'video' ? 'video ' : ''}calling`,
+            body: 'Open Pairzee to answer.',
+            url: '/pair',
+            tag: 'call',
+            channelId: 'calls',
+            expiresAt: ringExpiresAt,
+            data: { type: 'call', mode: call.mode, from: ctx.userId, pairId: ctx.pairId, callId: call.id },
+          }, shouldPush);
+        };
+        if (online) {
+          call.pushTimer = setTimeout(() => {
+            call.pushTimer = null;
+            void pushIfUnshown().catch(() => undefined);
+          }, RING_PUSH_GRACE_MS);
+          call.pushTimer.unref();
+        } else {
+          void pushIfUnshown().catch(() => undefined);
         }
       },
       1,
     ),
   );
+
+  socket.on('call:ring-shown', guarded('call:ring-shown', async (raw: unknown) => {
+    const parsed = z.object({ callId: z.string().uuid() }).safeParse(raw);
+    if (!parsed.success) return;
+    await socket.data.ready;
+    const pairId = pairIdOf(socket);
+    const call = pairId && calls.get(pairId);
+    // Only the intended callee can confirm this specific active ring.
+    if (!call || call.id !== parsed.data.callId || call.to !== userId || call.state !== 'ringing') return;
+    call.ringShown = true;
+    clearPushTimer(call);
+  }));
 
   socket.on(
     'call:accept',
@@ -179,6 +217,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         const call = ctx && participantCall(ctx);
         if (!ctx || !call || call.to !== ctx.userId || call.state !== 'ringing') return fail(ack, 'This call is no longer available');
         if (call.timer) clearTimeout(call.timer);
+        clearPushTimer(call);
         call.timer = null;
         call.state = 'active';
         call.startedAt = Date.now();
@@ -267,7 +306,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     clearDisconnectTimer(pairId, userId);
     const call = calls.get(pairId);
     if (call?.state === 'ringing' && call.to === userId) {
-      socket.emit('call:incoming', { mode: call.mode, from: call.from });
+      socket.emit('call:incoming', { mode: call.mode, from: call.from, callId: call.id });
     }
   }).catch(() => undefined);
 

@@ -115,7 +115,11 @@ test('call socket lifecycle: crossed invitations, reconnect ring, SDP, media and
   callee = client(calleeId);
   const replay = onceEvent(callee, 'call:incoming');
   await start(callee);
-  assert.deepEqual(await replay, { mode: 'audio', from: callerId });
+  const ring = await replay as { mode: string; from: string; callId: string };
+  assert.equal(ring.mode, 'audio');
+  assert.equal(ring.from, callerId);
+  assert.match(ring.callId, /^[a-f0-9-]{36}$/);
+  callee.emit('call:ring-shown', { callId: ring.callId });
 
   const acceptNotice = onceEvent(caller, 'call:accepted');
   const offer = { kind: 'offer', sdp: 'fixture-offer' };

@@ -282,7 +282,7 @@ export interface ServerToClientEvents {
   'chat:typing': (p: { userId: string; typing: boolean }) => void;
   'chat:read': (p: { userId: string; upTo: string; at: string }) => void;
 
-  'call:incoming': (p: { mode: CallMode; from: string }) => void;
+  'call:incoming': (p: { mode: CallMode; from: string; callId?: string }) => void;
   'call:accepted': () => void;
   'call:signal': (d: SignalData) => void;
   'call:media': (p: { audio: boolean; video: boolean }) => void;
@@ -313,6 +313,7 @@ export interface ClientToServerEvents {
   'chat:read': (p: { upTo: string }) => void;
 
   'call:invite': (p: { mode: CallMode }, ack: Ack) => void;
+  'call:ring-shown': (p: { callId: string }) => void;
   'call:accept': (ack: Ack) => void;
   'call:end': () => void;
   'call:signal': (d: SignalData) => void;

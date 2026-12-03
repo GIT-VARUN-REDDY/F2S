@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Server } from 'socket.io';
+import { io as connect, type Socket } from 'socket.io-client';
+
+test('connected callee gets a push unless their visible client confirms this ring', { timeout: 15_000 }, async (t) => {
+  const { privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: {type: 'pkcs8', format: 'pem'},
+    publicKeyEncoding: {type: 'spki', format: 'pem'},
+  });
+  Object.assign(process.env, {
+    MONGODB_URI: 'mongodb://127.0.0.1:27017/fixture',
+    JWT_ACCESS_SECRET: 'test-access-'.padEnd(32, '0'),
+    JWT_REFRESH_SECRET: 'test-refresh-'.padEnd(32, '0'),
+    WORKER_SHARED_SECRET: 'test-worker-'.padEnd(32, '0'),
+    CLOUDINARY_CLOUD_NAME: 'fixture', CLOUDINARY_API_KEY: 'fixture', CLOUDINARY_API_SECRET: 'fixture',
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({project_id:'fixture', client_email:'local@example.invalid', private_key:privateKey}),
+  });
+  const outbound: Array<{data: { callId: string }, android: { ttl: string }}> = [];
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    if (input === 'https://oauth2.googleapis.com/token') return Response.json({access_token:'fixture'});
+    assert.equal(input, 'https://fcm.googleapis.com/v1/projects/fixture/messages:send');
+    outbound.push(JSON.parse(String(init?.body)).message);
+    return Response.json({name:'fixture-only'});
+  });
+  const { Pair } = await import('../src/models/Pair');
+  const { User } = await import('../src/models/User');
+  const { runPairEndedHooks, setIO } = await import('../src/realtime/bus');
+  const { initCalls, registerCalls } = await import('../src/realtime/calls');
+  const { userRoom, pairRoom } = await import('../src/realtime/context');
+  const pairId = 'push-fixture';
+  t.mock.method(Pair, 'findOne', () => ({select: () => ({lean: async () => ({members: ['caller','recipient']})})}));
+  t.mock.method(User, 'findById', (id: string) => ({
+    select: () => ({lean: async () => id === 'recipient'
+      ? {name:'Rec', settings:{dnd:false}, fcmTokens:[{token:'fake-device-only'}]}
+      : {name:'Caller'}}),
+  }));
+
+  const http = createServer();
+  const io: import('../src/realtime/bus').PairzeeServer = new Server(http);
+  setIO(io);
+  initCalls();
+  io.on('connection', (sock) => {
+    const id = String(sock.handshake.auth.userId);
+    sock.data.userId = id;
+    sock.data.initialPairId = pairId;
+    sock.data.ready = Promise.all([sock.join(userRoom(id)), sock.join(pairRoom(pairId))]);
+    registerCalls(io, sock);
+  });
+  const clients: Socket[] = [];
+  t.after(async () => {
+    runPairEndedHooks(pairId);
+    clients.forEach((s) => s.disconnect());
+    await io.close();
+  });
+  await new Promise<void>((ready) => http.listen(0, '127.0.0.1', ready));
+  const port = (http.address() as AddressInfo).port;
+  const open = async (userId: string) => {
+    const s = connect(`http://127.0.0.1:${port}`, {
+      auth:{userId}, autoConnect:false, reconnection:false, transports:['websocket'], forceNew:true,
+    });
+    clients.push(s);
+    const connected = once(s, 'connect');
+    s.connect();
+    await connected;
+    return s;
+  };
+  const caller = await open('caller');
+  const recipient = await open('recipient');
+  const end = async () => {
+    const done = once(caller, 'call:ended');
+    caller.emit('call:end');
+    await done;
+  };
+  const invite = async () => {
+    const incoming = once(recipient, 'call:incoming');
+    assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'video'})).ok, true);
+    return (await incoming)[0].callId as string;
+  };
+
+  const first = await invite();
+  caller.emit('call:ring-shown', {callId:first}); // Only a callee can confirm.
+  recipient.emit('call:ring-shown', {callId:'11111111-2222-4333-8444-555555555555'});
+  for (let i=0; i<100 && outbound.length === 0; i++) await sleep(25);
+  assert.equal(outbound.length, 1);
+  assert.equal(outbound[0]?.data.callId, first);
+  assert.ok(Number(outbound[0]?.android.ttl.slice(0, -1)) <= 44);
+  await end();
+
+  const second = await invite();
+  assert.notEqual(first, second);
+  recipient.emit('call:ring-shown', {callId:second});
+  await sleep(1700);
+  assert.equal(outbound.length, 1, 'visible confirmation suppresses fallback');
+  await end();
+
+  await invite();
+  await end();
+  await sleep(1700);
+  assert.equal(outbound.length, 1, 'cancelled ring cannot start a later push');
+});

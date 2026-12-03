@@ -70,6 +70,18 @@ class CallOverlayState extends State<CallOverlay> {
     if (!mounted || _phase != PairzeeCallPhase.idle) return;
     _begin(video: data['mode'] == 'video', caller: false);
     _armTimeout(const Duration(seconds: 48), 'The incoming call expired.');
+    final callId = data['callId'];
+    if (callId is String) {
+      final epoch = _epoch;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_current(epoch) || _phase != PairzeeCallPhase.incoming ||
+            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+        final socket = _app.socket;
+        if (socket?.connected == true) {
+          socket!.emit('call:ring-shown', {'callId': callId});
+        }
+      });
+    }
   }
 
   bool _current(int epoch) =>

@@ -109,11 +109,11 @@ async function getFcmAccessToken(sa: FirebaseServiceAccount): Promise<string | n
   return fcmAccess.token;
 }
 
-async function sendFcm(userId: string, tokens: Array<{ token: string }>, payload: PushPayload) {
+async function sendFcm(userId: string, tokens: Array<{ token: string }>, payload: PushPayload, shouldSend: () => boolean) {
   const sa = serviceAccount();
   if (!sa || !tokens.length) return;
   const accessToken = await getFcmAccessToken(sa);
-  if (!accessToken) return;
+  if (!accessToken || !shouldSend()) return;
   const ttl = pushTtlSeconds(payload.expiresAt);
   if (ttl === 0) return;
 
@@ -170,10 +170,10 @@ async function sendFcm(userId: string, tokens: Array<{ token: string }>, payload
   }
 }
 
-export async function sendPush(userId: string, payload: PushPayload): Promise<void> {
+export async function sendPush(userId: string, payload: PushPayload, shouldSend: () => boolean = () => true): Promise<void> {
   if (!env.pushEnabled && !env.fcmEnabled) return;
   const user = await User.findById(userId).select('+pushSubscriptions +fcmTokens settings').lean();
-  if (!user || user.settings?.dnd) return;
+  if (!user || user.settings?.dnd || !shouldSend()) return;
   const ttl = pushTtlSeconds(payload.expiresAt);
   if (ttl === 0) return;
 
@@ -202,7 +202,7 @@ export async function sendPush(userId: string, payload: PushPayload): Promise<vo
   }
 
   if (env.fcmEnabled && user.fcmTokens?.length) {
-    jobs.push(sendFcm(userId, user.fcmTokens, payload));
+    jobs.push(sendFcm(userId, user.fcmTokens, payload, shouldSend));
   }
 
   await Promise.all(jobs);
