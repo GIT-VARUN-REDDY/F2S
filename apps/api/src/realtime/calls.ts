@@ -132,6 +132,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         if (!socket.connected || pairIdOf(socket) !== ctx.pairId) return fail(ack, 'You need a pair to call');
         if (calls.has(ctx.pairId)) return fail(ack, 'A call is already in progress');
 
+        const ringExpiresAt = Date.now() + RING_MS;
         const call: Call = {
           mode: parsed.data.mode,
           from: ctx.userId,
@@ -159,6 +160,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
               url: '/pair',
               tag: 'call',
               channelId: 'calls',
+              expiresAt: ringExpiresAt,
               data: { type: 'call', mode: call.mode, from: ctx.userId, pairId: ctx.pairId },
             });
           })().catch(() => undefined);

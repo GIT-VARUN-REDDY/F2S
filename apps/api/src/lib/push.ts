@@ -16,8 +16,16 @@ export interface PushPayload {
   /** Path on the web/mobile app to open when the notification is tapped. */
   url: string;
   tag?: string;
+  /** Optional absolute deadline for short-lived notifications such as calls. */
+  expiresAt?: number;
   channelId?: PushChannel;
   data?: Record<string, string>;
+}
+
+export function pushTtlSeconds(expiresAt: number | undefined, now = Date.now()): number {
+  return expiresAt === undefined
+    ? 3600
+    : Math.max(0, Math.min(3600, Math.floor((expiresAt - now) / 1000)));
 }
 
 interface FirebaseServiceAccount {
@@ -106,6 +114,8 @@ async function sendFcm(userId: string, tokens: Array<{ token: string }>, payload
   if (!sa || !tokens.length) return;
   const accessToken = await getFcmAccessToken(sa);
   if (!accessToken) return;
+  const ttl = pushTtlSeconds(payload.expiresAt);
+  if (ttl === 0) return;
 
   const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
   const channelId = payload.channelId ?? 'general';
@@ -132,7 +142,7 @@ async function sendFcm(userId: string, tokens: Array<{ token: string }>, payload
               },
               android: {
                 priority: 'HIGH',
-                ttl: '3600s',
+                ttl: `${ttl}s`,
                 notification: {
                   channel_id: channelId,
                   ...(payload.tag ? { tag: payload.tag } : {}),
@@ -164,6 +174,8 @@ export async function sendPush(userId: string, payload: PushPayload): Promise<vo
   if (!env.pushEnabled && !env.fcmEnabled) return;
   const user = await User.findById(userId).select('+pushSubscriptions +fcmTokens settings').lean();
   if (!user || user.settings?.dnd) return;
+  const ttl = pushTtlSeconds(payload.expiresAt);
+  if (ttl === 0) return;
 
   const jobs: Promise<unknown>[] = [];
 
@@ -174,7 +186,7 @@ export async function sendPush(userId: string, payload: PushPayload): Promise<vo
       Promise.all(
         user.pushSubscriptions.map(async (sub) => {
           try {
-            await webpush.sendNotification(sub as unknown as webpush.PushSubscription, body, { TTL: 60 * 60 });
+            await webpush.sendNotification(sub as unknown as webpush.PushSubscription, body, { TTL: ttl });
           } catch (err) {
             const status = (err as { statusCode?: number }).statusCode;
             if (status === 404 || status === 410) dead.push(sub.endpoint);

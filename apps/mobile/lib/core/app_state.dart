@@ -182,7 +182,9 @@ class AppState extends ChangeNotifier {
         unawaited(SharedPreferences.getInstance()
             .then((prefs) => prefs.setString(_cachedUserKey, jsonEncode(me.toCacheJson())))
             .then<void>((_) {}, onError: (Object _) {}));
-        unawaited(PushService.syncTokenWithApi());
+        final pushGeneration = _socketGeneration;
+        unawaited(PushService.syncTokenWithApi(stillCurrent: () =>
+            user?.id == me.id && _socketGeneration == pushGeneration));
         await Future.wait([loadPair(), loadNotifications()]);
         if (user?.id != me.id) return;
         if (me.pairId != null && activeTab == 0) activeTab = 1;

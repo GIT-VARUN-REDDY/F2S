@@ -33,3 +33,28 @@ This build combines the Android stability, nine-game, calling, and Watch Togethe
 - Check the panel below every board: **You** stays on the left; the displayed colour, symbol or side should match the board. Pong shows points, Reversi discs, Checkers remaining pieces, Dots & Boxes claimed boxes, Mancala stored stones, and Battleship enemy ships sunk. Tic-Tac-Toe, Connect 4 and Chess show round wins and draws. Use this revision of the backend for rematch totals; the totals are for the current session, not an all-time leaderboard. After a win or draw, tap Rematch and confirm each player's tally follows them when sides swap. A new invitation resets the tally.
 - Make voice and video calls in both directions. Verify outgoing, incoming, accepted, permission, reconnect, and hangup screens. Record tap-to-first audio/video times in three runs. Check mic, camera, rotate, and speaker controls; try another network with a test TURN relay before assessing production.
 - Try a public, embeddable YouTube video on both phones. Confirm actual picture and sound, shared play/pause/seek, and resync after backgrounding or reconnecting. Check that a nonembeddable video reports a useful error. These checks require real devices and are not covered by the visual fixture.
+
+## Verify real Android push
+
+The GitHub QA artifact does not include Firebase app configuration and cannot
+receive remote push. Local alerts while the app is open do not count as a push
+test. For a real isolated test:
+
+1. In a separate Firebase test project, register the Android app using the
+   application ID in `android/app/build.gradle.kts`. Put its downloaded
+   `google-services.json` in `apps/mobile/android/app/` locally. Set
+   `FIREBASE_SERVICE_ACCOUNT_JSON` privately on the matching test API using
+   that project's messaging-enabled service account. Do not commit credentials.
+2. Build the debug APK locally with `flutter build apk --debug --dart-define=API_URL=http://127.0.0.1:4000`.
+   Use the USB and disposable-backend setup above. Open the app on both phones,
+   sign in with paired test accounts, and grant Android notification permission.
+3. From one phone, send a chat message, game invite and incoming call. Check
+   the recipient in the foreground, on the lock screen, and after swiping the
+   app out of Recents. Record delivery and tap behavior separately. Do not use
+   Android Force stop for the normal closed-app test; reopen the app if it was
+   force-stopped. For the offline baseline, close the recipient's other browser
+   and app sessions. Then deliberately leave a browser tab open and retest to
+   detect socket-suppressed pushes.
+4. Sign in again after closing the app and confirm registration still works.
+   Reject notification permission and test Pairzee Do Not Disturb separately.
+   Confirm calls arriving after the ring window do not show as fresh calls.
