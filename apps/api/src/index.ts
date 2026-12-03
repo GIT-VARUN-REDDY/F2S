@@ -4,13 +4,19 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { initRealtime } from './realtime';
+import { ensureDatabaseIndexes } from './lib/database-indexes';
 
 async function main() {
   mongoose.set('strictQuery', true);
-  await mongoose.connect(env.MONGODB_URI, { maxPoolSize: 20, serverSelectionTimeoutMS: 10_000 });
+  await mongoose.connect(env.MONGODB_URI, {
+    maxPoolSize: 20,
+    serverSelectionTimeoutMS: 10_000,
+    autoIndex: false,
+  });
   logger.info('MongoDB connected');
-  // Make sure every index declared on the models exists before we take traffic.
-  await mongoose.syncIndexes().catch((err) => logger.warn({ err }, 'index sync failed (continuing)'));
+  await ensureDatabaseIndexes(Object.values(mongoose.models), (err, model) => {
+    logger.warn({ err, model }, 'index creation failed (continuing)');
+  });
 
   const app = createApp();
   const server = http.createServer(app);
