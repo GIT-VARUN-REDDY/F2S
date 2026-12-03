@@ -75,6 +75,13 @@ class AppState extends ChangeNotifier {
   final _boardClearCtrl = StreamController<void>.broadcast();
   final _watchCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _callIncomingCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  Map<String, dynamic>? _pendingIncomingCall;
+  Map<String, dynamic>? takeIncomingCall() {
+    final pending = _pendingIncomingCall;
+    _pendingIncomingCall = null;
+    return pending;
+  }
+
   final _callAcceptedCtrl = StreamController<void>.broadcast();
   final _callEndedCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _callSignalCtrl = StreamController<Map<String, dynamic>>.broadcast();
@@ -348,6 +355,7 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('pair:ended', (_) {
+        _pendingIncomingCall = null;
         pair = null;
         if (user != null) {
           user = UserMe(
@@ -476,10 +484,14 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('call:incoming', (raw) {
-        if (raw is Map<String, dynamic>) _callIncomingCtrl.add(raw);
+        if (raw is Map<String, dynamic>) {
+          _pendingIncomingCall = raw;
+          _callIncomingCtrl.add(raw);
+        }
       });
       s.on('call:accepted', (_) => _callAcceptedCtrl.add(null));
       s.on('call:ended', (raw) {
+        _pendingIncomingCall = null;
         if (raw is Map<String, dynamic>) _callEndedCtrl.add(raw);
       });
       s.on('call:signal', (raw) {
@@ -502,6 +514,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _pendingIncomingCall = null;
     disconnectSocket();
     await ApiClient.logout(fcmToken: PushService.currentToken);
     user = null;
@@ -516,6 +529,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> deleteAccount(String? password) async {
+    _pendingIncomingCall = null;
     await ApiClient.deleteAccount(password);
     disconnectSocket();
     user = null;

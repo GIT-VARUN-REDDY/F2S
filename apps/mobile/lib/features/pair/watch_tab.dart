@@ -1,195 +1,519 @@
-
 import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+
 import '../../core/app_state.dart';
 import '../../theme/pairzee_theme.dart';
 
 class WatchTab extends StatefulWidget {
-  const WatchTab({super.key, required this.appState});
+  const WatchTab({
+    super.key,
+    required this.appState,
+    this.playerPlaceholderBuilder,
+  });
   final AppState appState;
+
+  /// Widget-test seam for rendering a loaded state without a platform view.
+  final Widget Function(BuildContext, String)? playerPlaceholderBuilder;
 
   @override
   State<WatchTab> createState() => _WatchTabState();
 }
 
-class _WatchTabState extends State<WatchTab> {
-  final _urlCtrl = TextEditingController();
-  String? _videoId;
-  bool _playing = false;
-  double _position = 0;
+class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
+  // YouTube uses the Android applicationId as the WebView embed identity.
+  static const _origin = 'https://app.pairzee.pairzee';
+  static final _idPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
+  final _url = TextEditingController();
+  final _clock = Stopwatch()..start();
+  StreamSubscription<Map<String, dynamic>>? _sub;
+  Timer? _timeout;
+  Timer? _tick;
   WebViewController? _web;
-  bool _playerReady = false;
-  StreamSubscription? _sub;
+  Object? _socket;
+  String? _pairId, _video, _error, _playerError;
+  bool _connected = false, _playing = false, _ready = false;
+  bool _sending = false, _blocked = false;
+  int _roomEpoch = 0, _playerEpoch = 0, _sample = 0;
+  int? _updated;
+  bool _foreground = true;
+  double _position = 0;
+  double? _duration;
 
   @override
   void initState() {
     super.initState();
-    _sync();
-    _sub = widget.appState.onWatchState.listen((s) {
-      if (!mounted) return;
-      _applyWatchState(s);
+    WidgetsBinding.instance.addObserver(this);
+    widget.appState.addListener(_connectionChanged);
+    _sub = widget.appState.onWatchState.listen(_apply);
+    _connectionChanged();
+    _tick = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_connected && !_blocked) _syncPlayer();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      if (_connected) _sync();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _syncPlayer();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.appState.removeListener(_connectionChanged);
+    _timeout?.cancel();
+    _tick?.cancel();
     _sub?.cancel();
-    _urlCtrl.dispose();
+    _url.dispose();
     super.dispose();
   }
 
-  void _sync() {
-    widget.appState.socket?.emitWithAck('watch:sync', null, ack: (resp) {
-      if (mounted && resp is Map && resp['ok'] == true && resp['data'] is Map<String, dynamic>) {
-        _applyWatchState(resp['data'] as Map<String, dynamic>);
+  void _resetPlayer() {
+    _playerEpoch++;
+    _timeout?.cancel();
+    _ready = _blocked = false;
+    _duration = null;
+    _web = null;
+    _playerError = null;
+  }
+
+  void _connectionChanged() {
+    if (!mounted) return;
+    final app = widget.appState;
+    final pairId = app.pair?.id;
+    final connected = app.socketConnected && pairId != null;
+    final pairChanged = pairId != _pairId;
+    if (!pairChanged && connected == _connected && app.socket == _socket) {
+      return;
+    }
+    setState(() {
+      _roomEpoch++;
+      _pairId = pairId;
+      _socket = app.socket;
+      _connected = connected;
+      _sending = false;
+      _error = null;
+      if (pairChanged) {
+        _resetPlayer();
+        _video = null;
+        _playing = false;
       }
+    });
+    if (connected) {
+      // A reconnect may land on a fresh realtime process.
+      _updated = null;
+      _sync();
+    } else {
+      _syncPlayer();
+    }
+  }
+
+  Future<void> _sync() => _send('watch:sync', null, background: true);
+
+  Future<void> _send(
+    String event,
+    Map<String, dynamic>? payload, {
+    bool background = false,
+  }) async {
+    final socket = widget.appState.socket;
+    if (socket == null || !_connected || (!background && _sending)) return;
+    final epoch = _roomEpoch;
+    final previous = _updated;
+    if (!background) {
+      setState(() {
+        _sending = true;
+        _error = null;
+      });
+    }
+    try {
+      final raw = await socket.timeout(7000).emitWithAckAsync(event, payload);
+      if (!mounted ||
+          epoch != _roomEpoch ||
+          (background && _updated != previous)) {
+        return;
+      }
+      if (raw is Map && raw['ok'] == true && raw['data'] is Map) {
+        _apply(Map<String, dynamic>.from(raw['data'] as Map));
+      } else {
+        setState(
+          () => _error = raw is Map && raw['error'] is String
+              ? raw['error'] as String
+              : 'Could not sync playback. Try again.',
+        );
+      }
+    } catch (_) {
+      if (mounted &&
+          epoch == _roomEpoch &&
+          (!background || _updated == previous)) {
+        setState(() => _error = 'The watch room did not respond. Try again.');
+      }
+    } finally {
+      if (mounted && epoch == _roomEpoch && !background) {
+        setState(() => _sending = false);
+      }
+    }
+  }
+
+  double get _now {
+    final elapsed =
+        _playing ? (_clock.elapsedMilliseconds - _sample) / 1000 : 0;
+    return (_position + elapsed).clamp(0, _duration ?? 86400.0).toDouble();
+  }
+
+  void _apply(Map<String, dynamic> state) {
+    if (!mounted || !_connected) return;
+    final rawId = state['videoId'];
+    if (rawId != null && (rawId is! String || !_idPattern.hasMatch(rawId))) {
+      return;
+    }
+    final id = rawId as String?;
+    final stamp = (state['updatedAt'] as num?)?.toInt();
+    if (stamp == null || (_updated != null && stamp < _updated!)) return;
+    final changed = _video != id;
+    final lag = ((state['serverTime'] as num? ?? stamp) - stamp).clamp(
+      0,
+      86400000,
+    );
+    setState(() {
+      _updated = stamp;
+      if (changed) _resetPlayer();
+      _video = id;
+      _playing = id != null && state['playing'] == true;
+      _position = ((state['position'] as num?) ?? 0).toDouble() +
+          (_playing ? lag / 1000 : 0);
+      _sample = _clock.elapsedMilliseconds;
+      _error = null;
+    });
+    if (changed && id != null) {
+      _open(id);
+    } else {
+      _syncPlayer();
+    }
+  }
+
+  Future<void> _open(String id) async {
+    if (widget.playerPlaceholderBuilder != null) return;
+    final epoch = ++_playerEpoch;
+    try {
+      final ctrl = WebViewController();
+      setState(() {
+        _web = ctrl;
+        _ready = _blocked = false;
+        _playerError = null;
+      });
+      _timeout?.cancel();
+      _timeout = Timer(const Duration(seconds: 20), () {
+        _failed(
+          epoch,
+          'YouTube did not load. Check your connection and retry.',
+        );
+      });
+      await ctrl.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await ctrl.setBackgroundColor(Colors.black);
+      await ctrl.addJavaScriptChannel(
+        'PairzeeWatch',
+        onMessageReceived: (m) => _message(epoch, m.message),
+      );
+      await ctrl.setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (r) => !r.isMainFrame ||
+                  r.url == 'about:blank' ||
+                  r.url == _origin ||
+                  r.url == '$_origin/'
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+          onWebResourceError: (e) {
+            if (e.isForMainFrame == true) {
+              _failed(
+                epoch,
+                'YouTube could not load. Check your connection and retry.',
+              );
+            }
+          },
+        ),
+      );
+      if (!mounted || epoch != _playerEpoch) return;
+      await ctrl.loadHtmlString(_html(id), baseUrl: '$_origin/');
+    } catch (_) {
+      _failed(epoch, 'Could not open the YouTube player. Try again.');
+    }
+  }
+
+  void _failed(int epoch, String error) {
+    if (!mounted || epoch != _playerEpoch) return;
+    _timeout?.cancel();
+    setState(() {
+      _ready = _blocked = false;
+      _playerError = error;
     });
   }
 
-  String _ytHtml(String videoId, double start, bool autoplay) => '''
-<!DOCTYPE html>
+  void _message(int epoch, String message) {
+    if (!mounted || epoch != _playerEpoch) return;
+    try {
+      final data = jsonDecode(message);
+      if (data is! Map) return;
+      final duration = data['duration'];
+      if (duration is num && duration.isFinite && duration > 0) {
+        _duration = duration.toDouble();
+      }
+      switch (data['type']) {
+        case 'ready':
+          _timeout?.cancel();
+          setState(() {
+            _ready = true;
+            _playerError = null;
+          });
+          _syncPlayer();
+        case 'autoplayBlocked':
+          setState(() => _blocked = true);
+        case 'playing':
+          if (_blocked) setState(() => _blocked = false);
+          _syncPlayer();
+        case 'ended':
+          if (_connected && _playing && _duration != null) {
+            _send('watch:pause', {'videoId': _video, 'position': _duration});
+          }
+        case 'error':
+          _failed(
+              epoch,
+              switch (data['code']) {
+                100 => 'This YouTube video is private or unavailable.',
+                101 ||
+                150 =>
+                  'The owner blocks playback outside YouTube. Try another video.',
+                153 =>
+                  'YouTube could not verify the embedded player. Retry or try another video.',
+                _ =>
+                  'YouTube could not play this video. Retry or try another video.',
+              });
+      }
+    } catch (_) {
+      // Ignore malformed page messages.
+    }
+  }
+
+  void _syncPlayer() {
+    final ctrl = _web;
+    if (ctrl == null || !_ready) return;
+    final epoch = _playerEpoch;
+    final playing = _connected && _playing && _foreground;
+    unawaited(
+      ctrl.runJavaScript('syncPlayer($playing, $_now);').catchError((Object _) {
+        _failed(epoch, 'Lost the YouTube player. Retry to rejoin playback.');
+      }),
+    );
+  }
+
+  void _load() {
+    final link = _url.text.trim();
+    if (link.isEmpty) {
+      setState(() => _error = 'Paste a YouTube video link or ID first.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _send('watch:load', {'videoId': link});
+  }
+
+  void _toggle() {
+    _send(_playing ? 'watch:pause' : 'watch:play', {
+      'videoId': _video,
+      if (!_playing && _duration != null && _now >= _duration! - 0.25)
+        'position': 0,
+    });
+  }
+
+  void _seek(double offset) {
+    _send('watch:seek', {
+      'videoId': _video,
+      'position': (_now + offset).clamp(0.0, _duration ?? 86400.0),
+    });
+  }
+
+  String _html(String id) => '''
+<!doctype html>
 <html>
 <head>
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
-<style>html,body,#player{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style>
 </head>
 <body>
 <div id="player"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var player;
+let player, ready=false;
+function send(type,code) {
+  let duration;
+  try { duration=player&&player.getDuration&&player.getDuration(); } catch (_) {}
+  PairzeeWatch.postMessage(JSON.stringify({type,code,duration}));
+}
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('player', {
-    videoId: '$videoId',
-    playerVars: { autoplay: ${autoplay ? 1 : 0}, start: ${start.round()}, playsinline: 1, rel: 0 },
+    videoId: ${jsonEncode(id)},
+    playerVars: {origin: ${jsonEncode(_origin)}, playsinline:1, controls:0, disablekb:1, rel:0},
     events: {
-      onReady: function() { window.PairzeeWatchReady = true; }
+      onReady() { ready=true; send('ready'); },
+      onAutoplayBlocked() { send('autoplayBlocked'); },
+      onError(event) { send('error',event.data); },
+      onStateChange(event) {
+        if (event.data===YT.PlayerState.PLAYING) send('playing');
+        if (event.data===YT.PlayerState.ENDED) send('ended');
+      }
     }
   });
 }
-function syncPlayer(playing, pos) {
-  if (!player || !player.seekTo) return;
-  try {
-    var cur = player.getCurrentTime ? player.getCurrentTime() : 0;
-    if (Math.abs(cur - pos) > 2.2) player.seekTo(pos, true);
-    if (playing) player.playVideo();
-    else player.pauseVideo();
-  } catch (e) {}
+function syncPlayer(playing,position) {
+  if (!ready || !player) return;
+  const duration=player.getDuration();
+  const target=duration>0 ? Math.min(duration,position) : position;
+  const state=player.getPlayerState();
+  if (Math.abs(player.getCurrentTime()-target)>(playing?1.2:0.25)) {
+    player.seekTo(target,true);
+  }
+  if (playing && state!==YT.PlayerState.PLAYING && state!==YT.PlayerState.BUFFERING) {
+    player.playVideo();
+  } else if (!playing && (state===YT.PlayerState.PLAYING || state===YT.PlayerState.BUFFERING)) {
+    player.pauseVideo();
+  }
 }
 </script>
+<script async src="https://www.youtube.com/iframe_api" onerror="send('error')"></script>
 </body>
 </html>
 ''';
 
-  void _applyWatchState(Map<String, dynamic> s) {
-    final nextId = s['videoId'] as String?;
-    final nextPlaying = s['playing'] == true;
-    final nextPos = ((s['position'] as num?) ?? 0).toDouble();
-    final changedVideo = nextId != _videoId;
-
-    setState(() {
-      _videoId = nextId;
-      _playing = nextPlaying;
-      _position = nextPos;
-    });
-
-    if (nextId != null && changedVideo) {
-      _playerReady = false;
-      final ctrl = WebViewController()
-        ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setNavigationDelegate(
-          NavigationDelegate(
-            onPageFinished: (_) {
-              _playerReady = true;
-            },
-          ),
-        )
-        ..loadHtmlString(_ytHtml(nextId, nextPos, nextPlaying), baseUrl: 'https://www.youtube.com');
-      _web = ctrl;
-    } else if (nextId != null && _web != null && _playerReady) {
-      _web!.runJavaScript('syncPlayer(${nextPlaying ? 'true' : 'false'}, $nextPos);').catchError((_) {});
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
+    final id = _video;
+    final enabled = _connected && !_sending;
+    final errorStyle = TextStyle(color: Theme.of(context).colorScheme.error);
     return LiquidGlassCard(
       strong: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text('Watch Together', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            'Share a YouTube video and control playback together.',
+            style: TextStyle(color: c.ink3),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: TextField(
-                  controller: _urlCtrl,
-                  decoration: const InputDecoration(hintText: 'Paste YouTube link...'),
+                  controller: _url,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: enabled ? (_) => _load() : null,
+                  decoration: const InputDecoration(
+                    hintText: 'Paste a YouTube link',
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 88,
+                width: 76,
                 child: PairzeeGradientButton(
                   height: 46,
                   label: 'Load',
-                  onPressed: () {
-                    final raw = _urlCtrl.text.trim();
-                    if (raw.isEmpty) return;
-                    widget.appState.socket?.emit('watch:load', {'url': raw});
-                  },
+                  onPressed: enabled ? _load : null,
                 ),
               ),
             ],
           ),
+          if (!_connected) ...[
+            const SizedBox(height: 8),
+            Text('Connecting to your pair…', style: TextStyle(color: c.ink3)),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: errorStyle),
+            TextButton(
+              onPressed: _connected ? _sync : null,
+              child: const Text('Resync'),
+            ),
+          ],
           const SizedBox(height: 12),
-          if (_videoId == null)
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Container(
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), color: c.glass2, border: Border.all(color: c.edge)),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.play_circle_outline_rounded, size: 48, color: c.ember),
-                    const SizedBox(height: 8),
-                    Text('Paste any YouTube link to watch in sync.', style: TextStyle(color: c.ink3)),
-                  ],
+          LayoutBuilder(
+            builder: (context, constraints) => SizedBox(
+              // The IFrame API requires at least a 200px-high viewport.
+              height:
+                  (constraints.maxWidth * 9 / 16).clamp(200.0, double.infinity),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: c.glass2,
+                  border: Border.all(color: c.edge),
                 ),
-              ),
-            )
-          else ...[
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: _web != null ? WebViewWidget(controller: _web!) : const SizedBox.shrink(),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: id == null
+                      ? Center(
+                          child: Icon(
+                            Icons.play_circle_outline_rounded,
+                            size: 48,
+                            color: c.ember,
+                          ),
+                        )
+                      : widget.playerPlaceholderBuilder?.call(context, id) ??
+                          (_web == null
+                              ? const Center(child: CircularProgressIndicator())
+                              : WebViewWidget(
+                                  key: ValueKey(_playerEpoch),
+                                  controller: _web!,
+                                )),
+                ),
               ),
             ),
+          ),
+          if (_playerError != null && id != null) ...[
+            const SizedBox(height: 8),
+            Text(_playerError!, style: errorStyle),
+            TextButton(
+              onPressed: () => _open(id),
+              child: const Text('Retry player'),
+            ),
+          ] else if (_blocked && _playing) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Tap play inside the video to enable playback on this device.',
+              style: TextStyle(color: c.ink3),
+            ),
+          ],
+          if (id != null) ...[
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final target = (_position - 15).clamp(0.0, double.infinity);
-                    widget.appState.socket?.emit('watch:seek', {'position': target});
-                  },
-                  icon: const Icon(Icons.replay_10_rounded),
-                  label: const Text('-15s'),
+                OutlinedButton(
+                  onPressed: enabled ? () => _seek(-15) : null,
+                  child: const Text('−15 sec'),
                 ),
-                const SizedBox(width: 8),
                 FilledButton.tonalIcon(
-                  onPressed: () => widget.appState.socket?.emit(_playing ? 'watch:pause' : 'watch:play', {'position': _position}),
-                  icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                  label: Text(_playing ? 'Pause sync' : 'Play sync'),
+                  onPressed: enabled ? _toggle : null,
+                  icon: Icon(
+                    _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  ),
+                  label: Text(_playing ? 'Pause for both' : 'Play for both'),
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: () => widget.appState.socket?.emit('watch:seek', {'position': (_position + 15)}),
-                  icon: const Icon(Icons.forward_10_rounded),
-                  label: const Text('+15s'),
+                OutlinedButton(
+                  onPressed: enabled ? () => _seek(15) : null,
+                  child: const Text('+15 sec'),
                 ),
               ],
             ),

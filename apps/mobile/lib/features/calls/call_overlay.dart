@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
-import '../../theme/pairzee_theme.dart';
+import 'call_screen.dart';
+import 'call_signal_queue.dart';
 
 class CallOverlay extends StatefulWidget {
   const CallOverlay({super.key, required this.appState});
@@ -14,404 +15,556 @@ class CallOverlay extends StatefulWidget {
 }
 
 class CallOverlayState extends State<CallOverlay> {
-  String _phase = 'idle'; // idle | calling | ringing | connecting | active
-  String _mode = 'video'; // audio | video
-  bool _micOn = true;
-  bool _camOn = true;
-  bool _speakerOn = true;
-  bool _minimized = false;
-  Offset _pipOffset = const Offset(16, 80);
-
+  PairzeeCallPhase _phase = PairzeeCallPhase.idle;
+  bool _video = false, _mic = true, _camera = false, _speaker = false;
+  bool _partnerCamera = true, _minimized = false, _caller = false;
+  bool _restartUsed = false;
+  DateTime? _connectedAt;
+  int _epoch = 0;
+  Timer? _phaseTimeout, _clock, _reconnectDelay;
   RTCPeerConnection? _pc;
-  MediaStream? _localStream;
-  MediaStream? _remoteStream;
-  final RTCVideoRenderer _localRenderer = RTCVideoRenderer();
-  final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
-  final List<RTCIceCandidate> _pendingCandidates = [];
-  bool _remoteDescSet = false;
+  MediaStream? _localStream, _remoteStream;
+  RTCVideoRenderer? _localRenderer, _remoteRenderer;
+  CallSignalQueue? _signals;
+  final _candidates = <RTCIceCandidate>[];
+  bool _remoteDescription = false;
 
-  StreamSubscription? _sIn, _sAcc, _sEnd, _sSig, _sMedia;
-  Timer? _clockTimer;
-  int _seconds = 0;
+  final List<StreamSubscription<dynamic>> _listeners = [];
+  AppState get _app => widget.appState;
 
   @override
   void initState() {
     super.initState();
-    _initRenderers();
-    _sIn = widget.appState.onCallIncoming.listen((raw) {
-      if (_phase != 'idle') return;
-      setState(() {
-        _phase = 'ringing';
-        _mode = (raw['mode'] as String?) ?? 'video';
-        _minimized = false;
-      });
+    _listeners.addAll([
+      _app.onCallIncoming.listen((data) {
+        _app.takeIncomingCall();
+        _incoming(data);
+      }),
+      _app.onCallAccepted.listen((_) {
+        if (mounted && _phase == PairzeeCallPhase.outgoing) {
+          unawaited(_prepare(_epoch));
+        }
+      }),
+      _app.onCallEnded.listen((data) {
+        if (!mounted || _phase == PairzeeCallPhase.idle) return;
+        final reason = data['reason'];
+        _reset();
+        if (reason == 'declined') _notice('Your pair declined the call.');
+        if (reason == 'missed') _notice('No answer. Try calling again.');
+        if (reason == 'disconnected') _notice('The call disconnected.');
+      }),
+      _app.onCallSignal.listen((data) => _signals?.add(data)),
+      _app.onCallMedia.listen((data) {
+        if (!mounted || _phase == PairzeeCallPhase.idle) return;
+        if (data['video'] case final bool enabled) {
+          setState(() => _partnerCamera = enabled);
+        }
+      }),
+    ]);
+    if (_app.takeIncomingCall() case final pending?) {
+      _incoming(pending);
+    }
+  }
+
+  void _incoming(Map<String, dynamic> data) {
+    if (!mounted || _phase != PairzeeCallPhase.idle) return;
+    _begin(video: data['mode'] == 'video', caller: false);
+    _armTimeout(const Duration(seconds: 48), 'The incoming call expired.');
+  }
+
+  bool _current(int epoch) =>
+      mounted && epoch == _epoch && _phase != PairzeeCallPhase.idle;
+
+  void _begin({required bool video, required bool caller}) {
+    final epoch = ++_epoch;
+    _signals = CallSignalQueue(onError: (error, stack) {
+      if (_current(epoch)) _fail('Could not establish the call. Try again.');
     });
-    _sAcc = widget.appState.onCallAccepted.listen((_) async {
-      await _startWebRtc(isCaller: true);
-    });
-    _sEnd = widget.appState.onCallEnded.listen((_) => _cleanup());
-    _sSig = widget.appState.onCallSignal.listen(_handleSignal);
-    _sMedia = widget.appState.onCallMedia.listen((raw) {
-      // Reflected in remote video visibility automatically.
+    setState(() {
+      _phase = caller ? PairzeeCallPhase.outgoing : PairzeeCallPhase.incoming;
+      _video = video;
+      _caller = caller;
+      _mic = true;
+      _camera = video;
+      _speaker = video;
+      _partnerCamera = true;
+      _minimized = false;
+      _restartUsed = false;
+      _connectedAt = null;
     });
   }
 
-  Future<void> _initRenderers() async {
-    await _localRenderer.initialize();
-    await _remoteRenderer.initialize();
-  }
-
-  @override
-  void dispose() {
-    _sIn?.cancel();
-    _sAcc?.cancel();
-    _sEnd?.cancel();
-    _sSig?.cancel();
-    _sMedia?.cancel();
-    _cleanupSync();
-    _localRenderer.dispose();
-    _remoteRenderer.dispose();
-    super.dispose();
+  Future<Map<dynamic, dynamic>> _ack(String event, [Object? data]) async {
+    final socket = _app.socket;
+    if (socket == null || !socket.connected) {
+      return {
+        'ok': false,
+        'error': 'Live connection is unavailable. Reconnect and try again.'
+      };
+    }
+    final result = Completer<Map<dynamic, dynamic>>();
+    socket.emitWithAck(event, data, ack: (reply) {
+      if (!result.isCompleted) {
+        result.complete(reply is Map
+            ? reply
+            : {'ok': false, 'error': 'Pairzee did not confirm the call.'});
+      }
+    });
+    return result.future.timeout(const Duration(seconds: 7), onTimeout: () {
+      return {
+        'ok': false,
+        'error': 'Pairzee did not confirm the call. Try again.'
+      };
+    });
   }
 
   void startCall(String mode) {
-    final sock = widget.appState.socket;
-    if (sock == null || _phase != 'idle') return;
-    setState(() {
-      _mode = mode;
-      _phase = 'calling';
-      _minimized = false;
-      _micOn = true;
-      _camOn = mode == 'video';
-    });
-    sock.emitWithAck('call:invite', {'mode': mode}, ack: (resp) {
-      if (resp is Map && resp['ok'] == false && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${resp['error'] ?? 'Could not start call'}')));
-        _cleanup();
+    if (_phase != PairzeeCallPhase.idle) return;
+    if (_app.socket?.connected != true) {
+      _notice('Live connection is unavailable. Reconnect and try again.');
+      unawaited(_app.connectSocket());
+      return;
+    }
+    _begin(video: mode == 'video', caller: true);
+    _armTimeout(const Duration(seconds: 48), 'No answer. Try calling again.');
+    final epoch = _epoch;
+    unawaited(_ack('call:invite', {'mode': _video ? 'video' : 'audio'})
+        .then((result) {
+      if (_current(epoch) &&
+          _phase == PairzeeCallPhase.outgoing &&
+          result['ok'] != true) {
+        _fail(result['error']?.toString() ?? 'Could not start the call.');
       }
-    });
+    }));
   }
 
-  Future<void> _acceptCall() async {
-    widget.appState.socket?.emitWithAck('call:accept', null, ack: (resp) async {
-      if (resp is Map && resp['ok'] == true) {
-        await _startWebRtc(isCaller: false);
-      }
-    });
+  Future<void> _accept() async {
+    if (_phase != PairzeeCallPhase.incoming) return;
+    final epoch = _epoch;
+    setState(() => _phase = PairzeeCallPhase.preparing);
+    _armTimeout(
+        const Duration(seconds: 35), 'The call did not connect. Try again.');
+    final result = await _ack('call:accept');
+    if (!_current(epoch)) return;
+    if (result['ok'] != true) {
+      _fail(result['error']?.toString() ?? 'Could not accept the call.');
+      return;
+    }
+    await _prepare(epoch);
   }
 
-  Future<void> _startWebRtc({required bool isCaller}) async {
-    setState(() => _phase = 'connecting');
+  Future<void> _prepare(int epoch) async {
+    if (!_current(epoch)) return;
+    setState(() => _phase = PairzeeCallPhase.preparing);
+    _armTimeout(
+        const Duration(seconds: 35), 'The call did not connect. Try again.');
     try {
-      final ice = await ApiClient.iceServers();
-      final pc = await createPeerConnection({'iceServers': ice});
-      _pc = pc;
-      _remoteDescSet = false;
-      _pendingCandidates.clear();
-
-      final stream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
-        'video': _mode == 'video'
-            ? {'facingMode': 'user', 'width': {'ideal': 720}, 'height': {'ideal': 1280}}
-            : false,
-      });
-      _localStream = stream;
-      _localRenderer.srcObject = stream;
-      for (final t in stream.getTracks()) {
-        await pc.addTrack(t, stream);
+      final ready = await Future.wait<Object>([
+        ApiClient.iceServers().timeout(const Duration(seconds: 12)),
+        _capture(epoch),
+      ], eagerError: true);
+      final ice = ready[0] as List<Map<String, dynamic>>;
+      final local = ready[1] as MediaStream;
+      if (!_current(epoch)) return;
+      final pc = await createPeerConnection(
+          {'iceServers': ice, 'sdpSemantics': 'unified-plan'});
+      if (!_current(epoch)) {
+        await _closePeer(pc);
+        return;
       }
-
-      pc.onTrack = (ev) {
-        if (ev.streams.isNotEmpty) {
-          _remoteStream = ev.streams.first;
-          _remoteRenderer.srcObject = _remoteStream;
-          if (mounted) setState(() {});
-        }
+      _pc = pc;
+      pc.onTrack = (event) {
+        if (!_current(epoch) || _pc != pc || event.streams.isEmpty) return;
+        _remoteStream = event.streams.first;
+        _setRendererStream(_remoteRenderer, _remoteStream);
+        if (event.track.kind == 'video') setState(() {});
       };
-
-      pc.onIceCandidate = (cand) {
-        widget.appState.socket?.emit('call:signal', {
+      pc.onIceCandidate = (candidate) {
+        if (!_current(epoch) ||
+            _pc != pc ||
+            (candidate.candidate?.isEmpty ?? true)) {
+          return;
+        }
+        _sendSignal({
           'kind': 'candidate',
           'candidate': {
-            'candidate': cand.candidate,
-            'sdpMid': cand.sdpMid,
-            'sdpMLineIndex': cand.sdpMLineIndex,
+            'candidate': candidate.candidate,
+            'sdpMid': candidate.sdpMid,
+            'sdpMLineIndex': candidate.sdpMLineIndex,
           },
         });
       };
-
       pc.onIceConnectionState = (state) {
-        if (state == RTCIceConnectionState.RTCIceConnectionStateConnected && mounted) {
-          setState(() => _phase = 'active');
-          _clockTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-            if (mounted) setState(() => _seconds += 1);
-          });
-        } else if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) {
-          if (isCaller) pc.restartIce();
+        if (!_current(epoch) || _pc != pc) return;
+        switch (state) {
+          case RTCIceConnectionState.RTCIceConnectionStateConnected:
+          case RTCIceConnectionState.RTCIceConnectionStateCompleted:
+            _markConnected();
+          case RTCIceConnectionState.RTCIceConnectionStateDisconnected:
+          case RTCIceConnectionState.RTCIceConnectionStateFailed:
+            if (_connectedAt != null) {
+              _recover(epoch, pc);
+            } else if (state ==
+                RTCIceConnectionState.RTCIceConnectionStateFailed) {
+              _fail('Could not connect the call. Try a different network.');
+            }
+          default:
+            break;
         }
       };
 
-      await Helper.setSpeakerphoneOn(_mode == 'video');
-      _speakerOn = _mode == 'video';
-
-      if (isCaller) {
-        final offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        widget.appState.socket?.emit('call:signal', {'kind': 'offer', 'sdp': offer.sdp});
+      for (final track in local.getTracks()) {
+        if (!_current(epoch) || _pc != pc) return;
+        await pc.addTrack(track, local);
       }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Call error: $e')));
-      endCall();
+      if (!_current(epoch)) return;
+      setState(() => _phase = PairzeeCallPhase.connecting);
+      // A receiver may already have the offer and ICE packets in this queue.
+      _signals?.ready((signal) => _applySignal(pc, epoch, signal));
+      if (_video) unawaited(_prepareRenderers(epoch, local));
+      unawaited(_routeAudio(_speaker));
+      if (_caller) await _offer(pc, epoch);
+    } catch (error) {
+      if (!_current(epoch)) return;
+      final detail = error.toString().toLowerCase();
+      final denied =
+          detail.contains('permission') || detail.contains('notallowed');
+      _fail(denied
+          ? (_video
+              ? 'Allow camera and microphone access, then try again.'
+              : 'Allow microphone access, then try again.')
+          : 'Could not start the call. Check your connection and try again.');
     }
   }
 
-  Future<void> _handleSignal(Map<String, dynamic> sig) async {
-    final pc = _pc;
-    final kind = sig['kind'];
-    if (pc == null) return;
-    if (kind == 'offer') {
-      await pc.setRemoteDescription(RTCSessionDescription(sig['sdp'] as String?, 'offer'));
-      _remoteDescSet = true;
-      for (final c in _pendingCandidates) {
-        await pc.addCandidate(c);
+  Future<MediaStream> _capture(int epoch) async {
+    final local = await navigator.mediaDevices.getUserMedia({
+      'audio': true,
+      // A modest starting request reduces capture workload on Android.
+      // WebRTC can still adapt bitrate to available bandwidth.
+      'video': _video
+          ? {
+              'facingMode': 'user',
+              'width': {'ideal': 480},
+              'height': {'ideal': 640},
+              'frameRate': {'ideal': 24, 'max': 24}
+            }
+          : false,
+    });
+    if (!_current(epoch)) {
+      await _disposeStream(local, stop: true);
+      return local;
+    }
+    _localStream = local;
+    return local;
+  }
+
+  Future<void> _prepareRenderers(int epoch, MediaStream local) async {
+    final localRenderer = RTCVideoRenderer(),
+        remoteRenderer = RTCVideoRenderer();
+    try {
+      await Future.wait(
+          [localRenderer.initialize(), remoteRenderer.initialize()]);
+      if (!_current(epoch)) {
+        await _disposeRenderer(localRenderer);
+        await _disposeRenderer(remoteRenderer);
+        return;
       }
-      _pendingCandidates.clear();
-      final ans = await pc.createAnswer();
-      await pc.setLocalDescription(ans);
-      widget.appState.socket?.emit('call:signal', {'kind': 'answer', 'sdp': ans.sdp});
-    } else if (kind == 'answer') {
-      await pc.setRemoteDescription(RTCSessionDescription(sig['sdp'] as String?, 'answer'));
-      _remoteDescSet = true;
-      for (final c in _pendingCandidates) {
-        await pc.addCandidate(c);
-      }
-      _pendingCandidates.clear();
-    } else if (kind == 'candidate') {
-      final raw = sig['candidate'] as Map<String, dynamic>;
-      final cand = RTCIceCandidate(
-        raw['candidate'] as String?,
-        raw['sdpMid'] as String?,
-        (raw['sdpMLineIndex'] as num?)?.toInt(),
-      );
-      if (_remoteDescSet) {
-        await pc.addCandidate(cand);
-      } else {
-        _pendingCandidates.add(cand);
+      _localRenderer = localRenderer;
+      _remoteRenderer = remoteRenderer;
+      _setRendererStream(localRenderer, local);
+      _setRendererStream(remoteRenderer, _remoteStream);
+      setState(() {});
+    } catch (_) {
+      await _disposeRenderer(localRenderer);
+      await _disposeRenderer(remoteRenderer);
+      if (_current(epoch)) {
+        _notice('Video preview is unavailable. Audio may still work.');
       }
     }
+  }
+
+  void _setRendererStream(RTCVideoRenderer? renderer, MediaStream? stream) {
+    if (renderer?.textureId != null) renderer!.srcObject = stream;
+  }
+
+  void _sendSignal(Map<String, dynamic> signal) {
+    final socket = _app.socket;
+    if (socket?.connected == true) socket!.emit('call:signal', signal);
+  }
+
+  Future<void> _offer(RTCPeerConnection pc, int epoch,
+      {bool restart = false}) async {
+    final offer = await pc.createOffer(restart ? {'iceRestart': true} : {});
+    if (!_current(epoch) || _pc != pc) return;
+    await pc.setLocalDescription(offer);
+    if (_current(epoch) && _pc == pc) {
+      _sendSignal({'kind': 'offer', 'sdp': offer.sdp});
+    }
+  }
+
+  Future<void> _applySignal(
+      RTCPeerConnection pc, int epoch, Map<String, dynamic> signal) async {
+    if (!_current(epoch) || _pc != pc) return;
+    final kind = signal['kind'];
+    if (kind == 'offer' || kind == 'answer') {
+      final sdp = signal['sdp'];
+      if (sdp is! String || sdp.isEmpty) return;
+      await pc.setRemoteDescription(RTCSessionDescription(sdp, kind as String));
+      if (!_current(epoch) || _pc != pc) return;
+      _remoteDescription = true;
+      final pending = List<RTCIceCandidate>.of(_candidates);
+      _candidates.clear();
+      for (final candidate in pending) {
+        if (!_current(epoch) || _pc != pc) return;
+        await pc.addCandidate(candidate);
+      }
+      if (kind == 'offer') {
+        final answer = await pc.createAnswer();
+        if (!_current(epoch) || _pc != pc) return;
+        await pc.setLocalDescription(answer);
+        if (_current(epoch) && _pc == pc) {
+          _sendSignal({'kind': 'answer', 'sdp': answer.sdp});
+        }
+      }
+    } else if (kind == 'candidate') {
+      final raw = signal['candidate'];
+      if (raw is! Map || raw['candidate'] is! String) return;
+      final candidate = RTCIceCandidate(raw['candidate'] as String,
+          raw['sdpMid'] as String?, (raw['sdpMLineIndex'] as num?)?.toInt());
+      if (_remoteDescription) {
+        await pc.addCandidate(candidate);
+      } else if (_candidates.length < 128) {
+        _candidates.add(candidate);
+      }
+    } else if (kind == 'restart' && _caller && _connectedAt != null) {
+      _recover(epoch, pc);
+    }
+  }
+
+  void _markConnected() {
+    _phaseTimeout?.cancel();
+    _reconnectDelay?.cancel();
+    _connectedAt ??= DateTime.now();
+    if (_phase != PairzeeCallPhase.active) {
+      setState(() => _phase = PairzeeCallPhase.active);
+    }
+    _clock ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _recover(int epoch, RTCPeerConnection pc) {
+    if (_phase == PairzeeCallPhase.reconnecting) return;
+    setState(() => _phase = PairzeeCallPhase.reconnecting);
+    _armTimeout(const Duration(seconds: 12),
+        'The connection dropped. Call again when ready.');
+    if (_restartUsed) return;
+    _restartUsed = true;
+    if (!_caller) {
+      _sendSignal({'kind': 'restart'});
+      return;
+    }
+    _reconnectDelay = Timer(const Duration(seconds: 2), () async {
+      if (!_current(epoch) ||
+          _phase != PairzeeCallPhase.reconnecting ||
+          _pc != pc) {
+        return;
+      }
+      try {
+        await _offer(pc, epoch, restart: true);
+      } catch (_) {
+        if (_current(epoch)) _fail('Could not reconnect the call.');
+      }
+    });
+  }
+
+  void _armTimeout(Duration duration, String message) {
+    _phaseTimeout?.cancel();
+    final epoch = _epoch;
+    _phaseTimeout = Timer(duration, () {
+      if (_current(epoch)) _fail(message);
+    });
+  }
+
+  void _notice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _fail(String message) {
+    endCall();
+    _notice(message);
   }
 
   void endCall() {
-    widget.appState.socket?.emit('call:end');
-    _cleanup();
+    if (_phase == PairzeeCallPhase.idle) return;
+    // Do not buffer a stale end request into the next call on reconnect.
+    final socket = _app.socket;
+    if (socket?.connected == true) socket!.emit('call:end');
+    _reset();
   }
 
-  void _cleanupSync() {
-    _clockTimer?.cancel();
-    _clockTimer = null;
-    _localStream?.getTracks().forEach((t) => t.stop());
-    _localStream?.dispose();
-    _localStream = null;
-    _remoteStream?.dispose();
-    _remoteStream = null;
-    _pc?.close();
+  void _release() {
+    _epoch++;
+    _signals?.close();
+    _signals = null;
+    _phaseTimeout?.cancel();
+    _reconnectDelay?.cancel();
+    _clock?.cancel();
+    _clock = null;
+    _remoteDescription = false;
+    _candidates.clear();
+    final local = _localStream, remote = _remoteStream, pc = _pc;
+    final localRenderer = _localRenderer, remoteRenderer = _remoteRenderer;
+    _localStream = _remoteStream = null;
     _pc = null;
-    _localRenderer.srcObject = null;
-    _remoteRenderer.srcObject = null;
+    _localRenderer = _remoteRenderer = null;
+    if (pc != null) unawaited(_closePeer(pc));
+    if (local != null) unawaited(_disposeStream(local, stop: true));
+    if (remote != null) unawaited(_disposeStream(remote, stop: false));
+    if (localRenderer != null) unawaited(_disposeRenderer(localRenderer));
+    if (remoteRenderer != null) unawaited(_disposeRenderer(remoteRenderer));
   }
 
-  void _cleanup() {
-    _cleanupSync();
+  void _reset() {
+    _release();
     if (mounted) {
       setState(() {
-        _phase = 'idle';
-        _seconds = 0;
+        _phase = PairzeeCallPhase.idle;
+        _connectedAt = null;
         _minimized = false;
       });
     }
   }
 
-  void _toggleMic() {
-    _micOn = !_micOn;
-    _localStream?.getAudioTracks().forEach((t) => t.enabled = _micOn);
-    widget.appState.socket?.emit('call:media', {'audio': _micOn, 'video': _camOn});
-    setState(() {});
+  Future<void> _closePeer(RTCPeerConnection pc) async {
+    try {
+      await pc.close();
+    } catch (_) {}
+    try {
+      await pc.dispose();
+    } catch (_) {}
   }
 
-  void _toggleCam() {
-    _camOn = !_camOn;
-    _localStream?.getVideoTracks().forEach((t) => t.enabled = _camOn);
-    widget.appState.socket?.emit('call:media', {'audio': _micOn, 'video': _camOn});
-    setState(() {});
-  }
-
-  Future<void> _flipCamera() async {
-    final tracks = _localStream?.getVideoTracks() ?? [];
-    if (tracks.isNotEmpty) {
-      await Helper.switchCamera(tracks.first);
+  Future<void> _disposeStream(MediaStream stream, {required bool stop}) async {
+    if (stop) {
+      for (final track in stream.getTracks()) {
+        try {
+          await track.stop();
+        } catch (_) {}
+      }
     }
+    try {
+      await stream.dispose();
+    } catch (_) {}
+  }
+
+  Future<void> _disposeRenderer(RTCVideoRenderer renderer) async {
+    try {
+      await renderer.dispose();
+    } catch (_) {}
+  }
+
+  Future<void> _routeAudio(bool speaker) async {
+    try {
+      await Helper.setSpeakerphoneOn(speaker);
+    } catch (_) {}
+  }
+
+  void _sendMedia() =>
+      _app.socket?.emit('call:media', {'audio': _mic, 'video': _camera});
+
+  @override
+  void dispose() {
+    for (final subscription in _listeners) {
+      unawaited(subscription.cancel());
+    }
+    _release();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_phase == 'idle') return const SizedBox.shrink();
-    final c = PairzeeColors.of(context);
-    final partnerName = widget.appState.pair?.partner.name ?? 'Your pair';
-    final mm = (_seconds ~/ 60).toString().padLeft(2, '0');
-    final ss = (_seconds % 60).toString().padLeft(2, '0');
-
+    if (_phase == PairzeeCallPhase.idle) return const SizedBox.shrink();
+    final partner = _app.pair?.partner;
+    final name = partner?.name ?? 'Your pair';
+    final seconds = _connectedAt == null
+        ? 0
+        : DateTime.now().difference(_connectedAt!).inSeconds;
+    final timer =
+        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     if (_minimized) {
       return Positioned(
-        top: 66,
+        top: MediaQuery.paddingOf(context).top + 8,
         right: 12,
-        child: LiquidGlassCard(
-          solid: true,
-          radius: 99,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          onTap: () => setState(() => _minimized = false),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(_mode == 'video' ? Icons.videocam_rounded : Icons.call_rounded, color: c.ok, size: 18),
-              const SizedBox(width: 8),
-              Text('$partnerName • $mm:$ss', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-              const SizedBox(width: 8),
-              GestureDetector(onTap: endCall, child: Icon(Icons.call_end_rounded, color: c.danger, size: 18)),
-            ],
+        left: 12,
+        child: Align(
+          alignment: Alignment.topRight,
+          child: FilledButton.icon(
+            onPressed: () => setState(() => _minimized = false),
+            icon: const Icon(Icons.call_rounded),
+            label: Text(_phase == PairzeeCallPhase.reconnecting
+                ? 'Reconnecting…'
+                : 'Return to call  $timer'),
           ),
         ),
       );
     }
-
-    if (_phase == 'ringing') {
-      return Positioned.fill(
-        child: Container(
-          color: Colors.black87,
-          child: SafeArea(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AvatarBadge(name: partnerName, photoUrl: widget.appState.pair?.partner.photos.firstOrNull?.thumb, size: 96),
-                const SizedBox(height: 18),
-                Text(partnerName, style: Theme.of(context).textTheme.headlineLarge?.copyWith(color: Colors.white)),
-                const SizedBox(height: 6),
-                Text('Incoming ${_mode == 'video' ? 'video' : 'voice'} call...', style: const TextStyle(color: Colors.white70)),
-                const SizedBox(height: 40),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    FloatingActionButton.large(
-                      heroTag: 'call-dec',
-                      backgroundColor: c.danger,
-                      onPressed: endCall,
-                      child: const Icon(Icons.call_end_rounded, color: Colors.white),
-                    ),
-                    const SizedBox(width: 36),
-                    FloatingActionButton.large(
-                      heroTag: 'call-acc',
-                      backgroundColor: c.ok,
-                      onPressed: _acceptCall,
-                      child: Icon(_mode == 'video' ? Icons.videocam_rounded : Icons.call_rounded, color: Colors.black),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Positioned.fill(
-      child: Material(
-        color: const Color(0xFF060512),
-        child: Stack(
-          children: [
-            if (_mode == 'video' && _remoteStream != null)
-              Positioned.fill(child: RTCVideoView(_remoteRenderer, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover))
-            else
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AvatarBadge(name: partnerName, photoUrl: widget.appState.pair?.partner.photos.firstOrNull?.thumb, size: 108),
-                    const SizedBox(height: 16),
-                    Text(partnerName, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    Text(_phase == 'active' ? '$mm:$ss' : 'Connecting...', style: const TextStyle(color: Colors.white70)),
-                  ],
-                ),
-              ),
-            if (_mode == 'video' && _localStream != null)
-              Positioned(
-                left: _pipOffset.dx,
-                top: _pipOffset.dy,
-                child: GestureDetector(
-                  onPanUpdate: (d) => setState(() => _pipOffset += d.delta),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      width: 108,
-                      height: 148,
-                      decoration: BoxDecoration(border: Border.all(color: Colors.white30, width: 1.5), borderRadius: BorderRadius.circular(16)),
-                      child: RTCVideoView(_localRenderer, mirror: true, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
-                    ),
-                  ),
-                ),
-              ),
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 12,
-              right: 14,
-              child: IconButton.filledTonal(
-                onPressed: () => setState(() => _minimized = true),
-                icon: const Icon(Icons.close_fullscreen_rounded),
-              ),
-            ),
-            Positioned(
-              left: 20,
-              right: 20,
-              bottom: MediaQuery.of(context).padding.bottom + 24,
-              child: LiquidGlassCard(
-                radius: 99,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    IconButton(
-                      onPressed: _toggleMic,
-                      icon: Icon(_micOn ? Icons.mic_rounded : Icons.mic_off_rounded, color: _micOn ? Colors.white : c.danger),
-                    ),
-                    if (_mode == 'video') ...[
-                      IconButton(
-                        onPressed: _toggleCam,
-                        icon: Icon(_camOn ? Icons.videocam_rounded : Icons.videocam_off_rounded, color: _camOn ? Colors.white : c.danger),
-                      ),
-                      IconButton(
-                        onPressed: _flipCamera,
-                        icon: const Icon(Icons.flip_camera_android_rounded, color: Colors.white),
-                      ),
-                    ],
-                    IconButton(
-                      onPressed: () async {
-                        _speakerOn = !_speakerOn;
-                        await Helper.setSpeakerphoneOn(_speakerOn);
-                        setState(() {});
-                      },
-                      icon: Icon(_speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded, color: Colors.white),
-                    ),
-                    IconButton.filled(
-                      style: IconButton.styleFrom(backgroundColor: c.danger),
-                      onPressed: endCall,
-                      icon: const Icon(Icons.call_end_rounded, color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+      child: PairzeeCallScreen(
+        phase: _phase,
+        partnerName: name,
+        photo: partner?.photos.firstOrNull?.thumb,
+        video: _video,
+        elapsed: timer,
+        micOn: _mic,
+        cameraOn: _camera,
+        speakerOn: _speaker,
+        remoteVideo: _video &&
+                _partnerCamera &&
+                _remoteStream != null &&
+                _remoteRenderer != null
+            ? RTCVideoView(_remoteRenderer!,
+                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
+            : null,
+        localVideo: _localRenderer == null
+            ? null
+            : RTCVideoView(_localRenderer!,
+                mirror: true,
+                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+        onAccept: _accept,
+        onEnd: endCall,
+        onMinimize: () => setState(() => _minimized = true),
+        onMute: () {
+          setState(() => _mic = !_mic);
+          _localStream
+              ?.getAudioTracks()
+              .forEach((track) => track.enabled = _mic);
+          _sendMedia();
+        },
+        onCamera: () {
+          setState(() => _camera = !_camera);
+          _localStream
+              ?.getVideoTracks()
+              .forEach((track) => track.enabled = _camera);
+          _sendMedia();
+        },
+        onSwitchCamera: () async {
+          final track = _localStream?.getVideoTracks().firstOrNull;
+          if (track == null) return;
+          try {
+            await Helper.switchCamera(track);
+          } catch (_) {
+            _notice('Could not switch the camera.');
+          }
+        },
+        onSpeaker: () {
+          setState(() => _speaker = !_speaker);
+          unawaited(_routeAudio(_speaker));
+        },
       ),
     );
   }
 }
-
