@@ -120,7 +120,35 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
+      Future<void> capture(String file) async {
+        final output = Platform.environment['PAIRZEE_GAME_SCREENSHOTS'];
+        if (output != null) {
+          await tester.runAsync(() async {
+            final view = surface.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+            final frame = await view.toImage(pixelRatio: 2);
+            try {
+              final data = await frame.toByteData(format: ui.ImageByteFormat.png);
+              await Directory(output).create(recursive: true);
+              await File('$output/$file.png').writeAsBytes(data!.buffer.asUint8List());
+            } finally {
+              frame.dispose();
+            }
+          });
+        }
+      }
+
       await draw(before, accepted: false);
+      if (type == 'chess') {
+        await tester.tap(find.byKey(const ValueKey('chess-e2')));
+        await tester.pump();
+        for (final target in ['e3', 'e4']) {
+          expect(find.byKey(ValueKey('chess-hint-$target')), findsOneWidget);
+        }
+        await capture('chess-hints');
+        await tester.tap(find.byKey(const ValueKey('chess-e2')));
+        await tester.pump();
+      }
+
       if (type == 'pong') {
         final gesture = await tester.startGesture(
           tester.getCenter(find.byKey(const ValueKey('pong-up'))),
@@ -157,21 +185,10 @@ void main() {
         await tester.pump();
         expect(sent, [move], reason: 'Must not emit a second move on the partner’s turn');
       }
-      final output = Platform.environment['PAIRZEE_GAME_SCREENSHOTS'];
-      if (output != null) {
+      if (Platform.environment['PAIRZEE_GAME_SCREENSHOTS'] != null) {
         await tester.ensureVisible(panel);
         await tester.pumpAndSettle();
-        await tester.runAsync(() async {
-          final view = surface.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-          final frame = await view.toImage(pixelRatio: 2);
-          try {
-            final data = await frame.toByteData(format: ui.ImageByteFormat.png);
-            await Directory(output).create(recursive: true);
-            await File('$output/$type.png').writeAsBytes(data!.buffer.asUint8List());
-          } finally {
-            frame.dispose();
-          }
-        });
+        await capture(type);
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });

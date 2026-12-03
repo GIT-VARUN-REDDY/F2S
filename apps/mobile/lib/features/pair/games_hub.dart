@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
+import 'chess_piece.dart';
 import 'game_score_panel.dart';
 
 class GamesHub extends StatefulWidget {
@@ -483,10 +484,15 @@ class _ChessView extends StatefulWidget {
 class _ChessViewState extends State<_ChessView> {
   String? _selected;
 
-  static const _glyphs = {
-    'wp': '♙', 'wn': '♘', 'wb': '♗', 'wr': '♖', 'wq': '♕', 'wk': '♔',
-    'bp': '♟', 'bn': '♞', 'bb': '♝', 'br': '♜', 'bq': '♛', 'bk': '♚',
-  };
+  @override
+  void didUpdateWidget(covariant _ChessView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.me != widget.me ||
+        oldWidget.state['fen'] != widget.state['fen'] ||
+        oldWidget.state['turn'] != widget.state['turn']) {
+      _selected = null;
+    }
+  }
 
   Map<String, String> _parseFen(String fen) {
     final out = <String, String>{};
@@ -517,85 +523,131 @@ class _ChessViewState extends State<_ChessView> {
     final myTurn = widget.state['turn'] == myColor && widget.state['winner'] == null && widget.state['draw'] != true;
 
     final legal = (widget.state['legal'] as Map?) ?? const {};
-    final targets = (legal[_selected] as List?) ?? const [];
+    final selected = myTurn ? _selected : null;
+    final targets = ((legal[selected] as List?) ?? const []).whereType<String>().toSet();
     final last = widget.state['lastMove'] as Map?;
-    return AspectRatio(
-      aspectRatio: 1,
-      child: GridView.builder(
-        padding: EdgeInsets.zero,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: 64,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 8),
-        itemBuilder: (_, idx) {
-          final vr = idx ~/ 8;
-          final vc = idx % 8;
-          final r = widget.me == 1 ? 7 - vr : vr;
-          final cIdx = widget.me == 1 ? 7 - vc : vc;
-          final sq = '${String.fromCharCode(97 + cIdx)}${8 - r}';
-          final piece = pieces[sq];
-          final dark = (r + cIdx) % 2 == 1;
-          final isSel = _selected == sq;
+    // A legal pawn move to an empty square on another file is en passant.
+    bool isCapture(String sq) => pieces[sq] != null ||
+        (selected != null && pieces[selected]?.endsWith('p') == true && selected[0] != sq[0]);
+    final selectedName = ChessPiece.names[pieces[selected]?.substring(1)] ?? 'piece';
+    final hint = selected == null
+        ? (myTurn ? 'Tap a piece to see legal moves' : 'Wait for your turn')
+        : targets.isEmpty
+            ? 'No legal moves for this $selectedName'
+            : '${targets.length} legal ${targets.length == 1 ? 'move' : 'moves'}'
+                '${targets.any(isCapture) ? ' · Ring marks a capture' : ''}';
+    return Column(
+      children: [
+        AspectRatio(
+          aspectRatio: 1,
+          child: GridView.builder(
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: 64,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 8),
+            itemBuilder: (_, idx) {
+              final vr = idx ~/ 8;
+              final vc = idx % 8;
+              final r = widget.me == 1 ? 7 - vr : vr;
+              final cIdx = widget.me == 1 ? 7 - vc : vc;
+              final sq = '${String.fromCharCode(97 + cIdx)}${8 - r}';
+              final piece = pieces[sq];
+              final kind = piece?.substring(1);
+              final white = piece?.startsWith('w') == true;
+              final dark = (r + cIdx) % 2 == 1;
+              final isSel = selected == sq;
+              final canSelect = myTurn && piece?.startsWith(myColor) == true;
+              final isTarget = targets.contains(sq);
+              final capture = isTarget && isCapture(sq);
+              final lastSquare = last?['from'] == sq || last?['to'] == sq;
+              final base = dark ? const Color(0xFF6B598B) : const Color(0xFFCFC1E5);
+              final background = isSel ? const Color(0xFFDDABF0) :
+                  lastSquare ? Color.alphaBlend(c.cross.withValues(alpha: 0.27), base) : base;
+              final mark = dark ? const Color(0xFFFFE8F8) : const Color(0xFF43264F);
+              final over = widget.state['winner'] != null || widget.state['draw'] == true;
 
-          final canSelect = piece?.startsWith(myColor) == true && legal.containsKey(sq);
-          final isTarget = targets.contains(sq);
-          final lastSquare = last?['from'] == sq || last?['to'] == sq;
-          return GestureDetector(
-            key: ValueKey('chess-$sq'),
-            onTap: !myTurn || (!canSelect && !isTarget)
-                ? null
-                : () async {
-                    if (canSelect) {
-                      setState(() => _selected = isSel ? null : sq);
-                      return;
-                    }
-                    final from = _selected!;
-                    final moving = pieces[from];
-                    String? promotion;
-                    if (moving?.endsWith('p') == true && (sq.endsWith('8') || sq.endsWith('1'))) {
-                      promotion = await showDialog<String>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Promote pawn'),
-                          content: Wrap(
-                            alignment: WrapAlignment.center,
-                            children: ['q', 'r', 'b', 'n'].map((p) => TextButton(
-                              onPressed: () => Navigator.pop(ctx, p),
-                              child: Text(p.toUpperCase()),
-                            )).toList(),
+              Future<void> tap() async {
+                if (canSelect) {
+                  setState(() => _selected = isSel ? null : sq);
+                  return;
+                }
+                if (!isTarget || selected == null) {
+                  setState(() => _selected = null);
+                  return;
+                }
+                final moving = pieces[selected];
+                String? promotion;
+                if (moving?.endsWith('p') == true && (sq.endsWith('8') || sq.endsWith('1'))) {
+                  promotion = await showDialog<String>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Promote pawn'),
+                      content: Wrap(
+                        alignment: WrapAlignment.center,
+                        children: ['q', 'r', 'b', 'n'].map((p) => TextButton(
+                          onPressed: () => Navigator.pop(ctx, p),
+                          child: Text(ChessPiece.names[p]!),
+                        )).toList(),
+                      ),
+                    ),
+                  );
+                  if (!mounted || promotion == null || widget.state['fen'] != fen || _selected != selected) return;
+                }
+                widget.onMove({'from': selected, 'to': sq, if (promotion != null) 'promotion': promotion});
+                setState(() => _selected = null);
+              }
+
+              return Semantics(
+                label: '$sq${kind == null ? '' : ', ${white ? 'white' : 'black'} ${ChessPiece.names[kind]}'}'
+                    '${isTarget ? (capture ? ', legal capture' : ', legal move') : ''}',
+                selected: canSelect ? isSel : null,
+                onTap: canSelect || isTarget ? tap : null,
+                child: GestureDetector(
+                  key: ValueKey('chess-$sq'),
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: !over && (canSelect || isTarget || selected != null) ? tap : null,
+                  child: ColoredBox(
+                    color: background,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (isSel) DecoratedBox(decoration: BoxDecoration(
+                          border: Border.all(color: const Color(0xFF43264F), width: 2),
+                        )),
+                        if (kind != null && ChessPiece.names.containsKey(kind))
+                          Center(child: ChessPiece(kind: kind, white: white)),
+                        if (isTarget)
+                          Center(
+                            child: FractionallySizedBox(
+                              widthFactor: capture ? 0.88 : 0.28,
+                              heightFactor: capture ? 0.88 : 0.28,
+                              child: DecoratedBox(
+                                key: ValueKey('chess-${capture ? 'capture' : 'hint'}-$sq'),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: capture ? null : mark,
+                                  border: capture ? Border.all(color: mark, width: 2.4) : null,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      );
-                      if (!mounted || promotion == null || widget.state['fen'] != fen) return;
-                    }
-                    widget.onMove({'from': from, 'to': sq, if (promotion != null) 'promotion': promotion});
-                    setState(() => _selected = null);
-                  },
-            child: Container(
-              decoration: BoxDecoration(
-                color: isSel
-                    ? c.cross.withValues(alpha: 0.48)
-                    : lastSquare
-                        ? c.cross.withValues(alpha: 0.22)
-                        : (dark ? const Color(0xFF6B598B) : const Color(0xFFCFC1E5)),
-                border: isTarget ? Border.all(color: c.tide, width: 2) : null,
-              ),
-              child: Center(
-                child: piece != null
-                    ? Text(
-                        _glyphs[piece] ?? '',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontFamilyFallback: const ['DejaVu Sans', 'Noto Sans Symbols 2'],
-                          color: piece.startsWith('w') ? Colors.white : const Color(0xFF15133A),
-                          shadows: const [Shadow(color: Colors.black54, blurRadius: 2)],
-                        ),
-                      )
-                    : null,
-              ),
-            ),
-          );
-        },
-      ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (widget.state['winner'] == null && widget.state['draw'] != true) ...[
+          const SizedBox(height: 8),
+          Semantics(liveRegion: true, child: Text(hint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: c.ink2),
+          )),
+        ],
+      ],
     );
   }
 }
