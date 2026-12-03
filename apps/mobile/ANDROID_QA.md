@@ -58,3 +58,24 @@ test. For a real isolated test:
 4. Sign in again after closing the app and confirm registration still works.
    Reject notification permission and test Pairzee Do Not Disturb separately.
    Confirm calls arriving after the ring window do not show as fresh calls.
+
+### Build Firebase QA through GitHub Actions (no USB or signing key)
+
+1. Create a separate Firebase test project and register Android package
+   `app.pairzee.pairzee.pushqa`. Use a separate HTTPS staging API and disposable
+   MongoDB containing only test accounts. On staging only, configure its Firebase
+   sender with the service account from the same QA project.
+2. In GitHub, create the Actions environment `pairzee-push-qa` restricted to the
+   review branch. Set repository Actions variables `PAIRZEE_PUSH_QA_API_URL` (HTTPS
+   origin, no path) and `PAIRZEE_PUSH_QA_FIREBASE_PROJECT` (the exact project ID).
+   Save the Android `google-services.json` contents as the environment secret
+   `PAIRZEE_PUSH_QA_GOOGLE_SERVICES_JSON`. **This is the Android app config, not
+   the private service account JSON**, which stays on the staging server.
+3. Set the repository Actions variable `PAIRZEE_PUSH_QA_ENABLED` to `true`.
+   Push a new commit to the review branch to trigger the QA job after these are
+   ready. Do not copy config or server credentials into Git or chat.
+4. Download the **Pairzee-Push-QA** artifact only after the job verifies the QA
+   package and Firebase resources. It installs alongside the public app as
+   **Pairzee Push QA**. No release signing key or device USB access is required.
+   Install on two phones, pair two test accounts, then run the closed-app checks
+   above. A passing build alone does not certify FCM delivery.

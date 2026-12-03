@@ -6,6 +6,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val pushQa = providers.environmentVariable("PAIRZEE_PUSH_QA").orNull == "1"
 val keystoreProps = Properties()
 val keystorePropsFile = File(System.getProperty("user.home"), ".pairzee-keystore/key.properties")
 if (keystorePropsFile.exists()) {
@@ -30,6 +31,7 @@ android {
 
     defaultConfig {
         applicationId = "app.pairzee.pairzee"
+        manifestPlaceholders["pairzeeAppLabel"] = "Pairzee"
         minSdk = 24
         targetSdk = 35
         versionCode = flutter.versionCode
@@ -50,6 +52,13 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            if (pushQa) {
+                applicationIdSuffix = ".pushqa"
+                manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Push QA"
+            }
+        }
+
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -81,6 +90,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
-if (file("google-services.json").exists()) {
+if (file("google-services.json").exists() || (pushQa && file("src/debug/google-services.json").exists())) {
     apply(plugin = "com.google.gms.google-services")
 }
