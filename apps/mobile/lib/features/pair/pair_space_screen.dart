@@ -139,6 +139,19 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     final me = widget.appState.user!;
     final pair = widget.appState.pair;
 
+    if (pair == null && (widget.appState.pairRefreshing || widget.appState.pairRefreshError != null)) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: widget.appState.pairRefreshing
+            ? const PairzeeDotLoader(label: 'Refreshing Pair Space')
+            : Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(widget.appState.pairRefreshError!, textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                OutlinedButton(onPressed: widget.appState.refreshPairSpace, child: const Text('Try again')),
+              ]),
+      ));
+    }
+
     if (pair == null) {
       return Padding(
         padding: const EdgeInsets.all(20),

@@ -10,12 +10,24 @@ import 'push_service.dart';
 import 'security_guard.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({Future<UserMe?> Function()? loadCurrentUser})
-      : _loadCurrentUser = loadCurrentUser ?? ApiClient.me {
+  AppState({
+    Future<UserMe?> Function()? loadCurrentUser,
+    Future<PairDto?> Function(String)? loadCurrentPair,
+    Future<({List<NotificationDto> items, int unread})> Function()? loadCurrentNotifications,
+  }) : _loadCurrentUser = loadCurrentUser ?? ApiClient.me,
+       _loadCurrentPair = loadCurrentPair ?? ApiClient.currentPair,
+       _loadCurrentNotifications = loadCurrentNotifications ?? ApiClient.notifications {
     PushService.onTapRoute = handleNotificationRoute;
   }
 
   final Future<UserMe?> Function() _loadCurrentUser;
+  final Future<PairDto?> Function(String) _loadCurrentPair;
+  final Future<({List<NotificationDto> items, int unread})> Function() _loadCurrentNotifications;
+  int _pairRevision = 0;
+  int _notificationRevision = 0;
+  bool pairRefreshing = false;
+  String? pairRefreshError;
+
 
   bool booted = false;
   ThemeMode themeMode = ThemeMode.light;
@@ -112,9 +124,9 @@ class AppState extends ChangeNotifier {
   final _gameClosedCtrl = StreamController<void>.broadcast();
   final _gameInviteCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _gameInviteResolvedCtrl = StreamController<Map<String, dynamic>>.broadcast();
-  final _boardStrokeCtrl = StreamController<Map<String, dynamic>>.broadcast();
-  final _boardUndoCtrl = StreamController<Map<String, dynamic>>.broadcast();
-  final _boardClearCtrl = StreamController<void>.broadcast();
+  final _boardStrokeCtrl = StreamController<Map<String, dynamic>>.broadcast(sync: true);
+  final _boardUndoCtrl = StreamController<Map<String, dynamic>>.broadcast(sync: true);
+  final _boardClearCtrl = StreamController<void>.broadcast(sync: true);
   final _watchCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _callIncomingCtrl = StreamController<Map<String, dynamic>>.broadcast();
   Map<String, dynamic>? _pendingIncomingCall;
@@ -260,24 +272,63 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> loadPair() async {
-    if (user == null || user!.pairId == null) {
-      pair = null;
-      notifyListeners();
-      return;
+  Future<void> refreshPairSpace() async {
+    if (user?.onboarded != true || recoveringSession) return;
+    await Future.wait([loadPair(), loadNotifications()]);
+  }
+
+  void _applyPair(PairDto? next, {bool openPair = false}) {
+    final current = user;
+    if (current == null) return;
+    final changed = current.pairId != next?.id || pair?.id != next?.id;
+    if (changed) {
+      _resetChatCache();
+      unreadChat = 0;
+      _pendingIncomingCall = null;
+      pairSubTab = 0;
     }
-    try {
-      pair = await ApiClient.currentPair(user!.id);
-    } catch (_) {
-      pair = null;
+    pair = next;
+    user = current.withPairId(next?.id);
+    if (openPair) activeTab = next == null ? 0 : 1;
+    pairRefreshing = false;
+    pairRefreshError = null;
+    if (changed) {
+      final saved = user!;
+      unawaited(SharedPreferences.getInstance()
+          .then((prefs) => prefs.setString(_cachedUserKey, jsonEncode(saved.toCacheJson())))
+          .then<void>((_) {}, onError: (Object _) {}));
     }
     notifyListeners();
   }
 
-  Future<void> loadNotifications() async {
-    if (user == null) return;
+  Future<void> loadPair() async {
+    final account = user;
+    if (account == null) return;
+    final revision = ++_pairRevision;
+    final session = _socketGeneration;
+    bool current() => user?.id == account.id && session == _socketGeneration && revision == _pairRevision;
+    pairRefreshing = true;
+    pairRefreshError = null;
+    notifyListeners();
     try {
-      final res = await ApiClient.notifications();
+      final updated = await _loadCurrentPair(account.id);
+      if (current()) _applyPair(updated);
+    } catch (_) {
+      if (!current()) return;
+      pairRefreshing = false;
+      pairRefreshError = 'Could not refresh Pair Space. Try again.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadNotifications() async {
+    final accountId = user?.id;
+    if (accountId == null) return;
+    final revision = ++_notificationRevision;
+    final session = _socketGeneration;
+    try {
+      final res = await _loadCurrentNotifications();
+      if (user?.id != accountId || session != _socketGeneration || revision != _notificationRevision) return;
       notifications = res.items;
       unreadNotifs = res.unread;
       notifyListeners();
@@ -286,6 +337,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> markAllNotifsRead() async {
     await ApiClient.markNotificationsRead();
+    _notificationRevision++;
     unreadNotifs = 0;
     notifications = notifications
         .map((n) => NotificationDto(id: n.id, type: n.type, readAt: DateTime.now().toIso8601String(), createdAt: n.createdAt, actor: n.actor, data: n.data))
@@ -347,6 +399,37 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get drawConnected => socketConnected && socket?.connected == true;
+
+  Future<List<Map<String, dynamic>>> syncDrawBoard() async {
+    final activeSocket = socket;
+    if (!drawConnected || activeSocket == null) throw StateError('Draw is offline');
+    final response = Completer<List<Map<String, dynamic>>>();
+    activeSocket.emitWithAck('board:sync', null, ack: (raw) {
+      if (response.isCompleted) return;
+      if (raw is! Map || raw['ok'] != true || raw['data'] is! List) {
+        response.completeError(StateError('Could not restore Draw'));
+      } else {
+        try {
+          response.complete((raw['data'] as List).map((value) =>
+              Map<String, dynamic>.from(value as Map)).toList());
+        } catch (error, stack) {
+          response.completeError(error, stack);
+        }
+      }
+    });
+    final snapshot = await response.future.timeout(const Duration(seconds: 6));
+    if (socket != activeSocket || !drawConnected) throw StateError('Draw connection changed');
+    return snapshot;
+  }
+
+  bool sendDrawEvent(String event, [Map<String, dynamic>? payload]) {
+    final activeSocket = socket;
+    if (!drawConnected || activeSocket == null) return false;
+    activeSocket.emit(event, payload);
+    return true;
+  }
+
   Future<void> connectSocket() {
     if (user == null || socketConnected || socket?.active == true) return Future.value();
     return _socketOpening ??= _connectSocket().whenComplete(() => _socketOpening = null);
@@ -378,12 +461,15 @@ class AppState extends ChangeNotifier {
 
       var refreshingSocketToken = false;
       var rejectedHandshakeRetries = 0;
+      var connectedBefore = false;
       s.onConnect((_) {
         if (socket != s) return;
         rejectedHandshakeRetries = 0;
         socketConnected = true;
         s.emit('presence:ping');
         notifyListeners();
+        if (connectedBefore) unawaited(refreshPairSpace());
+        connectedBefore = true;
       });
       s.onDisconnect((_) {
         if (socket != s) return;
@@ -426,67 +512,16 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('pair:started', (raw) {
-        if (raw is Map<String, dynamic> && user != null) {
-          pair = PairDto.fromJson(raw, user!.id);
-          user = UserMe(
-            id: user!.id,
-            email: user!.email,
-            name: user!.name,
-            role: user!.role,
-            onboarded: user!.onboarded,
-            discoverable: user!.discoverable,
-            dnd: user!.dnd,
-            hasPassword: user!.hasPassword,
-            inviteCode: user!.inviteCode,
-            verificationStatus: user!.verificationStatus,
-            dob: user!.dob,
-            gender: user!.gender,
-            lookingFor: user!.lookingFor,
-            interests: user!.interests,
-            bio: user!.bio,
-            city: user!.city,
-            photos: user!.photos,
-            mood: user!.mood,
-            pairId: pair!.id,
-            lat: user!.lat,
-            lng: user!.lng,
-          );
-          activeTab = 1;
-          notifyListeners();
-        }
+        final account = user;
+        if (socket != s || raw is! Map<String, dynamic> || account == null) return;
+        _pairRevision++;
+        _applyPair(PairDto.fromJson(raw, account.id), openPair: true);
       });
 
       s.on('pair:ended', (_) {
-        _resetChatCache();
-        _pendingIncomingCall = null;
-        pair = null;
-        if (user != null) {
-          user = UserMe(
-            id: user!.id,
-            email: user!.email,
-            name: user!.name,
-            role: user!.role,
-            onboarded: user!.onboarded,
-            discoverable: user!.discoverable,
-            dnd: user!.dnd,
-            hasPassword: user!.hasPassword,
-            inviteCode: user!.inviteCode,
-            verificationStatus: user!.verificationStatus,
-            dob: user!.dob,
-            gender: user!.gender,
-            lookingFor: user!.lookingFor,
-            interests: user!.interests,
-            bio: user!.bio,
-            city: user!.city,
-            photos: user!.photos,
-            mood: user!.mood,
-            pairId: null,
-            lat: user!.lat,
-            lng: user!.lng,
-          );
-        }
-        activeTab = 0;
-        notifyListeners();
+        if (socket != s || user == null) return;
+        _pairRevision++;
+        _applyPair(null, openPair: true);
       });
 
       s.on('pair:stats', (raw) {
@@ -497,7 +532,8 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('notification:new', (raw) {
-        if (raw is Map<String, dynamic>) {
+        if (socket == s && raw is Map<String, dynamic>) {
+          _notificationRevision++;
           final n = NotificationDto.fromJson(raw);
           notifications = [n, ...notifications];
           unreadNotifs += 1;
@@ -584,12 +620,12 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('board:stroke', (raw) {
-        if (raw is Map<String, dynamic>) _boardStrokeCtrl.add(raw);
+        if (socket == s && raw is Map<String, dynamic>) _boardStrokeCtrl.add(raw);
       });
       s.on('board:undo', (raw) {
-        if (raw is Map<String, dynamic>) _boardUndoCtrl.add(raw);
+        if (socket == s && raw is Map<String, dynamic>) _boardUndoCtrl.add(raw);
       });
-      s.on('board:clear', (_) => _boardClearCtrl.add(null));
+      s.on('board:clear', (_) { if (socket == s) _boardClearCtrl.add(null); });
       s.on('watch:state', (raw) {
         if (raw is Map<String, dynamic>) _watchCtrl.add(raw);
       });
@@ -619,6 +655,8 @@ class AppState extends ChangeNotifier {
 
   void disconnectSocket() {
     _socketGeneration++;
+    pairRefreshing = false;
+    pairRefreshError = null;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     final old = socket;

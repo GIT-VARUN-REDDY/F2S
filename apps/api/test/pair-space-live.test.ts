@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import mongoose from 'mongoose';
 import { io as connect, type Socket } from 'socket.io-client';
 
@@ -182,6 +183,9 @@ test('two paired accounts exchange chat and advance all nine games', { skip: !ur
       const closed = event(b, 'game:closed');
       a.emit('game:quit');
       await closed;
+      // A single socket plays multiple rounds and then eight different games in milliseconds.
+      // Leave room for the real production move limiter without weakening it for tests.
+      await sleep(350);
     }
 
     const pongInvite = event(b, 'game:invite', (value) => value.game === 'pong');
@@ -206,6 +210,24 @@ test('two paired accounts exchange chat and advance all nine games', { skip: !ur
     const closePong = event(b, 'game:closed');
     a.emit('game:quit');
     await closePong;
+
+    const stroke = event(b, 'board:stroke');
+    a.emit('board:stroke', {
+      id: 'draw-test-stroke', brush: 'pen', kind: 'stroke',
+      color: '#004466', size: 5, points: [[0.2, 0.3]], done: true,
+    });
+    await stroke;
+    const beforeDrawDrop = await ack(b, 'board:sync');
+    assert.equal(beforeDrawDrop.ok, true);
+    assert.deepEqual(beforeDrawDrop.data.map((x: {id: string}) => x.id), ['draw-test-stroke']);
+    b.disconnect();
+    const undone = event(a, 'board:undo');
+    a.emit('board:undo');
+    await undone;
+    b = await openSocket(1);
+    const recoveredDraw = await ack(b, 'board:sync');
+    assert.equal(recoveredDraw.ok, true);
+    assert.deepEqual(recoveredDraw.data, [], 'a reconnecting board does not resurrect undone strokes');
 
     const { isUserOnline } = await import('../src/realtime/bus');
     b.disconnect();

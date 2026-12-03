@@ -64,10 +64,12 @@ class _RootGate extends StatefulWidget {
 class _RootGateState extends State<_RootGate> {
   final GlobalKey<CallOverlayState> _callKey = GlobalKey<CallOverlayState>();
   Timer? _updateTimer;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(widget.appState.refreshPairSpace()));
     if (widget.checkForUpdates) {
       _updateTimer = Timer(const Duration(seconds: 2), () {
         if (mounted) UpdateService.checkAndPrompt(context);
@@ -77,6 +79,7 @@ class _RootGateState extends State<_RootGate> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _updateTimer?.cancel();
     super.dispose();
   }

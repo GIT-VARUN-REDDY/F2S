@@ -245,6 +245,30 @@ class UserMe {
         lng: lng,
       );
 
+  UserMe withPairId(String? nextPairId) => UserMe(
+        id: id,
+        email: email,
+        name: name,
+        role: role,
+        onboarded: onboarded,
+        discoverable: discoverable,
+        dnd: dnd,
+        hasPassword: hasPassword,
+        inviteCode: inviteCode,
+        verificationStatus: verificationStatus,
+        dob: dob,
+        gender: gender,
+        lookingFor: lookingFor,
+        interests: interests,
+        bio: bio,
+        city: city,
+        photos: photos,
+        mood: mood,
+        pairId: nextPairId,
+        lat: lat,
+        lng: lng,
+      );
+
   Map<String, dynamic> toCacheJson() => {
         'id': id,
         'email': email,
