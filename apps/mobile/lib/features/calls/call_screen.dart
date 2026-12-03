@@ -51,7 +51,7 @@ class PairzeeCallScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = PairzeeColors.dark;
+    final colors = PairzeeColors.of(context);
     final type = video ? 'Video' : 'Voice';
     final live = phase == PairzeeCallPhase.active ||
         phase == PairzeeCallPhase.reconnecting;
@@ -66,14 +66,27 @@ class PairzeeCallScreen extends StatelessWidget {
       _ => '',
     };
     final showRemote = remoteVideo != null && live;
+    final ink = colors.isDark ? Colors.white : colors.ink;
+    Widget hud(Widget child) => !colors.isDark && showRemote
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.glassSolid,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: child,
+            ),
+          )
+        : child;
     return Material(
-      color: const Color(0xFF100D21),
+      color: colors.isDark ? const Color(0xFF100D21) : colors.bg,
       child: Stack(
         fit: StackFit.expand,
         children: [
           if (showRemote)
             remoteVideo!
-          else
+          else if (colors.isDark)
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: RadialGradient(
@@ -87,7 +100,7 @@ class PairzeeCallScreen extends StatelessWidget {
                 ),
               ),
             ),
-          if (showRemote)
+          if (showRemote && colors.isDark)
             const DecoratedBox(
               decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -108,36 +121,41 @@ class PairzeeCallScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  hud(Row(
                     children: [
                       Icon(
                           video ? Icons.videocam_outlined : Icons.call_outlined,
                           size: 18,
-                          color: colors.tide),
+                          color: colors.isDark
+                              ? colors.tide
+                              : colors.activePillInk),
                       const SizedBox(width: 8),
-                      Text('Pairzee  /  $type call',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          )),
-                      const Spacer(),
+                      Expanded(
+                        child: Text(
+                          'Pairzee  /  $type call',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: ink, fontWeight: FontWeight.w700),
+                        ),
+                      ),
                       if (live && onMinimize != null)
                         IconButton(
                           tooltip: 'Minimize call',
                           onPressed: onMinimize,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                              color: Colors.white),
+                          icon: Icon(Icons.keyboard_arrow_down_rounded,
+                              color: ink),
                         ),
                     ],
-                  ),
+                  )),
                   if (showRemote)
-                    Text(partnerName,
+                    hud(Text(partnerName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white,
+                        style: TextStyle(
+                            color: ink,
                             fontWeight: FontWeight.w800,
-                            fontSize: 22)),
+                            fontSize: 22))),
                   if (localVideo != null && cameraOn && video)
                     Align(
                       alignment: Alignment.topRight,
@@ -147,9 +165,14 @@ class PairzeeCallScreen extends StatelessWidget {
                         margin: const EdgeInsets.only(top: 8),
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF211B32),
+                          color: colors.isDark
+                              ? const Color(0xFF211B32)
+                              : colors.bg2,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.white30),
+                          border: Border.all(
+                              color: colors.isDark
+                                  ? Colors.white30
+                                  : colors.edgeStrong),
                         ),
                         child: localVideo,
                       ),
@@ -166,9 +189,13 @@ class PairzeeCallScreen extends StatelessWidget {
                                     padding: const EdgeInsets.all(9),
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.07),
-                                      border: Border.all(color: Colors.white30),
+                                      color: colors.isDark
+                                          ? Colors.white.withValues(alpha: 0.07)
+                                          : colors.glassSolid,
+                                      border: Border.all(
+                                          color: colors.isDark
+                                              ? Colors.white30
+                                              : colors.edge),
                                     ),
                                     child: AvatarBadge(
                                         name: partnerName,
@@ -180,8 +207,8 @@ class PairzeeCallScreen extends StatelessWidget {
                                       textAlign: TextAlign.center,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: ink,
                                         fontSize: 27,
                                         fontWeight: FontWeight.w800,
                                       )),
@@ -191,7 +218,7 @@ class PairzeeCallScreen extends StatelessWidget {
                           ),
                   ),
                   Center(
-                    child: Semantics(
+                    child: hud(Semantics(
                       liveRegion: true,
                       child: Text(
                         phase == PairzeeCallPhase.connecting && !video
@@ -199,18 +226,19 @@ class PairzeeCallScreen extends StatelessWidget {
                             : status,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: phase == PairzeeCallPhase.active
-                              ? colors.tide
-                              : Colors.white,
+                          color:
+                              phase == PairzeeCallPhase.active && colors.isDark
+                                  ? colors.tide
+                                  : ink,
                           fontWeight: FontWeight.w700,
                           fontSize: 17,
                         ),
                       ),
-                    ),
+                    )),
                   ),
                   const SizedBox(height: 18),
                   Center(
-                    child: Wrap(
+                    child: hud(Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 10,
                       runSpacing: 10,
@@ -263,7 +291,7 @@ class PairzeeCallScreen extends StatelessWidget {
                               onPressed: onEnd),
                         ],
                       ],
-                    ),
+                    )),
                   ),
                 ],
               ),
@@ -289,25 +317,50 @@ class _CallAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final isDanger = color == c.danger;
     return SizedBox(
       width: 62,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton.filled(
-            tooltip: label,
-            style: IconButton.styleFrom(
-              backgroundColor: color ?? const Color(0xFF332947),
-              foregroundColor: foreground ?? Colors.white,
-              minimumSize: const Size.square(50),
+          if (c.isDark)
+            IconButton.filled(
+              tooltip: label,
+              style: IconButton.styleFrom(
+                backgroundColor: color ?? const Color(0xFF332947),
+                foregroundColor: foreground ?? Colors.white,
+                minimumSize: const Size.square(50),
+              ),
+              onPressed: onPressed,
+              icon: Icon(icon, size: 22),
+            )
+          else
+            Material(
+              type: MaterialType.transparency,
+              child: Ink(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: onPressed == null ? null : c.brandGrad,
+                  color: onPressed == null ? c.bg2 : null,
+                ),
+                child: IconButton(
+                  tooltip: label,
+                  style: IconButton.styleFrom(
+                    foregroundColor:
+                        isDanger ? const Color(0xFF982247) : c.onAccent,
+                    minimumSize: const Size.square(50),
+                  ),
+                  onPressed: onPressed,
+                  icon: Icon(icon, size: 22),
+                ),
+              ),
             ),
-            onPressed: onPressed,
-            icon: Icon(icon, size: 22),
-          ),
           const SizedBox(height: 4),
           Text(label,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 10, color: Colors.white70)),
+              style: TextStyle(
+                  fontSize: 10, color: c.isDark ? Colors.white70 : c.ink2)),
         ],
       ),
     );

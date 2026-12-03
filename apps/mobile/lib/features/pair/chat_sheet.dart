@@ -557,7 +557,8 @@ class _ChatSheetState extends State<ChatSheet> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  IconButton.filled(
+                  PairzeeAccentIconButton(
+                    tooltip: 'Send message',
                     onPressed: () {
                       final txt = _ctrl.text.trim();
                       if (txt.isEmpty) return;

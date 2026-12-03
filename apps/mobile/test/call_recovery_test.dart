@@ -129,7 +129,11 @@ void main() {
         key: view,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: buildPairzeeTheme(Brightness.dark),
+          theme: buildPairzeeTheme(
+            Platform.environment['PAIRZEE_CALL_LIGHT_CAPTURE'] == '1'
+                ? Brightness.light
+                : Brightness.dark,
+          ),
           home: PairzeeCallScreen(
             phase: phase,
             partnerName: 'Nila',

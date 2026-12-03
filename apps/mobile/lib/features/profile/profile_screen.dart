@@ -413,7 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(99),
-                                        gradient: active ? LinearGradient(colors: [accent.withValues(alpha: 0.25), c.ember.withValues(alpha: 0.18)]) : null,
+                                        gradient: active ? (c.isDark ? LinearGradient(colors: [accent.withValues(alpha: 0.25), c.ember.withValues(alpha: 0.18)]) : c.brandGrad) : null,
                                         color: active ? null : c.glass2,
                                         border: Border.all(
                                           color: active ? accent : c.edgeStrong,

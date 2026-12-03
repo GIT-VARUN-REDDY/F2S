@@ -431,7 +431,7 @@ class _Connect4View extends StatelessWidget {
       aspectRatio: 7 / 6,
       child: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: const Color(0xFF40386A), border: Border.all(color: c.edge)),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: c.isDark ? const Color(0xFF40386A) : null, gradient: c.isDark ? null : c.brandGrad, border: Border.all(color: c.edge)),
         child: GridView.builder(
           padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
@@ -447,8 +447,8 @@ class _Connect4View extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: v == 1 ? c.tide : (v == 2 ? c.ember : const Color(0xFF201B3A)),
-                  border: latest ? Border.all(color: Colors.white, width: 2) : null,
+                  color: v == 1 ? c.tide : (v == 2 ? c.ember : (c.isDark ? const Color(0xFF201B3A) : c.glassSolid)),
+                  border: latest ? Border.all(color: c.isDark ? Colors.white : c.activePillInk, width: 2) : null,
                 ),
               ),
             );

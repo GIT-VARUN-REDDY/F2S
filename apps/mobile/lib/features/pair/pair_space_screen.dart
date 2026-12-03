@@ -52,7 +52,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: PairzeeColors.of(ctx).danger),
+            style: FilledButton.styleFrom(backgroundColor: PairzeeColors.of(ctx).danger, foregroundColor: PairzeeColors.of(ctx).isDark ? PairzeeColors.dark.onAccent : Colors.white, backgroundBuilder: (_, __, child) => child!),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Block & end pair'),
           ),
@@ -247,13 +247,15 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           ],
                         ),
                       ),
-                      IconButton.filledTonal(
+                      PairzeeAccentIconButton(
+                        tonal: true,
                         onPressed: () => widget.onStartCall('audio'),
                         icon: const Icon(Icons.call_rounded, size: 19),
                         tooltip: 'Voice call',
                       ),
                       const SizedBox(width: 4),
-                      IconButton.filledTonal(
+                      PairzeeAccentIconButton(
+                        tonal: true,
                         onPressed: () => widget.onStartCall('video'),
                         icon: const Icon(Icons.videocam_rounded, size: 19),
                         tooltip: 'Video call',
@@ -455,7 +457,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: c.brandGrad,
-                boxShadow: [BoxShadow(color: c.cross.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 6))],
+                boxShadow: [BoxShadow(color: c.isDark ? c.cross.withValues(alpha: 0.45) : const Color(0x1743264F), blurRadius: c.isDark ? 18 : 10, offset: Offset(0, c.isDark ? 6 : 3))],
               ),
               child: Stack(
                 clipBehavior: Clip.none,

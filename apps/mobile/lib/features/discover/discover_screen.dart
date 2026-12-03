@@ -649,12 +649,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
-                      color: _dragX < 0 ? Colors.black87 : c.ember,
+                      color: c.isDark ? (_dragX < 0 ? Colors.black87 : c.ember) : null,
+                      gradient: c.isDark ? null : c.brandGrad,
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Text(
                       _dragX < 0 ? 'NEXT →' : '← BACK',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                      style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontWeight: FontWeight.w800, letterSpacing: 0.8),
                     ),
                   ),
                 ),
@@ -664,13 +665,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
               right: 0,
               bottom: 0,
               child: Container(
-                padding: const EdgeInsets.fromLTRB(18, 36, 18, 16),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [Color(0xF0080618), Color(0x99080618), Colors.transparent],
-                  ),
+                padding: EdgeInsets.fromLTRB(18, c.isDark ? 36 : 15, 18, 16),
+                decoration: BoxDecoration(
+                  gradient: c.isDark
+                      ? const LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [Color(0xF0080618), Color(0x99080618), Colors.transparent],
+                        )
+                      : c.brandGrad,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -684,7 +687,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                               Flexible(
                                 child: Text(
                                   '${p.name}${p.age != null ? ', ${p.age}' : ''}',
-                                  style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800),
+                                  style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontSize: 23, fontWeight: FontWeight.w800),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -702,20 +705,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                     if (metaParts.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text(metaParts, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                        child: Text(metaParts, style: TextStyle(color: c.isDark ? Colors.white70 : c.ink2, fontSize: 13)),
                       ),
                     if (mood != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(99)),
-                          child: Text('${mood.emoji} ${mood.label}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                          decoration: BoxDecoration(color: c.isDark ? Colors.white12 : c.glass2, borderRadius: BorderRadius.circular(99)),
+                          child: Text('${mood.emoji} ${mood.label}', style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontSize: 12, fontWeight: FontWeight.w600)),
                         ),
                       ),
                     if (p.bio.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Text(p.bio, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                      Text(p.bio, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontSize: 14)),
                     ],
                     const SizedBox(height: 8),
                     Wrap(
@@ -727,12 +730,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(99),
-                            color: Colors.white.withValues(alpha: 0.16),
+                            color: c.isDark ? Colors.white.withValues(alpha: 0.16) : c.glass2,
                             border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.0),
                           ),
                           child: Text(
                             meta != null ? '${meta.emoji} ${meta.label}' : id,
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                            style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontSize: 11, fontWeight: FontWeight.w600),
                           ),
                         );
                       }).toList(),
@@ -742,8 +745,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                         padding: const EdgeInsets.only(top: 8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(color: c.ember.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(99)),
-                          child: Text('🔔 ${p.name} wants to pair with you', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                          decoration: BoxDecoration(color: c.isDark ? c.ember.withValues(alpha: 0.35) : c.glass2, borderRadius: BorderRadius.circular(99)),
+                          child: Text('🔔 ${p.name} wants to pair with you', style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontSize: 12, fontWeight: FontWeight.w700)),
                         ),
                       ),
                   ],
@@ -1057,9 +1060,9 @@ class _MatchRing extends StatelessWidget {
       width: 44,
       height: 44,
       child: CustomPaint(
-        painter: _MatchRingPainter(value: value, color: c.ember),
+        painter: _MatchRingPainter(value: value, color: c.ember, dark: c.isDark),
         child: Center(
-          child: Text('$value', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+          child: Text('$value', style: TextStyle(color: c.isDark ? Colors.white : c.ink, fontSize: 13, fontWeight: FontWeight.w800)),
         ),
       ),
     );
@@ -1067,22 +1070,23 @@ class _MatchRing extends StatelessWidget {
 }
 
 class _MatchRingPainter extends CustomPainter {
-  const _MatchRingPainter({required this.value, required this.color});
+  const _MatchRingPainter({required this.value, required this.color, required this.dark});
   final int value;
   final Color color;
+  final bool dark;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final r = size.width / 2 - 3;
-    canvas.drawCircle(center, r, Paint()..color = const Color(0x88080618));
+    canvas.drawCircle(center, r, Paint()..color = dark ? const Color(0x88080618) : Colors.white);
     canvas.drawCircle(
       center,
       r,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3.2
-        ..color = Colors.white24,
+        ..color = dark ? Colors.white24 : const Color(0xFFDCCDDD),
     );
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: r),
@@ -1098,7 +1102,7 @@ class _MatchRingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MatchRingPainter old) => old.value != value || old.color != color;
+  bool shouldRepaint(_MatchRingPainter old) => old.value != value || old.color != color || old.dark != dark;
 }
 
 class _HeartAction extends StatelessWidget {

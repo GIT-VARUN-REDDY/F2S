@@ -48,16 +48,15 @@ class PairzeeColors {
     required this.danger,
   });
 
-  /// Light theme: pure rose-pink → lavender/violet (zero green/teal).
-  /// Dark theme: mixed web gradient `tide` (#46E3D2) → `cross` (#9A86FF) → `ember` (#FF7E95).
-  LinearGradient get brandGrad => LinearGradient(
-        begin: const Alignment(-0.9, -0.7),
-        end: const Alignment(0.9, 0.7),
-        colors: isDark
-            ? [tide, cross, ember]
-            : const [Color(0xFFEE4A73), Color(0xFFC252E8), Color(0xFF7B5CFF)],
-        stops: const [0.0, 0.52, 1.0],
-      );
+  /// Primary light actions use the bottom navigation's exact gradient.
+  LinearGradient get brandGrad => isDark
+      ? LinearGradient(
+          begin: const Alignment(-0.9, -0.7),
+          end: const Alignment(0.9, 0.7),
+          colors: [tide, cross, ember],
+          stops: const [0.0, 0.52, 1.0],
+        )
+      : activePillGrad;
 
   /// Exact web light-mode active nav/tab gradient (shell.css:250).
   LinearGradient get activePillGrad => LinearGradient(
@@ -95,22 +94,22 @@ class PairzeeColors {
 
   static const light = PairzeeColors(
     isDark: false,
-    bg: Color(0xFFF5F6FC),
-    bg2: Color(0xFFEAEDF9),
-    ink: Color(0xFF15133A),
-    ink2: Color(0xC715133A),
-    ink3: Color(0x9E15133A),
+    bg: Color(0xFFFCF9FC),
+    bg2: Color(0xFFF7F0F7),
+    ink: Color(0xFF281B32),
+    ink2: Color(0xFF584460),
+    ink3: Color(0xFF6D5874),
     ink4: Color(0x6615133A),
     tide: Color(0xFF0BB3A3),
     ember: Color(0xFFEE4A73),
     cross: Color(0xFF6A55F5),
-    onAccent: Colors.white,
+    onAccent: Color(0xFF43264F),
     glass: Color(0x8AFFFFFF),
     glass2: Color(0xB8FFFFFF),
     glass3: Color(0xE6FFFFFF),
-    glassSolid: Color(0xEBFFFFFF),
-    edge: Color(0xDBFFFFFF),
-    edgeStrong: Color(0x2E15133A),
+    glassSolid: Colors.white,
+    edge: Color(0xFFEFE3EF),
+    edgeStrong: Color(0xFFDECCDF),
     ok: Color(0xFF12A06A),
     warn: Color(0xFFB97700),
     danger: Color(0xFFD6264F),
@@ -158,10 +157,30 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
     ),
     chipTheme: base.chipTheme.copyWith(
       showCheckmark: false,
-      selectedColor: c.ember.withValues(alpha: 0.16),
+      selectedColor: c.isDark ? c.ember.withValues(alpha: 0.16) : c.activePillGrad.colors.first,
       side: BorderSide(color: c.edge),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
     ),
+    filledButtonTheme: c.isDark
+        ? base.filledButtonTheme
+        : FilledButtonThemeData(
+            style: ButtonStyle(
+              foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.disabled) ? c.ink3 : c.onAccent),
+              backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+              backgroundBuilder: (context, states, child) => Ink(
+                decoration: BoxDecoration(
+                  color: states.contains(WidgetState.disabled) ? c.bg2 : null,
+                  gradient: states.contains(WidgetState.disabled) ? null : c.brandGrad,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: child,
+              ),
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              ),
+            ),
+          ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: c.ink,
@@ -279,7 +298,7 @@ class _LiquidBackdropState extends State<LiquidBackdrop> with SingleTickerProvid
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 20),
-  )..repeat();
+  );
 
   @override
   void dispose() {
@@ -291,6 +310,14 @@ class _LiquidBackdropState extends State<LiquidBackdrop> with SingleTickerProvid
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (!c.isDark || reduceMotion) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+    if (!c.isDark) {
+      return ColoredBox(color: c.bg, child: widget.child);
+    }
     return Stack(
       children: [
         Positioned.fill(
@@ -433,7 +460,7 @@ class LiquidGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final bgColor = solid ? c.glassSolid : (strong ? c.glass2 : c.glass);
+    final bgColor = !c.isDark || solid ? c.glassSolid : (strong ? c.glass2 : c.glass);
     final br = BorderRadius.circular(radius);
 
     Widget content = Container(
@@ -441,21 +468,17 @@ class LiquidGlassCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: br,
         color: bgColor,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: c.isDark
-              ? [
+        gradient: c.isDark
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
                   Colors.white.withValues(alpha: strong ? 0.16 : 0.14),
                   Colors.white.withValues(alpha: 0.02),
                   Colors.white.withValues(alpha: 0.08),
-                ]
-              : [
-                  Colors.white.withValues(alpha: 0.88),
-                  Colors.white.withValues(alpha: 0.62),
-                  Colors.white.withValues(alpha: 0.82),
                 ],
-        ),
+              )
+            : null,
         border: Border.all(
           color: c.edge,
           width: 1.1,
@@ -474,13 +497,55 @@ class LiquidGlassCard extends StatelessWidget {
         borderRadius: br,
         boxShadow: [
           BoxShadow(
-            color: c.isDark ? const Color(0xC7020110) : const Color(0x38261E78),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: c.isDark ? const Color(0xC7020110) : const Color(0x1143264F),
+            blurRadius: c.isDark ? 24 : 14,
+            offset: Offset(0, c.isDark ? 10 : 4),
           ),
         ],
       ),
       child: content,
+    );
+  }
+}
+
+/// A filled icon action uses the same light gradient as the navigation.
+class PairzeeAccentIconButton extends StatelessWidget {
+  const PairzeeAccentIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.tonal = false,
+  });
+
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final bool tonal;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    if (c.isDark) {
+      return tonal
+          ? IconButton.filledTonal(icon: icon, onPressed: onPressed, tooltip: tooltip)
+          : IconButton.filled(icon: icon, onPressed: onPressed, tooltip: tooltip);
+    }
+    return Material(
+      type: MaterialType.transparency,
+      child: Ink(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: onPressed == null ? null : c.brandGrad,
+          color: onPressed == null ? c.bg2 : null,
+        ),
+        child: IconButton(
+          onPressed: onPressed,
+          tooltip: tooltip,
+          style: IconButton.styleFrom(foregroundColor: c.onAccent),
+          icon: icon,
+        ),
+      ),
     );
   }
 }
@@ -518,9 +583,9 @@ class PairzeeGradientButton extends StatelessWidget {
             border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65), width: 1.0),
             boxShadow: [
               BoxShadow(
-                color: c.cross.withValues(alpha: 0.48),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+                color: c.isDark ? c.cross.withValues(alpha: 0.48) : const Color(0x1743264F),
+                blurRadius: c.isDark ? 20 : 8,
+                offset: Offset(0, c.isDark ? 8 : 3),
               ),
             ],
           ),
@@ -585,7 +650,7 @@ class PairzeeChip extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: c.isDark
                       ? [Colors.white.withValues(alpha: 0.14), Colors.white.withValues(alpha: 0.04)]
-                      : [Colors.white.withValues(alpha: 0.88), Colors.white.withValues(alpha: 0.62)],
+                      : [Colors.white, Colors.white],
                 ),
           border: Border.all(
             color: selected ? Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65) : c.edge,
@@ -594,9 +659,9 @@ class PairzeeChip extends StatelessWidget {
           boxShadow: [
             if (selected)
               BoxShadow(
-                color: c.cross.withValues(alpha: 0.42),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
+                color: c.isDark ? c.cross.withValues(alpha: 0.42) : const Color(0x1243264F),
+                blurRadius: c.isDark ? 14 : 7,
+                offset: Offset(0, c.isDark ? 5 : 2),
               )
             else
               BoxShadow(
@@ -744,15 +809,18 @@ class _ShimmerBoxState extends State<ShimmerBox> with SingleTickerProviderStateM
         height: widget.height,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(widget.radius),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              c.glass.withValues(alpha: 0.35 + _c.value * 0.25),
-              c.ember.withValues(alpha: 0.08 + _c.value * 0.12),
-              c.glass2.withValues(alpha: 0.45 + _c.value * 0.2),
-            ],
-          ),
+          color: c.isDark ? null : c.bg2,
+          gradient: c.isDark
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    c.glass.withValues(alpha: 0.35 + _c.value * 0.25),
+                    c.ember.withValues(alpha: 0.08 + _c.value * 0.12),
+                    c.glass2.withValues(alpha: 0.45 + _c.value * 0.2),
+                  ],
+                )
+              : null,
           border: Border.all(color: c.edge),
         ),
       ),
