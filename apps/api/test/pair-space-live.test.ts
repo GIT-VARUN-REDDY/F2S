@@ -49,7 +49,7 @@ test('two paired accounts exchange chat and advance all nine games', { skip: !ur
     JWT_ACCESS_SECRET: 'fixture-only-access-secret-never-deploy',
     JWT_REFRESH_SECRET: 'fixture-only-refresh-secret-never-deploy',
     WORKER_SHARED_SECRET: 'fixture-only-worker-secret-never-deploy',
-    REDIS_URL: '',
+    REDIS_URL: '', CHAT_DELIVERY_PREVIEW: 'false',
   });
   const { createApp } = await import('../src/app');
   const { initRealtime } = await import('../src/realtime');
@@ -206,6 +206,20 @@ test('two paired accounts exchange chat and advance all nine games', { skip: !ur
     const closePong = event(b, 'game:closed');
     a.emit('game:quit');
     await closePong;
+
+    const { isUserOnline } = await import('../src/realtime/bus');
+    b.disconnect();
+    for (let i=0; i<100 && await isUserOnline(ids[1]!); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(await isUserOnline(ids[1]!), false);
+    const undeliverable = await ack(a, 'chat:send', {
+      kind: 'text', text: 'Do not silently lose this', clientId: 'live-only-offline',
+    });
+    assert.equal(undeliverable.ok, false);
+    assert.match(undeliverable.error, /not sent/);
+    const noRetention = await request(0, '/chat/messages');
+    assert.deepEqual(noRetention.items, [], 'storage remains off by default');
 
     const fixtureDir = process.env.PAIRZEE_GAME_FIXTURES;
     if (fixtureDir) {

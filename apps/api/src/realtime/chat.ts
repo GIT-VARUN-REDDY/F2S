@@ -1,11 +1,9 @@
 import { chatSendSchema } from '@f2s/shared';
-import { logger } from '../config/logger';
 import { isObjectId } from '../lib/ids';
-import { buildChatMessageDTO } from '../lib/messages';
-import { sendPush } from '../lib/push';
+import { alertQueuedChat, prepareChat, mutateQueuedText } from '../lib/chat-delivery';
+import { AppError } from '../lib/errors';
 import { ownsPublicId } from '../lib/uploads';
-import { User } from '../models/User';
-import { emitToPair, isUserOnline } from './bus';
+import { emitToPair } from './bus';
 import { pairCtx, pairRoom, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
@@ -35,21 +33,18 @@ export function registerChat(socket: PairzeeSocket) {
           return fail(ack, 'Invalid media');
         }
 
-        const dto = buildChatMessageDTO(ctx.pairId, ctx.userId, p);
-        emitToPair(ctx.pairId, 'chat:message', dto);
+        let prepared: Awaited<ReturnType<typeof prepareChat>>;
+        try {
+          prepared = await prepareChat(ctx.pairId, ctx.userId, ctx.partnerId, p);
+        } catch (error) {
+          if (error instanceof AppError) return fail(ack, error.message);
+          throw error;
+        }
+        const { dto, fresh, online } = prepared;
+        if (fresh) emitToPair(ctx.pairId, 'chat:message', dto);
         succeed(ack, dto);
 
-        if (!(await isUserOnline(ctx.partnerId))) {
-          const sender = await User.findById(ctx.userId).select('name').lean();
-          void sendPush(ctx.partnerId, {
-            title: sender?.name ?? 'Your pair',
-            body: p.kind === 'text' ? p.text.slice(0, 120) : p.kind === 'image' ? 'Sent a photo' : p.kind === 'voice' ? 'Sent a voice note' : p.kind === 'sticker' ? 'Sent a sticker' : 'Sent a GIF',
-            url: '/pair',
-            tag: 'chat',
-            channelId: 'messages',
-            data: { type: 'chat', senderId: ctx.userId, pairId: ctx.pairId },
-          }).catch((err) => logger.debug({ err }, 'chat push failed'));
-        }
+        if (fresh && !online) alertQueuedChat(ctx.partnerId, dto);
       },
       1,
     ),
@@ -81,11 +76,13 @@ export function registerChat(socket: PairzeeSocket) {
       if (!ctx || typeof p?.id !== 'string' || typeof p?.text !== 'string') return;
       const text = p.text.trim();
       if (!text || text.length > 2000) return;
+      const editedAt = new Date().toISOString();
+      if (!await mutateQueuedText(ctx.pairId, ctx.userId, p.id, text, editedAt)) return;
       emitToPair(ctx.pairId, 'chat:message:patch', {
         id: p.id,
         senderId: ctx.userId,
         text,
-        editedAt: new Date().toISOString(),
+        editedAt,
       });
     }),
   );
@@ -96,6 +93,7 @@ export function registerChat(socket: PairzeeSocket) {
       if (!actionLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
       if (!ctx || typeof p?.id !== 'string') return;
+      if (!await mutateQueuedText(ctx.pairId, ctx.userId, p.id)) return;
       emitToPair(ctx.pairId, 'chat:message:delete', { id: p.id, senderId: ctx.userId });
     }),
   );

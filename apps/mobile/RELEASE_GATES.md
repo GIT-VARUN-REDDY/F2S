@@ -17,3 +17,14 @@ the intended API, and Firebase app configuration that matches that API.
 
 Use [the Android QA guide](ANDROID_QA.md) for staging setup. Do not copy
 Firebase service account contents or signing secrets into Git or chat.
+
+## Offline text preview
+
+For disposable, non-production QA only, run the API with
+`CHAT_DELIVERY_PREVIEW=true`. The API refuses to start with this flag in
+production. The preview stores text for up to 24 hours, excludes expired or
+deleted messages from reads, suppresses duplicate sends with the same client
+message ID, and clears stored messages on unpair/account deletion. Media and
+reactions do not gain offline delivery in this preview. With server storage
+off, sends to a disconnected partner fail explicitly instead of saying the
+message was sent. No persistent chat storage is enabled by default.

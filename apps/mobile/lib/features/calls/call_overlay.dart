@@ -75,7 +75,9 @@ class CallOverlayState extends State<CallOverlay> {
       final epoch = _epoch;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_current(epoch) || _phase != PairzeeCallPhase.incoming ||
-            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+          return;
+        }
         final socket = _app.socket;
         if (socket?.connected == true) {
           socket!.emit('call:ring-shown', {'callId': callId});

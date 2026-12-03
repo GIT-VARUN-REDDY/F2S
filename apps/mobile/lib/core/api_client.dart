@@ -458,10 +458,10 @@ class ApiClient {
   }
 
   // ---- Chat, Safety, Calls, Browser, Push ----
-  static Future<({List<ChatMessageDto> items, String? nextCursor})> chatMessages({String? before}) async {
+  static Future<({List<ChatMessageDto> items, String? nextCursor, bool deliveryPreview})> chatMessages({String? before}) async {
     final res = await _get('/chat/messages', query: {if (before != null) 'before': before});
     final items = (res['items'] as List?)?.whereType<Map<String, dynamic>>().map(ChatMessageDto.fromJson).toList() ?? const [];
-    return (items: items, nextCursor: res['nextCursor'] as String?);
+    return (items: items, nextCursor: res['nextCursor'] as String?, deliveryPreview: res['deliveryPreview'] == true);
   }
 
   static Future<ChatMessageDto?> sendChatMessageRest(Map<String, dynamic> payload) async {

@@ -15,6 +15,7 @@ const schema = z
 
     MONGODB_URI: z.string().min(1),
     REDIS_URL: z.string().optional(),
+    CHAT_DELIVERY_PREVIEW: bool.optional(),
 
     /** Comma-separated list of allowed browser origins, e.g. https://find2some.vercel.app,http://localhost:5173 */
     CLIENT_URL: z.string().default('http://localhost:5173'),
@@ -65,6 +66,9 @@ const schema = z
     FROM_NAME: z.string().default('Pairzee'),
   })
   .superRefine((v, ctx) => {
+    if (v.NODE_ENV === 'production' && v.CHAT_DELIVERY_PREVIEW) {
+      ctx.addIssue({ code: 'custom', message: 'Chat delivery preview is not allowed in production', path: ['CHAT_DELIVERY_PREVIEW'] });
+    }
     if (v.COOKIE_SAMESITE === 'none' && v.COOKIE_SECURE === false) {
       ctx.addIssue({ code: 'custom', message: 'SameSite=None requires Secure cookies', path: ['COOKIE_SECURE'] });
     }

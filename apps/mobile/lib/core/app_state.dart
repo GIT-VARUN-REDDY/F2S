@@ -64,6 +64,43 @@ class AppState extends ChangeNotifier {
   }
 
   // Live incoming signals exposed as broadcast streams so active widgets react immediately.
+  // Local session cache only; no chat is written to preferences or disk.
+  final _recentChat = <String, ChatMessageDto>{};
+  (String, String)? _recentChatScope;
+
+  void _scopeChat() {
+    final account = user?.id;
+    final pairId = user?.pairId;
+    final scope = account == null || pairId == null ? null : (account, pairId);
+    if (scope != _recentChatScope) {
+      _recentChatScope = scope;
+      _recentChat.clear();
+    }
+  }
+
+  List<ChatMessageDto> get recentChat {
+    _scopeChat();
+    final list = _recentChat.values.toList()..sort((a, b) => a.id.compareTo(b.id));
+    return list;
+  }
+
+  void rememberChat(ChatMessageDto message) {
+    _scopeChat();
+    if (_recentChatScope?.$2 != message.pairId) return;
+    _recentChat[message.id] = message;
+    if (_recentChat.length > 200) _recentChat.remove(_recentChat.keys.first);
+  }
+
+  void forgetChat(String id) {
+    _scopeChat();
+    _recentChat.remove(id);
+  }
+
+  void _resetChatCache() {
+    _recentChatScope = null;
+    _recentChat.clear();
+  }
+
   final _chatMsgCtrl = StreamController<ChatMessageDto>.broadcast();
   final _chatPatchCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _chatDeleteCtrl = StreamController<Map<String, dynamic>>.broadcast();
@@ -206,6 +243,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _discardExpiredSession() async {
+    _resetChatCache();
     user = null;
     pair = null;
     notifications = const [];
@@ -419,6 +457,7 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('pair:ended', (_) {
+        _resetChatCache();
         _pendingIncomingCall = null;
         pair = null;
         if (user != null) {
@@ -496,6 +535,7 @@ class AppState extends ChangeNotifier {
       s.on('chat:message', (raw) {
         if (raw is Map<String, dynamic>) {
           final m = ChatMessageDto.fromJson(raw);
+          rememberChat(m);
           _chatMsgCtrl.add(m);
           if (!chatSheetOpen && m.senderId != null && m.senderId != user?.id) {
             unreadChat += 1;
@@ -507,10 +547,17 @@ class AppState extends ChangeNotifier {
         if (raw is Map<String, dynamic>) _chatPatchCtrl.add(raw);
       });
       s.on('chat:message:update', (raw) {
-        if (raw is Map<String, dynamic>) _chatMsgCtrl.add(ChatMessageDto.fromJson(raw));
+        if (raw is Map<String, dynamic>) {
+          final message = ChatMessageDto.fromJson(raw);
+          rememberChat(message);
+          _chatMsgCtrl.add(message);
+        }
       });
       s.on('chat:message:delete', (raw) {
-        if (raw is Map<String, dynamic>) _chatDeleteCtrl.add(raw);
+        if (raw is Map<String, dynamic>) {
+          if (raw['id'] case final String id) forgetChat(id);
+          _chatDeleteCtrl.add(raw);
+        }
       });
       s.on('chat:message:react', (raw) {
         if (raw is Map<String, dynamic>) _chatReactCtrl.add(raw);
@@ -581,6 +628,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _resetChatCache();
     _pendingIncomingCall = null;
     disconnectSocket();
     await ApiClient.logout(fcmToken: PushService.currentToken);
@@ -596,6 +644,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> deleteAccount(String? password) async {
+    _resetChatCache();
     _pendingIncomingCall = null;
     await ApiClient.deleteAccount(password);
     disconnectSocket();

@@ -7,6 +7,7 @@ import { Pair, PairRequest, type IPair } from '../models/Pair';
 import { User } from '../models/User';
 import { emitToUser, joinPairRoom, leavePairRoom, runPairEndedHooks } from '../realtime/bus';
 import { conflict, notFound } from './errors';
+import { clearPreviewChat } from './chat-delivery';
 import { postSystemMessage } from './messages';
 import { notify } from './notify';
 import { isOnlineNow, photoDTO } from './serialize';
@@ -114,6 +115,7 @@ export async function endPair(pairId: Types.ObjectId | string, byUserId: string 
 
   await User.updateMany({ _id: { $in: pair.members }, pairId: pair._id }, { $set: { pairId: null } });
   await Message.deleteMany({ pair: pair._id });
+  await clearPreviewChat(String(pair._id));
   void destroyFolder(`f2s/chat/${pair._id}`);
   runPairEndedHooks(String(pair._id));
 

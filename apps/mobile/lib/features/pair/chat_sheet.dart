@@ -35,20 +35,53 @@ class _ChatSheetState extends State<ChatSheet> {
   ChatMessageDto? _replyTo;
   StreamSubscription? _s1, _s2, _s3, _s4, _s5;
   Timer? _typingTimer;
+  bool _sending = false;
+  Map<String, dynamic>? _failedSend;
+  String? _sendError;
+  late bool _connected;
+  late final String? _pairAtOpen;
+  late final String? _userAtOpen;
+
+  bool get _samePair => widget.appState.user?.id == _userAtOpen &&
+      widget.appState.user?.pairId == _pairAtOpen && _pairAtOpen != null;
+
+  void _connectionChanged() {
+    final connected = widget.appState.socketConnected;
+    if (connected == _connected) return;
+    _connected = connected;
+    if (connected && _samePair) unawaited(_load());
+  }
+
+  void _putMessage(ChatMessageDto m) {
+    if (!_samePair || m.pairId != _pairAtOpen) return;
+    final idx = _messages.indexWhere((x) => x.id == m.id ||
+        (m.clientId != null && x.clientId == m.clientId && x.senderId == m.senderId));
+    if (idx >= 0) {
+      _messages[idx] = m;
+    } else {
+      _messages.add(m);
+    }
+    widget.appState.rememberChat(m);
+  }
+
 
   @override
   void initState() {
     super.initState();
+    _pairAtOpen = widget.appState.user?.pairId;
+    _userAtOpen = widget.appState.user?.id;
+    _connected = widget.appState.socketConnected;
+    _messages.addAll(widget.appState.recentChat);
+    widget.appState.addListener(_connectionChanged);
     widget.appState.setChatOpen(true);
     _load();
     _s1 = widget.appState.onChatMessage.listen((m) {
-      if (!mounted) return;
+      if (!mounted || !_samePair) return;
       setState(() {
-        final idx = m.clientId != null ? _messages.indexWhere((x) => x.clientId == m.clientId || x.id == m.id) : _messages.indexWhere((x) => x.id == m.id);
-        if (idx >= 0) {
-          _messages[idx] = m;
-        } else {
-          _messages.add(m);
+        _putMessage(m);
+        if (m.senderId == _userAtOpen && m.clientId == _failedSend?['clientId']) {
+          _failedSend = null;
+          _sendError = null;
         }
       });
       _markRead();
@@ -62,6 +95,7 @@ class _ChatSheetState extends State<ChatSheet> {
           final m = _messages[idx];
           _messages[idx] = ChatMessageDto(
             id: m.id,
+            clientId: m.clientId,
             pairId: m.pairId,
             senderId: m.senderId,
             kind: m.kind,
@@ -72,6 +106,7 @@ class _ChatSheetState extends State<ChatSheet> {
             reactions: m.reactions,
             replyTo: m.replyTo,
           );
+          widget.appState.rememberChat(_messages[idx]);
         }
       });
     });
@@ -94,6 +129,7 @@ class _ChatSheetState extends State<ChatSheet> {
           }
           _messages[idx] = ChatMessageDto(
             id: m.id,
+            clientId: m.clientId,
             pairId: m.pairId,
             senderId: m.senderId,
             kind: m.kind,
@@ -104,6 +140,7 @@ class _ChatSheetState extends State<ChatSheet> {
             reactions: nextReact,
             replyTo: m.replyTo,
           );
+          widget.appState.rememberChat(_messages[idx]);
         }
       });
     });
@@ -120,6 +157,7 @@ class _ChatSheetState extends State<ChatSheet> {
 
   @override
   void dispose() {
+    widget.appState.removeListener(_connectionChanged);
     widget.appState.setChatOpen(false);
     _s1?.cancel();
     _s2?.cancel();
@@ -135,13 +173,26 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 
   Future<void> _load() async {
+    final knownText = _messages.where((m) => m.kind == 'text').map((m) => m.id).toSet();
     try {
       final res = await ApiClient.chatMessages();
-      if (!mounted) return;
+      if (!mounted || !_samePair) return;
       setState(() {
-        _messages
-          ..clear()
-          ..addAll(res.items.reversed);
+        if (res.deliveryPreview && res.nextCursor == null) {
+          final savedIds = res.items.map((m) => m.id).toSet();
+          _messages.removeWhere((m) {
+            final gone = knownText.contains(m.id) && !savedIds.contains(m.id);
+            if (gone) widget.appState.forgetChat(m.id);
+            return gone;
+          });
+        }
+        for (final m in res.items.reversed) {
+          final old = _messages.where((x) => x.id == m.id).firstOrNull;
+          if (old?.editedAt == null || (m.editedAt?.compareTo(old!.editedAt!) ?? -1) >= 0) {
+            _putMessage(m);
+          }
+        }
+        _messages.sort((a, b) => a.id.compareTo(b.id));
         _nextCursor = res.nextCursor;
         _loading = false;
       });
@@ -159,7 +210,8 @@ class _ChatSheetState extends State<ChatSheet> {
       final res = await ApiClient.chatMessages(before: _nextCursor);
       if (!mounted) return;
       setState(() {
-        _messages.insertAll(0, res.items.reversed);
+        for (final m in res.items.reversed) { _putMessage(m); }
+        _messages.sort((a, b) => a.id.compareTo(b.id));
         _nextCursor = res.nextCursor;
       });
     } catch (e) {
@@ -189,6 +241,7 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 
   void _sendPayload(Map<String, dynamic> payload) {
+    if (_sending || _failedSend != null || !_samePair) return;
     final reply = _replyTo == null
         ? null
         : {
@@ -203,25 +256,58 @@ class _ChatSheetState extends State<ChatSheet> {
       'clientId': '${DateTime.now().microsecondsSinceEpoch}',
       if (reply != null) 'replyTo': reply,
     };
-    final sock = widget.appState.socket;
-    if (sock != null && widget.appState.socketConnected) {
-      sock.emitWithAck('chat:send', body, ack: (_) {});
-      return;
-    }
-    unawaited(
-      ApiClient.sendChatMessageRest(body).then((msg) {
-        if (!mounted || msg == null) return;
-        setState(() {
-          if (_messages.indexWhere((x) => x.id == msg.id) < 0) _messages.add(msg);
+    unawaited(_deliver(body));
+  }
+
+  Future<void> _deliver(Map<String, dynamic> body) async {
+    if (!mounted || !_samePair || _sending) return;
+    setState(() {
+      _sending = true;
+      _failedSend = null;
+      _sendError = null;
+    });
+    try {
+      final sock = widget.appState.socket;
+      ChatMessageDto? message;
+      if (sock?.connected == true) {
+        final response = Completer<Object?>();
+        sock!.emitWithAck('chat:send', body, ack: (raw) {
+          if (!response.isCompleted) response.complete(raw);
         });
-        _scrollBottom();
-      }).catchError((e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-      }),
-    );
+        final raw = await response.future.timeout(const Duration(seconds: 7));
+        if (raw is! Map || raw['ok'] != true || raw['data'] is! Map) {
+          throw StateError(raw is Map && raw['error'] is String
+              ? raw['error'] as String : 'Pairzee couldn’t confirm delivery.');
+        }
+        message = ChatMessageDto.fromJson(Map<String, dynamic>.from(raw['data'] as Map));
+      } else {
+        message = await ApiClient.sendChatMessageRest(body);
+      }
+      if (message == null) throw StateError('Pairzee couldn’t confirm delivery.');
+      if (_samePair) {
+        widget.appState.rememberChat(message);
+        if (mounted) {
+          setState(() => _putMessage(message!));
+          _scrollBottom();
+        }
+      }
+    } catch (e) {
+      if (!mounted || !_samePair) return;
+      final wasSeen = _messages.any((m) => m.senderId == _userAtOpen &&
+          m.clientId == body['clientId']);
+      if (wasSeen) return;
+      setState(() {
+        _failedSend = body;
+        _sendError = e is StateError ? e.message :
+            e is ApiError ? e.message : 'Pairzee couldn’t confirm delivery.';
+      });
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Future<void> _sendPhoto() async {
+    if (_sending || _failedSend != null || !_samePair) return;
     try {
       final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
       if (x == null) return;
@@ -236,6 +322,7 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 
   Future<void> _toggleRecord() async {
+    if (!_recording && (_sending || _failedSend != null || !_samePair)) return;
     try {
       if (_recording) {
         final path = await _rec.stop();
@@ -337,6 +424,18 @@ class _ChatSheetState extends State<ChatSheet> {
                 ],
               ),
               const Divider(height: 16),
+              if (_failedSend case final failed?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(children: [
+                    Expanded(child: Text(_sendError ?? 'Message not confirmed.')),
+                    TextButton(onPressed: () => unawaited(_deliver(failed)),
+                      child: const Text('Retry')),
+                    IconButton(tooltip: 'Discard failed message',
+                      onPressed: () => setState(() { _failedSend = null; _sendError = null; }),
+                      icon: const Icon(Icons.close)),
+                  ]),
+                ),
               Expanded(
                 child: _loading
                     ? const Center(child: PairzeeDotLoader(label: 'Loading chat'))
@@ -560,6 +659,7 @@ class _ChatSheetState extends State<ChatSheet> {
                   PairzeeAccentIconButton(
                     tooltip: 'Send message',
                     onPressed: () {
+                      if (_sending || _failedSend != null || !_samePair) return;
                       final txt = _ctrl.text.trim();
                       if (txt.isEmpty) return;
                       _ctrl.clear();
