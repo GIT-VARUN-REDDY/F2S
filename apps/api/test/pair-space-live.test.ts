@@ -116,6 +116,7 @@ test('two paired accounts exchange chat and advance all nine games', { skip: !ur
       const start = Promise.all([event(a, 'game:state', (value) => value.type === type), event(b, 'game:state', (value) => value.type === type)]);
       assert.equal((await ack(b, 'game:respond', { accept: true })).ok, true, type);
       const [initialA, initialB] = await start;
+      assert.deepEqual(initialA.series, { wins: [0, 0], draws: 0 }, 'a fresh invitation starts a new series');
       const order = initialA.players.map((id: string) => ids.indexOf(id)) as number[];
       const clients = [a, b];
       const first = clients[order[0]!]!;
@@ -148,6 +149,34 @@ test('two paired accounts exchange chat and advance all nine games', { skip: !ur
         const restored = await ack(b, 'game:sync');
         assert.equal(restored.ok, true);
         assert.deepEqual(restored.data.session.state, saved.data.session.state, 'board survives reconnect');
+        assert.deepEqual(restored.data.session.series, { wins: [0, 0], draws: 0 });
+        const clientsById = new Map([[ids[0], a], [ids[1], b]]);
+        const [x, o] = initialA.players.map((id: string) => clientsById.get(id)!);
+        for (const [actor, cell] of [[x, 1], [o, 2], [x, 7]] as const) {
+          assert.equal((await ack(actor, 'game:move', { move: { cell } })).ok, true);
+        }
+        for (const client of [a, b]) {
+          const done = (await ack(client, 'game:sync')).data.session;
+          assert.equal(done.status, 'over');
+          assert.deepEqual(done.series, { wins: [1, 0], draws: 0 });
+        }
+        assert.equal((await ack(a, 'game:rematch')).ok, true);
+        const next = (await ack(b, 'game:sync')).data.session;
+        assert.equal(next.round, 2);
+        assert.deepEqual(next.players, [...initialA.players].reverse());
+        assert.deepEqual(next.series, { wins: [0, 1], draws: 0 }, 'wins follow the person after side swap');
+        const drawCells = [0, 1, 2, 4, 3, 5, 7, 6, 8];
+        for (const [idx, cell] of drawCells.entries()) {
+          assert.equal((await ack(idx % 2 === 0 ? o : x, 'game:move', { move: { cell } })).ok, true);
+        }
+        const draw = (await ack(a, 'game:sync')).data.session;
+        assert.equal(draw.state.draw, true);
+        assert.deepEqual(draw.series, { wins: [0, 1], draws: 1 }, 'draws count once without awarding a win');
+        assert.equal((await ack(b, 'game:rematch')).ok, true);
+        const third = (await ack(a, 'game:sync')).data.session;
+        assert.equal(third.round, 3);
+        assert.deepEqual(third.series, { wins: [1, 0], draws: 1 });
+
       }
       fixtures[type] = { before: before.state, after: after.state, move: moves[0], me: 0 };
       const closed = event(b, 'game:closed');

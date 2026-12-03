@@ -52,12 +52,15 @@ interface Session {
   state: AnyState;
   startedAt: number;
   round: number;
+  priorSeries: Series;
   status: 'playing' | 'over';
   recorded: boolean;
   timers: NodeJS.Timeout[];
   lastTick: number;
   missed: number;
 }
+
+type Series = NonNullable<GameSnapshot['series']>;
 
 interface Invite extends GameInviteDTO {
   /** The person being invited. */
@@ -116,12 +119,24 @@ function boardState(s: Session, viewerIdx: PlayerIdx) {
   }
 }
 
+function seriesScore(s: Session): Series {
+  const wins: [number, number] = [...s.priorSeries.wins];
+  let draws = s.priorSeries.draws;
+  if (s.status === 'over') {
+    const result = s.state as Outcome;
+    if (result.draw) draws += 1;
+    else if (result.winner !== null) wins[result.winner] += 1;
+  }
+  return { wins, draws };
+}
+
 const snapshotFor = (s: Session, viewerIdx: PlayerIdx): GameSnapshot =>
   ({
     type: s.type,
     players: s.players,
     startedAt: s.startedAt,
     round: s.round,
+    series: seriesScore(s),
     status: s.status,
     state: boardState(s, viewerIdx),
   }) as GameSnapshot;
@@ -222,13 +237,16 @@ function startPong(io: PairzeeServer, pairId: string, s: Session) {
   );
 }
 
-function begin(io: PairzeeServer, pairId: string, type: GameType, players: [string, string], round: number): Session {
+function begin(io: PairzeeServer, pairId: string, type: GameType, players: [string, string], round: number,
+  priorSeries: Series = { wins: [0, 0], draws: 0 },
+): Session {
   const s: Session = {
     type,
     players,
     state: freshState(type),
     startedAt: Date.now(),
     round,
+    priorSeries,
     status: 'playing',
     recorded: false,
     timers: [],
@@ -410,7 +428,9 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
         if (!ctx || !s) return fail(ack, 'There is no game to replay');
         if (s.status !== 'over') return fail(ack, 'The game is still going');
         stopTimers(s);
-        begin(io, ctx.pairId, s.type, [s.players[1], s.players[0]], s.round + 1);
+        const { wins, draws } = seriesScore(s);
+        begin(io, ctx.pairId, s.type, [s.players[1], s.players[0]], s.round + 1,
+          { wins: [wins[1], wins[0]], draws });
         succeed(ack);
       },
       0,

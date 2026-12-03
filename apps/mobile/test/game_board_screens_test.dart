@@ -61,6 +61,11 @@ void main() {
   });
 
   for (final MapEntry(key: type, value: name) in titles.entries) {
+    const scoreLabels = {
+      'tictactoe': 'Round wins', 'connect4': 'Round wins', 'chess': 'Round wins',
+      'pong': 'Points', 'reversi': 'Discs on board', 'checkers': 'Pieces left',
+      'dots': 'Boxes claimed', 'mancala': 'Stones in store', 'battleship': 'Enemy ships sunk',
+    };
     testWidgets('$name sends the real move and draws the accepted server state', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -81,7 +86,8 @@ void main() {
           key: surface,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: buildPairzeeTheme(Brightness.light),
+            theme: buildPairzeeTheme(Platform.environment['PAIRZEE_GAME_DARK'] == '1'
+                ? Brightness.dark : Brightness.light),
             home: Scaffold(
               appBar: AppBar(title: Text(name, style: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w700))),
               body: SafeArea(
@@ -98,6 +104,9 @@ void main() {
                           : 'Opening position'),
                         const SizedBox(height: 10),
                         PairzeeGameBoard(type: type, state: state, me: me,
+                          partnerName: 'Nila',
+                          round: 3,
+                          series: const {'wins': [1, 0], 'draws': 1},
                           onMove: sent.add, onPongInput: input.add),
                       ],
                     ),
@@ -130,7 +139,16 @@ void main() {
       }
       await draw(after, accepted: true);
       expect(after, isNot(equals(before)));
-      if (type == 'tictactoe') expect(find.text('X'), findsOneWidget);
+      final panel = find.byKey(const ValueKey('game-score-panel'));
+      expect(find.descendant(of: panel, matching: find.text(scoreLabels[type]!)), findsOneWidget);
+      expect(tester.getTopLeft(panel).dy,
+          greaterThan(tester.getBottomLeft(find.byKey(const ValueKey('game-play-area'))).dy));
+      expect(tester.getCenter(find.byKey(const ValueKey('score-you'))).dx,
+          lessThan(tester.getCenter(find.byKey(const ValueKey('score-partner'))).dx));
+      if (type == 'tictactoe') {
+        expect(find.descendant(of: find.byKey(const ValueKey('ttt-4')),
+          matching: find.text('X')), findsOneWidget);
+      }
       final afterTurn = type == 'chess' ? (after['turn'] == 'w' ? 0 : 1) : after['turn'];
       if (type != 'pong' && afterTurn != me) {
         final target = find.byKey(ValueKey(touchKeys[type]!.last));
@@ -141,6 +159,8 @@ void main() {
       }
       final output = Platform.environment['PAIRZEE_GAME_SCREENSHOTS'];
       if (output != null) {
+        await tester.ensureVisible(panel);
+        await tester.pumpAndSettle();
         await tester.runAsync(() async {
           final view = surface.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final frame = await view.toImage(pixelRatio: 2);

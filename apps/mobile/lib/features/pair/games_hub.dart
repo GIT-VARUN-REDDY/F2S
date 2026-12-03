@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
+import 'game_score_panel.dart';
 
 class GamesHub extends StatefulWidget {
   const GamesHub({super.key, required this.appState});
@@ -216,6 +217,9 @@ class _GamesHubState extends State<GamesHub> {
               type: type,
               state: state,
               me: meIdx,
+              partnerName: partnerName,
+              round: (_session!['round'] as int?) ?? 1,
+              series: _session!['series'] as Map?,
               onMove: _move,
               onPongInput: (dir) => widget.appState.socket?.emit('pong:input', {'dir': dir}),
             ),
@@ -330,38 +334,45 @@ class PairzeeGameBoard extends StatelessWidget {
     required this.me,
     required this.onMove,
     required this.onPongInput,
+    this.partnerName = 'Partner',
+    this.round = 1,
+    this.series,
   });
 
   final String type;
   final Map<String, dynamic> state;
   final int me;
+  final String partnerName;
+  final int round;
+  final Map? series;
   final void Function(Map<String, dynamic> move) onMove;
   final void Function(int dir) onPongInput;
 
   @override
   Widget build(BuildContext context) {
-    switch (type) {
-      case 'tictactoe':
-        return _TicTacToeView(state: state, me: me, onMove: onMove);
-      case 'connect4':
-        return _Connect4View(state: state, me: me, onMove: onMove);
-      case 'chess':
-        return _ChessView(state: state, me: me, onMove: onMove);
-      case 'pong':
-        return _PongView(state: state, me: me, onInput: onPongInput);
-      case 'reversi':
-        return _ReversiView(state: state, me: me, onMove: onMove);
-      case 'checkers':
-        return _CheckersView(state: state, me: me, onMove: onMove);
-      case 'dots':
-        return _DotsView(state: state, me: me, onMove: onMove);
-      case 'mancala':
-        return _MancalaView(state: state, me: me, onMove: onMove);
-      case 'battleship':
-        return _BattleshipView(state: state, me: me, onMove: onMove);
-      default:
-        return Text('Unsupported game: $type');
-    }
+    final board = switch (type) {
+      'tictactoe' => _TicTacToeView(state: state, me: me, onMove: onMove),
+      'connect4' => _Connect4View(state: state, me: me, onMove: onMove),
+      'chess' => _ChessView(state: state, me: me, onMove: onMove),
+      'pong' => _PongView(state: state, me: me, onInput: onPongInput),
+      'reversi' => _ReversiView(state: state, me: me, onMove: onMove),
+      'checkers' => _CheckersView(state: state, me: me, onMove: onMove),
+      'dots' => _DotsView(state: state, me: me, onMove: onMove),
+      'mancala' => _MancalaView(state: state, me: me, onMove: onMove),
+      'battleship' => _BattleshipView(state: state, me: me, onMove: onMove),
+      _ => null,
+    };
+    if (board == null) return Text('Unsupported game: $type');
+    return Column(
+      children: [
+        KeyedSubtree(key: const ValueKey('game-play-area'), child: board),
+        const SizedBox(height: 12),
+        GameScorePanel(
+          type: type, state: state, me: me, partnerName: partnerName,
+          round: round, series: series,
+        ),
+      ],
+    );
   }
 }
 
@@ -600,11 +611,9 @@ class _PongView extends StatelessWidget {
     final c = PairzeeColors.of(context);
     final paddles = (state['p'] as List?) ?? [250, 250];
     final ball = (state['ball'] as Map<String, dynamic>?) ?? {'x': 400, 'y': 250};
-    final score = (state['score'] as List?) ?? [0, 0];
 
     return Column(
       children: [
-        Text('${score[0]}  :  ${score[1]}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
         Text('You control the ${me == 0 ? 'left' : 'right'} paddle'),
         const SizedBox(height: 8),
         AspectRatio(
@@ -695,14 +704,11 @@ class _ReversiView extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final board = (state['board'] as List?) ?? List.filled(64, null);
-    final counts = (state['counts'] as List?) ?? [2, 2];
     final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
 
     final moves = (state['legalCells'] as List?) ?? const [];
     return Column(
       children: [
-        Text('Tide ${counts[0]}  •  Ember ${counts[1]}', style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
         AspectRatio(
           aspectRatio: 1,
           child: Container(
@@ -832,14 +838,11 @@ class _DotsView extends StatelessWidget {
     final h = (state['h'] as List?) ?? List.filled(20, false);
     final v = (state['v'] as List?) ?? List.filled(20, false);
     final boxes = (state['boxes'] as List?) ?? List.filled(16, null);
-    final scores = (state['scores'] as List?) ?? [0, 0];
     final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
 
     final last = state['lastEdge'] as Map?;
     return Column(
       children: [
-        Text('Tide ${scores[0]}   •   Ember ${scores[1]}', style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 10),
         SizedBox(
           width: 270,
           height: 270,
@@ -926,24 +929,15 @@ class _MancalaView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
     final pits = (state['pits'] as List?) ?? [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0];
     final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
     final bottom = me == 0 ? [0, 1, 2, 3, 4, 5] : [7, 8, 9, 10, 11, 12];
     final top = me == 0 ? [12, 11, 10, 9, 8, 7] : [5, 4, 3, 2, 1, 0];
-    final myStore = me == 0 ? 6 : 13;
-    final oppStore = me == 0 ? 13 : 6;
 
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(child: _StoreBox(label: 'Partner', count: (pits[oppStore] as num).toInt(), accent: c.ember)),
-            const SizedBox(width: 8),
-            Expanded(child: _StoreBox(label: 'Yours', count: (pits[myStore] as num).toInt(), accent: c.tide)),
-          ],
-        ),
-        const SizedBox(height: 10),
+        Text('Partner’s pits', style: Theme.of(context).textTheme.labelMedium),
+        const SizedBox(height: 4),
         Row(children: top.map((i) => Expanded(child: _PitBox(
           count: (pits[i] as num).toInt(), canTap: false, onTap: null,
           highlight: state['lastPit'] == i,
@@ -957,34 +951,12 @@ class _MancalaView extends StatelessWidget {
             highlight: state['lastPit'] == i,
           ));
         }).toList()),
+        const SizedBox(height: 4),
+        Text('Your pits', style: Theme.of(context).textTheme.labelMedium),
         if (state['lastEvent'] == 'extra') const Padding(
           padding: EdgeInsets.only(top: 8), child: Text('Extra turn'),
         ),
       ],
-    );
-  }
-}
-
-class _StoreBox extends StatelessWidget {
-  const _StoreBox({required this.label, required this.count, required this.accent});
-  final String label;
-  final int count;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
-    return Container(
-      height: 57,
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: c.glass2, border: Border.all(color: accent.withValues(alpha: 0.6))),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(label, style: TextStyle(fontSize: 10, color: c.ink3)),
-          const SizedBox(height: 6),
-          Text('$count', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        ],
-      ),
     );
   }
 }
@@ -1074,7 +1046,7 @@ class _BattleshipView extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         if (last != null) Text('Last shot: ${last['result']}'),
-        Text('Your Fleet: ${myShips.length - myHits.length} cells intact', style: TextStyle(fontSize: 12, color: c.ink3)),
+        Text('Your fleet', style: TextStyle(fontSize: 12, color: c.ink3)),
         const SizedBox(height: 6),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 170),
