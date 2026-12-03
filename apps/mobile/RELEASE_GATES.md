@@ -28,3 +28,15 @@ message ID, and clears stored messages on unpair/account deletion. Media and
 reactions do not gain offline delivery in this preview. With server storage
 off, sends to a disconnected partner fail explicitly instead of saying the
 message was sent. No persistent chat storage is enabled by default.
+
+### Release signer check
+
+Release packaging now requires the existing official keystore and alias in
+the local signing configuration. It rejects missing configuration and a
+certificate that doesn't match the public Android app. Test APKs do not use
+that key. Do not copy release signing material to the review branch or to QA.
+
+A correct signer alone does not publish an update: increment the Android
+version code, install over the public build on a dedicated test device, and
+verify the successful in-app update check and first launch. A failed
+check must say it could not verify an update, not that the app is current.

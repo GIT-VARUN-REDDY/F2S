@@ -1,5 +1,8 @@
 import java.io.FileInputStream
 import java.util.Properties
+import java.security.KeyStore
+import java.security.MessageDigest
+import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
@@ -15,6 +18,51 @@ if (keystorePropsFile.exists()) {
     val localProps = rootProject.file("key.properties")
     if (localProps.exists()) {
         FileInputStream(localProps).use { keystoreProps.load(it) }
+    }
+}
+
+// Keep in sync with AppConfig.expectedCertSha256. A different signer cannot
+// upgrade the existing public Android install.
+val officialSignerSha256 = "70946e32be811c127dc7706acf2cfd685eaf67773d099ba83fe525ce54d91986"
+val releaseKeyFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val hasReleaseKey = releaseKeyFields.all { !keystoreProps.getProperty(it).isNullOrBlank() }
+val releaseStore = keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { file(it) }
+
+val verifyPairzeeReleaseSigning = tasks.register("verifyPairzeeReleaseSigning") {
+    group = "verification"
+    description = "Require the official signing identity before packaging a Pairzee release."
+    doLast {
+        val store = releaseStore
+        if (!hasReleaseKey || store == null || !store.isFile) {
+            throw GradleException("Pairzee release signing is not configured. Supply the official keystore and key.properties.")
+        }
+        val fingerprint = try {
+            val storePassword = keystoreProps.getProperty("storePassword").toCharArray()
+            val keyPassword = keystoreProps.getProperty("keyPassword").toCharArray()
+            try {
+                val keys = KeyStore.getInstance(store, storePassword)
+                val alias = keystoreProps.getProperty("keyAlias")
+                check(keys.isKeyEntry(alias))
+                check(keys.getKey(alias, keyPassword) != null)
+                val certificate = checkNotNull(keys.getCertificate(alias))
+                MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            } finally {
+                storePassword.fill('\u0000')
+                keyPassword.fill('\u0000')
+            }
+        } catch (_: Exception) {
+            throw GradleException("Pairzee release keystore or alias could not be opened; verify signing configuration.")
+        }
+        if (fingerprint != officialSignerSha256) {
+            throw GradleException("Pairzee release certificate does not match the official Android signer.")
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name in setOf("preReleaseBuild", "assembleRelease", "packageRelease", "bundleRelease", "signReleaseBundle")) {
+        dependsOn(verifyPairzeeReleaseSigning)
     }
 }
 
@@ -39,11 +87,11 @@ android {
     }
 
     signingConfigs {
-        if (keystoreProps.containsKey("storeFile")) {
+        if (hasReleaseKey) {
             create("release") {
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
-                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storeFile = releaseStore
                 storePassword = keystoreProps.getProperty("storePassword")
                 enableV2Signing = true
                 enableV3Signing = true
@@ -67,11 +115,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = if (signingConfigs.findByName("release") != null) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }

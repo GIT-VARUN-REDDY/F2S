@@ -71,6 +71,15 @@ jobs:
           mkdir -p qa-output
           cp build/app/outputs/flutter-apk/app-debug.apk qa-output/Pairzee-Android-QA.apk
           (cd qa-output; sha256sum Pairzee-Android-QA.apk > SHA256SUMS.txt)
+      - name: Confirm release fails without its signing key
+        working-directory: apps/mobile/android
+        run: |
+          if ./gradlew :app:verifyPairzeeReleaseSigning --console=plain > "$RUNNER_TEMP/pairzee-signing-check" 2>&1; then
+            echo "Release signing unexpectedly accepted an unconfigured runner"
+            exit 1
+          fi
+          grep -q 'Pairzee release signing is not configured' "$RUNNER_TEMP/pairzee-signing-check" ||
+            { cat "$RUNNER_TEMP/pairzee-signing-check"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: Pairzee-Android-QA
