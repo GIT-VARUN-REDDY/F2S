@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Server } from 'socket.io';
 import { io as connect, type Socket } from 'socket.io-client';
+
+function onceSocket(socket: Socket, event: string): Promise<unknown[]> {
+  return new Promise((resolve) => socket.once(event, (...args: unknown[]) => resolve(args)));
+}
 
 test('connected callee gets a push unless their visible client confirms this ring', { timeout: 15_000 }, async (t) => {
   const { privateKey } = generateKeyPairSync('rsa', {
@@ -66,7 +69,7 @@ test('connected callee gets a push unless their visible client confirms this rin
       auth:{userId}, autoConnect:false, reconnection:false, transports:['websocket'], forceNew:true,
     });
     clients.push(s);
-    const connected = once(s, 'connect');
+    const connected = onceSocket(s, 'connect');
     s.connect();
     await connected;
     return s;
@@ -74,14 +77,14 @@ test('connected callee gets a push unless their visible client confirms this rin
   const caller = await open('caller');
   const recipient = await open('recipient');
   const end = async () => {
-    const done = once(caller, 'call:ended');
+    const done = onceSocket(caller, 'call:ended');
     caller.emit('call:end');
     await done;
   };
   const invite = async () => {
-    const incoming = once(recipient, 'call:incoming');
+    const incoming = onceSocket(recipient, 'call:incoming');
     assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'video'})).ok, true);
-    return (await incoming)[0].callId as string;
+    return ((await incoming)[0] as { callId: string }).callId;
   };
 
   const first = await invite();
