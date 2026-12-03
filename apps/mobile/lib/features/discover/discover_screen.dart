@@ -22,6 +22,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   int _photoIdx = 0;
   String? _cursor;
   bool _loading = true;
+  bool _paging = false;
+  int _deckGeneration = 0;
   String? _error;
   bool _busy = false;
 
@@ -92,8 +94,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   }
 
   Future<void> _load({bool reset = false}) async {
+    if (!reset && (_paging || _loading || _cursor == null)) return;
     if (reset) {
+      _deckGeneration++;
+      _snapCtrl.stop();
       setState(() {
+        _dragX = 0;
+        _paging = false;
         _loading = true;
         _error = null;
         _index = 0;
@@ -101,7 +108,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
         _cursor = null;
         _skippedIds.clear();
       });
+    } else {
+      setState(() {
+        _paging = true;
+        _error = null;
+      });
     }
+    final generation = _deckGeneration;
     try {
       final results = await Future.wait([
         ApiClient.discover(
@@ -118,19 +131,23 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
       ]);
       final res = results[0] as ({List<ProfileDto> items, String? nextCursor});
       final reqs = results[1] as List<Map<String, dynamic>>;
-      if (!mounted) return;
+      if (!mounted || generation != _deckGeneration) return;
       setState(() {
-        _items = reset ? res.items : [..._items, ...res.items];
+        final ids = reset ? <String>{} : _items.map((item) => item.id).toSet();
+        final fresh = res.items.where((item) => ids.add(item.id));
+        _items = [if (!reset) ..._items, ...fresh];
         _cursor = res.nextCursor;
+        _paging = false;
         _requests = reqs;
         _loading = false;
       });
       _precacheAhead();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _deckGeneration) return;
       setState(() {
-        _error = e.toString();
+        _error = e is ApiError ? e.message : 'Could not load profiles. Try again.';
         _loading = false;
+        _paging = false;
       });
     }
   }
@@ -197,8 +214,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     final p = _current;
     if (p == null || _busy) return;
     if (p.reaction == 'heart') return;
-    final idx = _index;
-    setState(() => _items[idx] = p.copyWith(reaction: 'heart'));
+    final generation = _deckGeneration;
+    setState(() => _items[_index] = p.copyWith(reaction: 'heart'));
     try {
       await ApiClient.swipe(p.id, 'heart');
       if (mounted) {
@@ -206,7 +223,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _items[idx] = p);
+        final index = _items.indexWhere((item) => item.id == p.id);
+        if (generation == _deckGeneration && index >= 0) {
+          setState(() => _items[index] = p);
+        }
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
@@ -774,7 +794,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
+                  Expanded(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Find your pair', style: Theme.of(context).textTheme.headlineLarge),
@@ -784,14 +804,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                           children: [
                             Icon(Icons.location_on_rounded, size: 13, color: c.ember),
                             const SizedBox(width: 3),
-                            Text(
+                            Flexible(child: Text(
                               me!.city.isNotEmpty ? me.city : 'GPS active',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 12, color: c.ink3, fontWeight: FontWeight.w600),
-                            ),
+                            )),
                           ],
                         ),
                     ],
-                  ),
+                  )),
+                  const SizedBox(width: 8),
                   SpringTap(
                     onTap: _openFilters,
                     child: LiquidGlassCard(
@@ -819,7 +842,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
               ),
               const SizedBox(height: 10),
               Expanded(
-                child: _loading
+                child: _loading || (_paging && p == null)
                     ? const Stack(
                         alignment: Alignment.center,
                         children: [
@@ -833,7 +856,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                           PairzeeDotLoader(label: 'Finding people'),
                         ],
                       )
-                    : _error != null
+                    : _error != null && (p == null || _cursor == null)
                         ? Center(
                             child: LiquidGlassCard(
                               child: Column(
@@ -841,7 +864,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                                 children: [
                                   Text(_error!, textAlign: TextAlign.center),
                                   const SizedBox(height: 12),
-                                  PairzeeGradientButton(label: 'Try again', onPressed: () => _load(reset: true)),
+                                  PairzeeGradientButton(label: 'Try again', onPressed: () => _load(reset: _cursor == null)),
                                 ],
                               ),
                             ),
@@ -856,7 +879,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                                       const SizedBox(height: 6),
                                       Text('Swipe right to go back, loosen your filters, or check again.', style: TextStyle(color: c.ink3), textAlign: TextAlign.center),
                                       const SizedBox(height: 14),
-                                      PairzeeGradientButton(label: 'Check again', onPressed: () => _load(reset: true)),
+                                      PairzeeGradientButton(
+                                        label: _cursor == null ? 'Check again' : 'Load more',
+                                        onPressed: () => _load(reset: _cursor == null),
+                                      ),
                                     ],
                                   ),
                                 ),

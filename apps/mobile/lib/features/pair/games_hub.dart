@@ -18,36 +18,60 @@ class _GamesHubState extends State<GamesHub> {
   Map<String, dynamic>? _invite;
   bool _loaded = false;
   bool _busy = false;
-  StreamSubscription? _s1;
-  StreamSubscription? _s2;
-  StreamSubscription? _s3;
-  StreamSubscription? _s4;
+  bool _online = false;
+  int _eventRevision = 0;
+  String? _syncError;
+  StreamSubscription? _s1, _s2, _s3, _s4;
 
   @override
   void initState() {
     super.initState();
-    _sync();
-    _s1 = widget.appState.onGameState.listen((s) {
-      if (mounted) {
-        setState(() {
-          _session = s;
-          _invite = null;
-        });
-      }
+    _online = widget.appState.socketConnected;
+    widget.appState.addListener(_connectionChanged);
+    _s1 = widget.appState.onGameState.listen((value) {
+      if (!mounted) return;
+      _eventRevision++;
+      setState(() {
+        _loaded = true;
+        _syncError = null;
+        _session = value;
+        _invite = null;
+      });
     });
     _s2 = widget.appState.onGameClosed.listen((_) {
-      if (mounted) setState(() => _session = null);
+      if (!mounted) return;
+      _eventRevision++;
+      setState(() => _session = null);
     });
-    _s3 = widget.appState.onGameInvite.listen((inv) {
-      if (mounted) setState(() => _invite = inv);
+    _s3 = widget.appState.onGameInvite.listen((value) {
+      if (!mounted) return;
+      _eventRevision++;
+      setState(() => _invite = value);
     });
     _s4 = widget.appState.onGameInviteResolved.listen((_) {
-      if (mounted) setState(() => _invite = null);
+      if (!mounted) return;
+      _eventRevision++;
+      setState(() => _invite = null);
     });
+    unawaited(_sync());
+  }
+
+  void _connectionChanged() {
+    final online = widget.appState.socketConnected;
+    if (!mounted || online == _online) return;
+    _eventRevision++;
+    setState(() {
+      _online = online;
+      _loaded = !online;
+      _syncError = null;
+      _busy = false;
+    });
+    if (online) unawaited(_sync());
   }
 
   @override
   void dispose() {
+    widget.appState.removeListener(_connectionChanged);
     _s1?.cancel();
     _s2?.cancel();
     _s3?.cancel();
@@ -55,55 +79,61 @@ class _GamesHubState extends State<GamesHub> {
     super.dispose();
   }
 
-  void _sync() {
-    final sock = widget.appState.socket;
-    if (sock == null) {
-      setState(() => _loaded = true);
+  Future<Map<dynamic, dynamic>> _ack(String event, [Object? data]) async {
+    final socket = widget.appState.socket;
+    if (socket == null || !socket.connected) {
+      return {'ok': false, 'error': 'Live connection lost. Reconnect and try again.'};
+    }
+    final result = Completer<Map<dynamic, dynamic>>();
+    socket.emitWithAck(event, data, ack: (reply) {
+      if (result.isCompleted) return;
+      result.complete(reply is Map ? reply : {'ok': false, 'error': 'No response from Pair Space.'});
+    });
+    return result.future.timeout(const Duration(seconds: 6), onTimeout: () {
+      return {'ok': false, 'error': 'Pair Space did not respond. Try again.'};
+    });
+  }
+
+  Future<void> _sync({bool showLoading = true}) async {
+    if (!_online) {
+      if (mounted) setState(() => _loaded = true);
       return;
     }
-    sock.emitWithAck('game:sync', null, ack: (resp) {
-      if (!mounted) return;
-      if (resp is Map && resp['ok'] == true) {
-        final data = resp['data'] as Map<String, dynamic>?;
-        setState(() {
-          _session = data?['session'] as Map<String, dynamic>?;
-          _invite = data?['invite'] as Map<String, dynamic>?;
-          _loaded = true;
-        });
+    final revision = _eventRevision;
+    if (showLoading && mounted) setState(() { _loaded = false; _syncError = null; });
+    final result = await _ack('game:sync');
+    if (!mounted || revision != _eventRevision) return;
+    setState(() {
+      _loaded = true;
+      if (result['ok'] == true) {
+        final data = result['data'] as Map?;
+        _session = (data?['session'] as Map?)?.cast<String, dynamic>();
+        _invite = (data?['invite'] as Map?)?.cast<String, dynamic>();
+        _syncError = null;
       } else {
-        setState(() => _loaded = true);
+        _syncError = result['error']?.toString() ?? 'Could not load the game.';
       }
     });
   }
 
-  void _sendInvite(String gameId) {
-    final sock = widget.appState.socket;
-    if (sock == null || _busy) return;
+  Future<void> _action(String event, [Object? data]) async {
+    if (_busy || !_online || _syncError != null) return;
     setState(() => _busy = true);
-    sock.emitWithAck('game:invite', {'game': gameId}, ack: (resp) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      if (resp is Map && resp['ok'] == true) {
-        setState(() => _invite = {'game': gameId, 'by': widget.appState.user!.id});
-      } else if (resp is Map && resp['error'] != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${resp['error']}')));
-      }
-    });
+    final result = await _ack(event, data);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (result['ok'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(result['error']?.toString() ?? 'Try again.'),
+      ));
+    }
+    // Read authoritative state for accepted invites, moves, and uncertain timeouts.
+    if (_online) unawaited(_sync(showLoading: false));
   }
 
-  void _respondInvite(bool accept) {
-    widget.appState.socket?.emitWithAck('game:respond', {'accept': accept}, ack: (_) {
-      if (mounted && !accept) setState(() => _invite = null);
-    });
-  }
-
-  void _move(Map<String, dynamic> move) {
-    widget.appState.socket?.emitWithAck('game:move', {'move': move}, ack: (resp) {
-      if (resp is Map && resp['ok'] == false && mounted && resp['error'] != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${resp['error']}')));
-      }
-    });
-  }
+  void _sendInvite(String gameId) => unawaited(_action('game:invite', {'game': gameId}));
+  void _respondInvite(bool accept) => unawaited(_action('game:respond', {'accept': accept}));
+  void _move(Map<String, dynamic> move) => unawaited(_action('game:move', {'move': move}));
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +141,31 @@ class _GamesHubState extends State<GamesHub> {
     final meId = widget.appState.user!.id;
     final partnerName = widget.appState.pair?.partner.name.split(' ').first ?? 'Partner';
 
+    if (!_online || _syncError != null) {
+      return LiquidGlassCard(
+        strong: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.cloud_off_outlined, size: 32),
+            const SizedBox(height: 8),
+            Text(!_online ? 'Live games are disconnected' : 'Could not restore the game',
+              textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(_syncError ?? 'Your pair can still be active while the game connection is down.',
+              textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            PairzeeGradientButton(label: 'Try again', onPressed: () async {
+              if (_online) {
+                await _sync();
+              } else {
+                await widget.appState.connectSocket();
+              }
+            }),
+          ],
+        ),
+      );
+    }
     if (!_loaded) {
       return const Center(child: Padding(padding: EdgeInsets.all(32), child: PairzeeDotLoader(label: 'Loading games')));
     }
@@ -143,20 +198,21 @@ class _GamesHubState extends State<GamesHub> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('${meta?.emoji ?? ''} ${meta?.label ?? type}', style: Theme.of(context).textTheme.titleLarge),
-                Container(
+                Expanded(child: Text(meta?.label ?? type, style: Theme.of(context).textTheme.titleLarge)),
+                const SizedBox(width: 8),
+                Flexible(child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(99),
                     color: c.glass2,
                     border: Border.all(color: c.edge),
                   ),
-                  child: Text(statusLabel, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: over ? c.ok : c.tide)),
-                ),
+                  child: Text(statusLabel, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: over ? c.ok : c.tide), maxLines: 2, overflow: TextOverflow.ellipsis),
+                )),
               ],
             ),
             const SizedBox(height: 14),
-            _GameBoardRouter(
+            PairzeeGameBoard(
               type: type,
               state: state,
               me: meIdx,
@@ -171,7 +227,7 @@ class _GamesHubState extends State<GamesHub> {
                     child: PairzeeGradientButton(
                       height: 44,
                       label: 'Rematch',
-                      onPressed: () => widget.appState.socket?.emitWithAck('game:rematch', null, ack: (_) {}),
+                      onPressed: () => _action('game:rematch'),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -180,7 +236,7 @@ class _GamesHubState extends State<GamesHub> {
                   child: OutlinedButton(
                     onPressed: () {
                       widget.appState.socket?.emit('game:quit');
-                      setState(() => _session = null);
+                      // The server acknowledges closure with a game:closed event.
                     },
                     child: Text(over ? 'Back to games' : 'End game'),
                   ),
@@ -266,8 +322,9 @@ class _GamesHubState extends State<GamesHub> {
   }
 }
 
-class _GameBoardRouter extends StatelessWidget {
-  const _GameBoardRouter({
+class PairzeeGameBoard extends StatelessWidget {
+  const PairzeeGameBoard({
+    super.key,
     required this.type,
     required this.state,
     required this.me,
@@ -317,33 +374,36 @@ class _TicTacToeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final board = (state['board'] as List?) ?? List.filled(9, null);
+    final board = (state['board'] as List?) ?? List.filled(9, 0);
     final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
 
     return SizedBox(
       width: 260,
       height: 260,
       child: GridView.builder(
+        padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: 9,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8),
         itemBuilder: (_, i) {
           final v = board[i];
+          final latest = state['lastMove'] == i;
           return GestureDetector(
-            onTap: myTurn && v == null ? () => onMove({'cell': i}) : null,
+            key: ValueKey('ttt-$i'),
+            onTap: myTurn && v == 0 ? () => onMove({'cell': i}) : null,
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 color: c.glass2,
-                border: Border.all(color: c.edge),
+                border: Border.all(color: latest ? c.cross : c.edge, width: latest ? 2 : 1),
               ),
               child: Center(
                 child: Text(
-                  v == 0 ? '✕' : (v == 1 ? '○' : ''),
+                  v == 1 ? 'X' : (v == 2 ? 'O' : ''),
                   style: TextStyle(
                     fontSize: 38,
                     fontWeight: FontWeight.w800,
-                    color: v == 0 ? c.tide : c.ember,
+                    color: v == 1 ? c.tide : c.ember,
                   ),
                 ),
               ),
@@ -364,27 +424,31 @@ class _Connect4View extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final board = (state['board'] as List?) ?? List.filled(42, null);
+    final board = (state['board'] as List?) ?? List.filled(42, 0);
     final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
 
     return AspectRatio(
       aspectRatio: 7 / 6,
       child: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: c.glass2, border: Border.all(color: c.edge)),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: const Color(0xFF40386A), border: Border.all(color: c.edge)),
         child: GridView.builder(
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: 42,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, crossAxisSpacing: 5, mainAxisSpacing: 5),
           itemBuilder: (_, idx) {
             final col = idx % 7;
             final v = board[idx];
+            final latest = state['lastMove'] == idx;
             return GestureDetector(
-              onTap: myTurn ? () => onMove({'col': col}) : null,
+              key: ValueKey('connect4-$idx'),
+              onTap: myTurn && board[col] == 0 ? () => onMove({'col': col}) : null,
               child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: v == 0 ? c.tide : (v == 1 ? c.ember : c.bg.withValues(alpha: 0.45)),
+                  color: v == 1 ? c.tide : (v == 2 ? c.ember : const Color(0xFF201B3A)),
+                  border: latest ? Border.all(color: Colors.white, width: 2) : null,
                 ),
               ),
             );
@@ -441,9 +505,13 @@ class _ChessViewState extends State<_ChessView> {
     final myColor = widget.me == 0 ? 'w' : 'b';
     final myTurn = widget.state['turn'] == myColor && widget.state['winner'] == null && widget.state['draw'] != true;
 
+    final legal = (widget.state['legal'] as Map?) ?? const {};
+    final targets = (legal[_selected] as List?) ?? const [];
+    final last = widget.state['lastMove'] as Map?;
     return AspectRatio(
       aspectRatio: 1,
       child: GridView.builder(
+        padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: 64,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 8),
@@ -457,49 +525,58 @@ class _ChessViewState extends State<_ChessView> {
           final dark = (r + cIdx) % 2 == 1;
           final isSel = _selected == sq;
 
+          final canSelect = piece?.startsWith(myColor) == true && legal.containsKey(sq);
+          final isTarget = targets.contains(sq);
+          final lastSquare = last?['from'] == sq || last?['to'] == sq;
           return GestureDetector(
-            onTap: !myTurn
+            key: ValueKey('chess-$sq'),
+            onTap: !myTurn || (!canSelect && !isTarget)
                 ? null
                 : () async {
-                    if (_selected != null && _selected != sq) {
-                      final movingPiece = pieces[_selected!];
-                      final isPromo = movingPiece != null && movingPiece.endsWith('p') && (sq.endsWith('8') || sq.endsWith('1'));
-                      String? promo;
-                      if (isPromo) {
-                        promo = await showDialog<String>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Promote pawn'),
-                            content: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: ['q', 'r', 'b', 'n']
-                                  .map((p) => TextButton(onPressed: () => Navigator.pop(ctx, p), child: Text(p.toUpperCase(), style: const TextStyle(fontSize: 20))))
-                                  .toList(),
-                            ),
-                          ),
-                        );
-                      }
-                      widget.onMove({'from': _selected!, 'to': sq, if (promo != null) 'promotion': promo});
-                      setState(() => _selected = null);
-                    } else if (piece != null && piece.startsWith(myColor)) {
+                    if (canSelect) {
                       setState(() => _selected = isSel ? null : sq);
-                    } else {
-                      setState(() => _selected = null);
+                      return;
                     }
+                    final from = _selected!;
+                    final moving = pieces[from];
+                    String? promotion;
+                    if (moving?.endsWith('p') == true && (sq.endsWith('8') || sq.endsWith('1'))) {
+                      promotion = await showDialog<String>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Promote pawn'),
+                          content: Wrap(
+                            alignment: WrapAlignment.center,
+                            children: ['q', 'r', 'b', 'n'].map((p) => TextButton(
+                              onPressed: () => Navigator.pop(ctx, p),
+                              child: Text(p.toUpperCase()),
+                            )).toList(),
+                          ),
+                        ),
+                      );
+                      if (!mounted || promotion == null || widget.state['fen'] != fen) return;
+                    }
+                    widget.onMove({'from': from, 'to': sq, if (promotion != null) 'promotion': promotion});
+                    setState(() => _selected = null);
                   },
             child: Container(
               decoration: BoxDecoration(
                 color: isSel
                     ? c.cross.withValues(alpha: 0.48)
-                    : (dark ? const Color(0xFF28244D) : const Color(0x45FFFFFF)),
+                    : lastSquare
+                        ? c.cross.withValues(alpha: 0.22)
+                        : (dark ? const Color(0xFF6B598B) : const Color(0xFFCFC1E5)),
+                border: isTarget ? Border.all(color: c.tide, width: 2) : null,
               ),
               child: Center(
                 child: piece != null
                     ? Text(
                         _glyphs[piece] ?? '',
                         style: TextStyle(
-                          fontSize: 24,
+                          fontSize: 28,
+                          fontFamilyFallback: const ['DejaVu Sans', 'Noto Sans Symbols 2'],
                           color: piece.startsWith('w') ? Colors.white : const Color(0xFF15133A),
+                          shadows: const [Shadow(color: Colors.black54, blurRadius: 2)],
                         ),
                       )
                     : null,
@@ -521,13 +598,14 @@ class _PongView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final paddles = (state['paddles'] as List?) ?? [0.5, 0.5];
-    final ball = (state['ball'] as Map<String, dynamic>?) ?? {'x': 0.5, 'y': 0.5};
+    final paddles = (state['p'] as List?) ?? [250, 250];
+    final ball = (state['ball'] as Map<String, dynamic>?) ?? {'x': 400, 'y': 250};
     final score = (state['score'] as List?) ?? [0, 0];
 
     return Column(
       children: [
         Text('${score[0]}  :  ${score[1]}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        Text('You control the ${me == 0 ? 'left' : 'right'} paddle'),
         const SizedBox(height: 8),
         AspectRatio(
           aspectRatio: 8 / 5,
@@ -535,10 +613,10 @@ class _PongView extends StatelessWidget {
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: const Color(0xAA080716), border: Border.all(color: c.edge)),
             child: CustomPaint(
               painter: _PongPainter(
-                p0: (paddles[0] as num).toDouble(),
-                p1: (paddles[1] as num).toDouble(),
-                bx: (ball['x'] as num).toDouble(),
-                by: (ball['y'] as num).toDouble(),
+                p0: (paddles[0] as num).toDouble() / 500,
+                p1: (paddles[1] as num).toDouble() / 500,
+                bx: (ball['x'] as num).toDouble() / 800,
+                by: (ball['y'] as num).toDouble() / 500,
                 tide: c.tide,
                 ember: c.ember,
               ),
@@ -550,6 +628,8 @@ class _PongView extends StatelessWidget {
           children: [
             Expanded(
               child: GestureDetector(
+                key: const ValueKey('pong-up'),
+                behavior: HitTestBehavior.opaque,
                 onTapDown: (_) => onInput(-1),
                 onTapUp: (_) => onInput(0),
                 onTapCancel: () => onInput(0),
@@ -587,21 +667,22 @@ class _PongPainter extends CustomPainter {
     for (double y = 8; y < size.height; y += 16) {
       canvas.drawLine(Offset(size.width / 2, y), Offset(size.width / 2, y + 8), mid);
     }
-    final pw = 8.0;
-    final ph = size.height * 0.22;
+    final pw = size.width * (12 / 800);
+    final ph = size.height * (90 / 500);
+    final inset = size.width * (30 / 800);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(16, p0 * size.height), width: pw, height: ph), const Radius.circular(4)),
+      RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(inset, p0 * size.height), width: pw, height: ph), const Radius.circular(4)),
       Paint()..color = tide,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(size.width - 16, p1 * size.height), width: pw, height: ph), const Radius.circular(4)),
+      RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(size.width - inset, p1 * size.height), width: pw, height: ph), const Radius.circular(4)),
       Paint()..color = ember,
     );
     canvas.drawCircle(Offset(bx * size.width, by * size.height), 7, Paint()..color = Colors.white);
   }
 
   @override
-  bool shouldRepaint(_PongPainter old) => old.p0 != p0 || old.p1 != p1 || old.bx != bx || old.by != by;
+  bool shouldRepaint(_PongPainter old) => old.p0 != p0 || old.p1 != p1 || old.bx != bx || old.by != by || old.tide != tide || old.ember != ember;
 }
 
 class _ReversiView extends StatelessWidget {
@@ -617,6 +698,7 @@ class _ReversiView extends StatelessWidget {
     final counts = (state['counts'] as List?) ?? [2, 2];
     final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
 
+    final moves = (state['legalCells'] as List?) ?? const [];
     return Column(
       children: [
         Text('Tide ${counts[0]}  •  Ember ${counts[1]}', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -633,11 +715,13 @@ class _ReversiView extends StatelessWidget {
               itemBuilder: (_, i) {
                 final v = board[i];
                 return GestureDetector(
-                  onTap: myTurn && v == null ? () => onMove({'cell': i}) : null,
+                  key: ValueKey('reversi-$i'),
+                  onTap: myTurn && v == null && (state['legalCells'] == null || moves.contains(i)) ? () => onMove({'cell': i}) : null,
                   child: Container(
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), color: const Color(0x991A644E)),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), color: const Color(0x991A644E),
+                      border: state['lastMove'] == i ? Border.all(color: Colors.white, width: 2) : null),
                     child: v == null
-                        ? null
+                        ? (myTurn && moves.contains(i) ? const Center(child: Icon(Icons.circle, size: 8, color: Colors.white70)) : null)
                         : Center(
                             child: Container(
                               width: 24,
@@ -674,8 +758,10 @@ class _CheckersViewState extends State<_CheckersView> {
     final c = PairzeeColors.of(context);
     final board = (widget.state['board'] as List?) ?? List.filled(64, null);
     final chainAt = widget.state['chainAt'] as int?;
-    final myTurn = widget.state['turn'] == widget.me && widget.state['winner'] == null;
+    final myTurn = widget.state['turn'] == widget.me && widget.state['winner'] == null && widget.state['draw'] != true;
     final activeFrom = chainAt ?? _sel;
+    final legal = (widget.state['legalMoves'] as List?)?.whereType<Map>().toList();
+    final last = widget.state['lastMove'] as List?;
 
     return AspectRatio(
       aspectRatio: 1,
@@ -693,23 +779,28 @@ class _CheckersViewState extends State<_CheckersView> {
           final piece = board[idx] as Map<String, dynamic>?;
           final isSel = activeFrom == idx;
 
+          final validSource = piece?['p'] == widget.me && (legal?.any((m) => m['from'] == idx) ?? true);
+          final validTarget = activeFrom != null && piece == null &&
+              (legal?.any((m) => m['from'] == activeFrom && m['to'] == idx) ?? true);
+          final highlighted = last?.contains(idx) ?? false;
           return GestureDetector(
+            key: ValueKey('checkers-$idx'),
             onTap: !dark || !myTurn
                 ? null
                 : () {
-                    if (activeFrom != null && piece == null) {
+                    if (validTarget) {
                       widget.onMove({'from': activeFrom, 'to': idx});
                       setState(() => _sel = null);
-                    } else if (chainAt == null && piece != null && piece['p'] == widget.me) {
+                    } else if (chainAt == null && validSource) {
                       setState(() => _sel = _sel == idx ? null : idx);
                     } else if (chainAt == null) {
                       setState(() => _sel = null);
                     }
                   },
             child: Container(
-              color: isSel ? c.cross.withValues(alpha: 0.45) : (dark ? const Color(0xFF211E40) : const Color(0x38FFFFFF)),
+              color: isSel || highlighted ? c.cross.withValues(alpha: 0.45) : (dark ? const Color(0xFF211E40) : const Color(0x38FFFFFF)),
               child: piece == null
-                  ? null
+                  ? (myTurn && validTarget ? Center(child: Icon(Icons.circle, size: 8, color: c.tide)) : null)
                   : Center(
                       child: Container(
                         width: 24,
@@ -744,9 +835,10 @@ class _DotsView extends StatelessWidget {
     final scores = (state['scores'] as List?) ?? [0, 0];
     final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
 
+    final last = state['lastEdge'] as Map?;
     return Column(
       children: [
-        Text('◆ Tide ${scores[0]}   •   ● Ember ${scores[1]}', style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text('Tide ${scores[0]}   •   Ember ${scores[1]}', style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 10),
         SizedBox(
           width: 270,
@@ -773,11 +865,13 @@ class _DotsView extends StatelessWidget {
                       return Expanded(
                         flex: 3,
                         child: GestureDetector(
+                          key: ValueKey('dots-h-$idx'),
+                          behavior: HitTestBehavior.opaque,
                           onTap: myTurn && !drawn ? () => onMove({'kind': 'h', 'idx': idx}) : null,
                           child: Center(
                             child: Container(
                               height: 6,
-                              decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), color: drawn ? c.ink : c.glass2),
+                              decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), color: drawn ? (last?['kind'] == 'h' && last?['idx'] == idx ? c.cross : c.ink) : c.glass2),
                             ),
                           ),
                         ),
@@ -789,11 +883,13 @@ class _DotsView extends StatelessWidget {
                       return Expanded(
                         flex: 1,
                         child: GestureDetector(
+                          key: ValueKey('dots-v-$idx'),
+                          behavior: HitTestBehavior.opaque,
                           onTap: myTurn && !drawn ? () => onMove({'kind': 'v', 'idx': idx}) : null,
                           child: Center(
                             child: Container(
                               width: 6,
-                              decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), color: drawn ? c.ink : c.glass2),
+                              decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), color: drawn ? (last?['kind'] == 'v' && last?['idx'] == idx ? c.cross : c.ink) : c.glass2),
                             ),
                           ),
                         ),
@@ -838,30 +934,32 @@ class _MancalaView extends StatelessWidget {
     final myStore = me == 0 ? 6 : 13;
     final oppStore = me == 0 ? 13 : 6;
 
-    return Row(
+    return Column(
       children: [
-        _StoreBox(label: 'Partner', count: (pits[oppStore] as num).toInt(), accent: c.ember),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            children: [
-              Row(
-                children: top
-                    .map((i) => Expanded(child: _PitBox(count: (pits[i] as num).toInt(), canTap: false, onTap: null)))
-                    .toList(),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: bottom.map((i) {
-                  final stones = (pits[i] as num).toInt();
-                  return Expanded(child: _PitBox(count: stones, canTap: myTurn && stones > 0, onTap: () => onMove({'pit': i})));
-                }).toList(),
-              ),
-            ],
-          ),
+        Row(
+          children: [
+            Expanded(child: _StoreBox(label: 'Partner', count: (pits[oppStore] as num).toInt(), accent: c.ember)),
+            const SizedBox(width: 8),
+            Expanded(child: _StoreBox(label: 'Yours', count: (pits[myStore] as num).toInt(), accent: c.tide)),
+          ],
         ),
-        const SizedBox(width: 6),
-        _StoreBox(label: 'Yours', count: (pits[myStore] as num).toInt(), accent: c.tide),
+        const SizedBox(height: 10),
+        Row(children: top.map((i) => Expanded(child: _PitBox(
+          count: (pits[i] as num).toInt(), canTap: false, onTap: null,
+          highlight: state['lastPit'] == i,
+        ))).toList()),
+        const SizedBox(height: 6),
+        Row(children: bottom.map((i) {
+          final stones = (pits[i] as num).toInt();
+          return Expanded(child: _PitBox(
+            key: ValueKey('mancala-$i'),
+            count: stones, canTap: myTurn && stones > 0, onTap: () => onMove({'pit': i}),
+            highlight: state['lastPit'] == i,
+          ));
+        }).toList()),
+        if (state['lastEvent'] == 'extra') const Padding(
+          padding: EdgeInsets.only(top: 8), child: Text('Extra turn'),
+        ),
       ],
     );
   }
@@ -877,8 +975,7 @@ class _StoreBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     return Container(
-      width: 48,
-      height: 112,
+      height: 57,
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: c.glass2, border: Border.all(color: accent.withValues(alpha: 0.6))),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -893,9 +990,10 @@ class _StoreBox extends StatelessWidget {
 }
 
 class _PitBox extends StatelessWidget {
-  const _PitBox({required this.count, required this.canTap, required this.onTap});
+  const _PitBox({super.key, required this.count, required this.canTap, required this.onTap, required this.highlight});
   final int count;
   final bool canTap;
+  final bool highlight;
   final VoidCallback? onTap;
 
   @override
@@ -908,8 +1006,8 @@ class _PitBox extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: c.glass2,
-          border: Border.all(color: canTap ? c.cross : c.edge),
+          color: highlight ? c.cross.withValues(alpha: 0.25) : c.glass2,
+          border: Border.all(color: canTap || highlight ? c.cross : c.edge),
         ),
         child: Center(child: Text('$count', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
       ),
@@ -941,7 +1039,10 @@ class _BattleshipView extends StatelessWidget {
       }
     }
     final myHits = Set<int>.from(((myBoard['hits'] as List?) ?? []).map((e) => (e as num).toInt()));
-    final myTurn = state['turn'] == me && state['winner'] == null;
+    final myShots = Set<int>.from((myBoard['shots'] as List?) ?? const []);
+    final myTurn = state['turn'] == me && state['winner'] == null && state['draw'] != true;
+    final last = state['lastShot'] as Map?;
+    final lastByMe = last?['by'] == me;
 
     return Column(
       children: [
@@ -957,12 +1058,13 @@ class _BattleshipView extends StatelessWidget {
               final hit = oppHits.contains(idx);
               final shot = oppShots.contains(idx);
               return GestureDetector(
+                key: ValueKey('battleship-$idx'),
                 onTap: myTurn && !shot ? () => onMove({'cell': idx}) : null,
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(6),
                     color: hit ? c.ember.withValues(alpha: 0.65) : (shot ? c.glass : c.tide.withValues(alpha: 0.16)),
-                    border: Border.all(color: c.edge),
+                    border: Border.all(color: lastByMe && last?['cell'] == idx ? c.ink : c.edge),
                   ),
                   child: Center(child: Text(hit ? '✕' : (shot ? '•' : ''), style: const TextStyle(fontWeight: FontWeight.w800))),
                 ),
@@ -971,7 +1073,31 @@ class _BattleshipView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        if (last != null) Text('Last shot: ${last['result']}'),
         Text('Your Fleet: ${myShips.length - myHits.length} cells intact', style: TextStyle(fontSize: 12, color: c.ink3)),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 170),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: GridView.builder(
+              padding: EdgeInsets.zero,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 7, crossAxisSpacing: 2, mainAxisSpacing: 2,
+              ),
+              itemCount: 49,
+              itemBuilder: (_, i) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: myHits.contains(i) ? c.ember : (myShips.contains(i) ? c.tide : c.glass2),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Center(child: Text(myHits.contains(i) ? 'X' : (myShots.contains(i) ? '•' : ''),
+                  style: const TextStyle(fontSize: 11))),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

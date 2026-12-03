@@ -5,6 +5,7 @@ import {
   PONG,
   battleshipEngine,
   checkersEngine,
+  checkersLegalMoves,
   chessEngine,
   connect4Engine,
   createPong,
@@ -14,10 +15,13 @@ import {
   mancalaEngine,
   redactBattleship,
   reversiEngine,
+  reversiLegalMoves,
   setPongDir,
   stepPong,
   ticTacToeEngine,
   type BattleshipState,
+  type CheckersState,
+  type ReversiState,
   type Engine,
   type GameInviteDTO,
   type GameSnapshot,
@@ -95,6 +99,23 @@ const moveSchemas = {
   battleship: z.object({ cell: z.number().int().min(0).max(48) }),
 } as const;
 
+function boardState(s: Session, viewerIdx: PlayerIdx) {
+  switch (s.type) {
+    case 'battleship':
+      return redactBattleship(s.state as BattleshipState, viewerIdx);
+    case 'reversi': {
+      const state = s.state as ReversiState;
+      return { ...state, legalCells: s.status === 'playing' ? reversiLegalMoves(state.board, state.turn) : [] };
+    }
+    case 'checkers': {
+      const state = s.state as CheckersState;
+      return { ...state, legalMoves: s.status === 'playing' ? checkersLegalMoves(state) : [] };
+    }
+    default:
+      return s.state;
+  }
+}
+
 const snapshotFor = (s: Session, viewerIdx: PlayerIdx): GameSnapshot =>
   ({
     type: s.type,
@@ -102,7 +123,7 @@ const snapshotFor = (s: Session, viewerIdx: PlayerIdx): GameSnapshot =>
     startedAt: s.startedAt,
     round: s.round,
     status: s.status,
-    state: s.type === 'battleship' ? redactBattleship(s.state as BattleshipState, viewerIdx) : s.state,
+    state: boardState(s, viewerIdx),
   }) as GameSnapshot;
 
 function broadcastState(pairId: string, s: Session) {

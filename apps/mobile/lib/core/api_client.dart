@@ -54,7 +54,17 @@ class ApiClient {
               !path.contains('/auth/refresh') &&
               !path.contains('/auth/login') &&
               !path.contains('/auth/register')) {
-            final ok = await refreshTokens();
+            bool ok;
+            try {
+              ok = await refreshTokens();
+            } on DioException catch (refreshError) {
+              // An offline refresh is not proof that the session expired.
+              handler.next(refreshError);
+              return;
+            } catch (_) {
+              handler.next(err);
+              return;
+            }
             if (ok) {
               final req = err.requestOptions;
               req.extra['_retried'] = true;
@@ -85,11 +95,13 @@ class ApiClient {
     } catch (_) {
       _accessToken = null;
       _refreshToken = null;
-      await _storage.deleteAll().catchError((_) {});
+      // A slow or unavailable Keystore must not erase saved credentials.
+      rethrow;
     }
   }
 
-  static bool get hasSession => _accessToken != null && _accessToken!.isNotEmpty;
+  static bool get hasSession =>
+      (_accessToken?.isNotEmpty ?? false) || (_refreshToken?.isNotEmpty ?? false);
 
   static Future<void> saveTokens(Map<String, dynamic>? tokens) async {
     if (tokens == null) return;
@@ -128,8 +140,10 @@ class ApiClient {
       final tokens = res.data?['tokens'] as Map<String, dynamic>?;
       await saveTokens(tokens);
       return tokens != null;
-    } catch (_) {
-      return false;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 401 || status == 403) return false;
+      rethrow;
     }
   }
 
@@ -149,12 +163,21 @@ class ApiClient {
           throw ApiError(data['message'] as String, statusCode: e.response?.statusCode);
         }
       }
-      if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.connectionError) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError) {
         throw ApiError('Could not reach Pairzee servers. Check your connection.');
       }
-      throw ApiError(e.message ?? 'Network request failed', statusCode: e.response?.statusCode);
+      final status = e.response?.statusCode;
+      throw ApiError(
+        status != null && status >= 500
+            ? 'Pairzee is temporarily unavailable. Please try again.'
+            : 'Could not complete the request. Please try again.',
+        statusCode: status,
+      );
     }
-    throw ApiError(e.toString());
+    throw ApiError('Something went wrong. Please try again.');
   }
 
   static Future<Map<String, dynamic>> _get(String path, {Map<String, dynamic>? query}) async {

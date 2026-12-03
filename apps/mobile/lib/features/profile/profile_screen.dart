@@ -322,10 +322,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             children: [
                               Icon(Icons.location_on_rounded, size: 14, color: c.ember),
                               const SizedBox(width: 4),
-                              Text(
+                              Flexible(child: Text(
                                 u.city.isNotEmpty ? '${u.city}${u.lat != null ? ' · GPS enabled' : ''}' : 'GPS location active',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: c.ink2, fontSize: 12, fontWeight: FontWeight.w600),
-                              ),
+                              )),
                             ],
                           ),
                         ),

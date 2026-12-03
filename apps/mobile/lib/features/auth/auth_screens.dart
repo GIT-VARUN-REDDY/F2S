@@ -58,6 +58,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -71,6 +72,7 @@ class _AuthScreenState extends State<AuthScreen> {
       }
       if (_isSignup) {
         final res = await ApiClient.register(_nameCtrl.text, _emailCtrl.text, _passCtrl.text, ref: _refCtrl.text);
+        if (!mounted) return;
         if (res['requiresVerification'] == true) {
           setState(() {
             _verifying = true;
@@ -84,6 +86,7 @@ class _AuthScreenState extends State<AuthScreen> {
         await widget.appState.refreshSession();
       }
     } on ApiError catch (e) {
+      if (!mounted) return;
       if (e.code == 'EMAIL_UNVERIFIED') {
         setState(() {
           _verifying = true;
@@ -93,7 +96,7 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() => _error = e.message);
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -123,20 +126,20 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _forgotPassword() async {
-    final ctrl = TextEditingController(text: _emailCtrl.text);
+    var email = _emailCtrl.text;
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Reset password'),
-        content: TextField(controller: ctrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+        content: TextFormField(initialValue: email, onChanged: (value) => email = value, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, '__token__'), child: const Text('Have a token?')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Send link')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, email), child: const Text('Send link')),
         ],
       ),
     );
-    ctrl.dispose();
+    if (!mounted) return;
     if (res == '__token__') {
       await _resetWithTokenDialog();
       return;
@@ -151,18 +154,19 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _resetWithTokenDialog() async {
-    final tokCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
+    var token = '';
+    var password = '';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Enter reset token'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: tokCtrl, decoration: const InputDecoration(labelText: 'Reset token')),
+            TextField(onChanged: (value) => token = value, decoration: const InputDecoration(labelText: 'Reset token')),
             const SizedBox(height: 10),
-            TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
+            TextField(onChanged: (value) => password = value, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
           ],
         ),
         actions: [
@@ -171,16 +175,14 @@ class _AuthScreenState extends State<AuthScreen> {
         ],
       ),
     );
-    if (ok == true && tokCtrl.text.trim().isNotEmpty && passCtrl.text.isNotEmpty) {
+    if (mounted && ok == true && token.trim().isNotEmpty && password.isNotEmpty) {
       try {
-        final msg = await ApiClient.resetPassword(tokCtrl.text, passCtrl.text);
+        final msg = await ApiClient.resetPassword(token.trim(), password);
         if (mounted) setState(() => _info = msg);
       } catch (e) {
         if (mounted) setState(() => _error = e.toString());
       }
     }
-    tokCtrl.dispose();
-    passCtrl.dispose();
   }
 
   Future<void> _editServerDialog() async {
@@ -227,6 +229,13 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
+    InputDecoration field(String label, {Widget? suffix}) => InputDecoration(
+      labelText: label,
+      labelStyle: TextStyle(color: c.ink2, fontWeight: FontWeight.w600),
+      floatingLabelStyle: TextStyle(color: c.ink),
+      suffixIcon: suffix,
+      suffixIconColor: c.ink2,
+    );
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -322,29 +331,30 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ] else ...[
                       if (_isSignup) ...[
-                        TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'First name')),
+                        TextField(controller: _nameCtrl, decoration: field('First name')),
                         const SizedBox(height: 12),
                       ],
                       TextField(
                         controller: _emailCtrl,
                         keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(labelText: 'Email'),
+                        decoration: field('Email'),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _passCtrl,
                         obscureText: _obscure,
-                        decoration: InputDecoration(
-                          labelText: 'Password',
-                          suffixIcon: IconButton(
-                            icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
+                        decoration: field(
+                          'Password',
+                          suffix: IconButton(
+                            tooltip: _obscure ? 'Show password' : 'Hide password',
+                            icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20, color: c.ink2),
                             onPressed: () => setState(() => _obscure = !_obscure),
                           ),
                         ),
                       ),
                       if (_isSignup) ...[
                         const SizedBox(height: 12),
-                        TextField(controller: _refCtrl, decoration: const InputDecoration(labelText: 'Invite code (optional)')),
+                        TextField(controller: _refCtrl, decoration: field('Invite code (optional)')),
                       ] else ...[
                         Align(
                           alignment: Alignment.centerRight,

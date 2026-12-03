@@ -1,0 +1,75 @@
+name: Pairzee Android QA
+on:
+  push:
+    branches: ['dot/pairzee-android-combined']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 10s --health-timeout 5s --health-retries 8
+    env:
+      PAIRZEE_TEST_MONGO: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w @f2s/api
+      - run: npm run build -w @f2s/api
+      - run: node --import tsx --test apps/api/test/*.test.ts
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install the pinned Flutter SDK and Android components
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter --no-version-check pub get
+      - run: dart analyze --no-fatal-warnings
+      - run: flutter --no-version-check test --no-pub
+      - name: Build and verify the local-backend APK
+        run: |
+          flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/app/outputs/flutter-apk/app-debug.apk
+          mkdir -p qa-output
+          cp build/app/outputs/flutter-apk/app-debug.apk qa-output/Pairzee-Android-QA.apk
+          (cd qa-output; sha256sum Pairzee-Android-QA.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-Android-QA
+          path: apps/mobile/qa-output/
+          if-no-files-found: error
+          retention-days: 14

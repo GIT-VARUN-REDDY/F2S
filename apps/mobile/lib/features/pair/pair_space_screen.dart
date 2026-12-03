@@ -143,7 +143,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
       return Padding(
         padding: const EdgeInsets.all(20),
         child: Center(
-          child: LiquidGlassCard(
+          child: SingleChildScrollView(
+            child: LiquidGlassCard(
             strong: true,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -181,6 +182,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 ],
               ],
             ),
+          ),
           ),
         ),
       );

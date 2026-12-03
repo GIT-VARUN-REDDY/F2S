@@ -10,9 +10,12 @@ import 'push_service.dart';
 import 'security_guard.dart';
 
 class AppState extends ChangeNotifier {
-  AppState() {
+  AppState({Future<UserMe?> Function()? loadCurrentUser})
+      : _loadCurrentUser = loadCurrentUser ?? ApiClient.me {
     PushService.onTapRoute = handleNotificationRoute;
   }
+
+  final Future<UserMe?> Function() _loadCurrentUser;
 
   bool booted = false;
   ThemeMode themeMode = ThemeMode.light;
@@ -33,6 +36,8 @@ class AppState extends ChangeNotifier {
 
   io.Socket? socket;
   bool socketConnected = false;
+  Future<void>? _socketOpening;
+  int _socketGeneration = 0;
   Timer? _heartbeatTimer;
 
   String get currentRouteLabel {
@@ -75,6 +80,13 @@ class AppState extends ChangeNotifier {
   final _boardClearCtrl = StreamController<void>.broadcast();
   final _watchCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _callIncomingCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  Map<String, dynamic>? _pendingIncomingCall;
+  Map<String, dynamic>? takeIncomingCall() {
+    final pending = _pendingIncomingCall;
+    _pendingIncomingCall = null;
+    return pending;
+  }
+
   final _callAcceptedCtrl = StreamController<void>.broadcast();
   final _callEndedCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _callSignalCtrl = StreamController<Map<String, dynamic>>.broadcast();
@@ -103,47 +115,46 @@ class AppState extends ChangeNotifier {
 
   static const _cachedUserKey = 'pairzee.cached_user';
 
+  bool recoveringSession = false;
+  String? sessionError;
+  Future<void>? _refreshInProgress;
+
   Future<void> boot() async {
+    UserMe? cached;
+    sessionError = null;
+    booted = false;
+    notifyListeners();
     try {
-      final prefs = await SharedPreferences.getInstance().timeout(const Duration(milliseconds: 300));
-      final t = prefs.getString('pairzee.theme_mode');
-      themeMode = t == 'dark' ? ThemeMode.dark : ThemeMode.light;
+      final prefs = await SharedPreferences.getInstance();
+      themeMode = prefs.getString('pairzee.theme_mode') == 'dark'
+          ? ThemeMode.dark
+          : ThemeMode.light;
       final raw = prefs.getString(_cachedUserKey);
       if (raw != null && raw.isNotEmpty) {
         try {
-          user = UserMe.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-          if (user?.pairId != null && activeTab == 0) activeTab = 1;
-        } catch (_) {}
+          cached = UserMe.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        } catch (_) {
+          // A bad cache must not prevent a valid session from being restored.
+        }
+      }
+      await AppConfig.load();
+      securityReport = await SecurityGuard.verifyAppIntegrity();
+      if (!securityReport!.passed) return;
+      await ApiClient.loadTokens();
+      if (ApiClient.hasSession) {
+        user = cached;
+        if (cached?.pairId != null && activeTab == 0) activeTab = 1;
+        recoveringSession = true;
       }
     } catch (_) {
-      // Never block opening frame if storage is slow.
+      sessionError = 'Could not open your saved session. Please try again.';
     } finally {
       booted = true;
       notifyListeners();
     }
-
-    // Load Keystore tokens, integrity check, FCM, and live session in the background.
-    unawaited(_backgroundBoot());
-  }
-
-  Future<void> _backgroundBoot() async {
-    await AppConfig.load().catchError((_) {});
-    await ApiClient.loadTokens();
-    final sec = await SecurityGuard.verifyAppIntegrity();
-    securityReport = sec;
-    if (!sec.passed) {
-      notifyListeners();
-      return;
-    }
+    if (securityReport?.passed != true || sessionError != null) return;
     unawaited(PushService.init());
-    if (ApiClient.hasSession) {
-      await refreshSession();
-    } else if (user != null) {
-      // Cached user existed but Keystore has no valid token -> return cleanly to Auth.
-      user = null;
-      pair = null;
-      notifyListeners();
-    }
+    if (recoveringSession) await refreshSession();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -152,33 +163,61 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshSession() async {
+  Future<void> refreshSession() =>
+      _refreshInProgress ??= _refreshSession().whenComplete(() => _refreshInProgress = null);
+
+  Future<void> _refreshSession() async {
+    recoveringSession = true;
+    sessionError = null;
+    notifyListeners();
     try {
-      final me = await ApiClient.me();
+      final me = await _loadCurrentUser();
       user = me;
-      final prefs = await SharedPreferences.getInstance();
-      if (me != null) {
-        await prefs.setString(_cachedUserKey, jsonEncode(me.toCacheJson()));
-        unawaited(PushService.syncTokenWithApi());
-        await Future.wait([
-          loadPair(),
-          loadNotifications(),
-        ]);
-        if (me.pairId != null && activeTab == 0) {
-          activeTab = 1;
-        }
-        _startHeartbeat();
-        await connectSocket();
+      if (me == null) {
+        await _discardExpiredSession();
       } else {
-        await prefs.remove(_cachedUserKey);
-        disconnectSocket();
+        recoveringSession = false;
+        notifyListeners();
+        // A preferences write failure should not make a valid API session fail.
+        unawaited(SharedPreferences.getInstance()
+            .then((prefs) => prefs.setString(_cachedUserKey, jsonEncode(me.toCacheJson())))
+            .then<void>((_) {}, onError: (Object _) {}));
+        unawaited(PushService.syncTokenWithApi());
+        await Future.wait([loadPair(), loadNotifications()]);
+        if (user?.id != me.id) return;
+        if (me.pairId != null && activeTab == 0) activeTab = 1;
+        await connectSocket();
+        _startHeartbeat();
+      }
+    } on ApiError catch (error) {
+      if (error.statusCode == 401) {
+        await _discardExpiredSession();
+      } else {
+        sessionError = 'Could not reconnect to Pairzee. Check your connection and try again.';
       }
     } catch (_) {
-      user = null;
-      pair = null;
-      disconnectSocket();
+      sessionError = 'Could not reconnect to Pairzee. Check your connection and try again.';
+    } finally {
+      recoveringSession = false;
+      notifyListeners();
     }
-    notifyListeners();
+  }
+
+  Future<void> _discardExpiredSession() async {
+    user = null;
+    pair = null;
+    notifications = const [];
+    unreadNotifs = 0;
+    unreadChat = 0;
+    chatSheetOpen = false;
+    activeTab = 0;
+    pairSubTab = 0;
+    disconnectSocket();
+    await ApiClient.clearTokens().catchError((_) {});
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedUserKey);
+    } catch (_) {}
   }
 
   Future<void> loadPair() async {
@@ -268,36 +307,66 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> connectSocket() async {
-    if (user == null || socket != null) return;
+  Future<void> connectSocket() {
+    if (user == null || socketConnected || socket?.active == true) return Future.value();
+    return _socketOpening ??= _connectSocket().whenComplete(() => _socketOpening = null);
+  }
+
+  Future<void> _connectSocket() async {
+    final generation = _socketGeneration;
     try {
       final token = await ApiClient.socketToken();
-      if (token.isEmpty) return;
+      if (token.isEmpty || generation != _socketGeneration || user == null) return;
+      final existing = socket;
+      if (existing != null) {
+        existing.auth = {'token': token};
+        existing.connect();
+        return;
+      }
 
       final s = io.io(
         AppConfig.apiUrl,
         io.OptionBuilder()
             .setTransports(['websocket'])
+            .disableAutoConnect()
+            .enableForceNew()
             .setAuth({'token': token})
             .enableReconnection()
             .setReconnectionDelayMax(5000)
             .build(),
       );
 
+      var refreshingSocketToken = false;
+      var rejectedHandshakeRetries = 0;
       s.onConnect((_) {
+        if (socket != s) return;
+        rejectedHandshakeRetries = 0;
         socketConnected = true;
         s.emit('presence:ping');
         notifyListeners();
       });
       s.onDisconnect((_) {
+        if (socket != s) return;
         socketConnected = false;
         notifyListeners();
       });
       s.on('connect_error', (_) async {
+        if (socket != s || refreshingSocketToken) return;
+        final wasRejected = !s.active;
+        if (wasRejected && rejectedHandshakeRetries >= 2) return;
+        if (wasRejected) rejectedHandshakeRetries++;
+        refreshingSocketToken = true;
         try {
           final fresh = await ApiClient.socketToken();
+          if (socket != s || fresh.isEmpty) return;
           s.auth = {'token': fresh};
-        } catch (_) {}
+          // Socket.IO skips automatic retries after middleware rejects the handshake.
+          if (!s.active) s.connect();
+        } catch (_) {
+          // The game screen keeps a visible manual retry while disconnected.
+        } finally {
+          refreshingSocketToken = false;
+        }
       });
 
       s.on('presence:update', (raw) {
@@ -348,6 +417,7 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('pair:ended', (_) {
+        _pendingIncomingCall = null;
         pair = null;
         if (user != null) {
           user = UserMe(
@@ -476,10 +546,14 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('call:incoming', (raw) {
-        if (raw is Map<String, dynamic>) _callIncomingCtrl.add(raw);
+        if (raw is Map<String, dynamic>) {
+          _pendingIncomingCall = raw;
+          _callIncomingCtrl.add(raw);
+        }
       });
       s.on('call:accepted', (_) => _callAcceptedCtrl.add(null));
       s.on('call:ended', (raw) {
+        _pendingIncomingCall = null;
         if (raw is Map<String, dynamic>) _callEndedCtrl.add(raw);
       });
       s.on('call:signal', (raw) {
@@ -490,18 +564,22 @@ class AppState extends ChangeNotifier {
       });
 
       socket = s;
+      s.connect();
     } catch (_) {}
   }
 
   void disconnectSocket() {
+    _socketGeneration++;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
-    socket?.dispose();
+    final old = socket;
     socket = null;
     socketConnected = false;
+    old?.dispose();
   }
 
   Future<void> logout() async {
+    _pendingIncomingCall = null;
     disconnectSocket();
     await ApiClient.logout(fcmToken: PushService.currentToken);
     user = null;
@@ -516,6 +594,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> deleteAccount(String? password) async {
+    _pendingIncomingCall = null;
     await ApiClient.deleteAccount(password);
     disconnectSocket();
     user = null;

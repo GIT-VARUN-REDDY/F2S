@@ -123,12 +123,12 @@ class PairzeeColors {
 
 ThemeData buildPairzeeTheme(Brightness brightness) {
   final c = brightness == Brightness.dark ? PairzeeColors.dark : PairzeeColors.light;
-  final base = brightness == Brightness.dark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
+  final base = ThemeData(brightness: brightness, useMaterial3: true, fontFamily: 'Roboto');
   final bodyTheme = base.textTheme.apply(
     bodyColor: c.ink,
     displayColor: c.ink,
   );
-  final displayStyle = TextStyle(color: c.ink, fontWeight: FontWeight.w800);
+  final displayStyle = bodyTheme.titleLarge!.copyWith(color: c.ink, fontWeight: FontWeight.w800);
 
   return base.copyWith(
     scaffoldBackgroundColor: c.bg,
@@ -169,7 +169,7 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
         side: BorderSide(color: c.edge, width: 1.0),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        textStyle: bodyTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600, fontSize: 14),
       ),
     ),
     switchTheme: SwitchThemeData(
@@ -243,22 +243,22 @@ class _SpringTapState extends State<SpringTap> {
 
   @override
   Widget build(BuildContext context) {
+    final tap = widget.enabled ? widget.onTap : null;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: widget.enabled && widget.onTap != null ? (_) => setState(() => _down = true) : null,
-      onTapUp: widget.enabled && widget.onTap != null
-          ? (_) {
-              setState(() => _down = false);
-              HapticFeedback.selectionClick();
-              widget.onTap?.call();
-            }
-          : null,
+      onTap: tap == null ? null : () {
+        HapticFeedback.selectionClick();
+        tap();
+      },
+      onTapDown: tap == null ? null : (_) => setState(() => _down = true),
+      onTapUp: tap == null ? null : (_) => setState(() => _down = false),
       onTapCancel: () {
         if (_down) setState(() => _down = false);
       },
       child: AnimatedScale(
-        scale: _down ? 0.96 : 1.0,
-        duration: const Duration(milliseconds: 70),
+        scale: _down && !reduceMotion ? 0.96 : 1.0,
+        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 70),
         curve: const Cubic(0.22, 1, 0.36, 1),
         child: widget.child,
       ),
@@ -290,16 +290,17 @@ class _LiquidBackdropState extends State<LiquidBackdrop> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Stack(
       children: [
         Positioned.fill(
           child: RepaintBoundary(
             child: AnimatedBuilder(
-              animation: _ctrl,
+              animation: reduceMotion ? const AlwaysStoppedAnimation(0.0) : _ctrl,
               builder: (_, __) => CustomPaint(
                 isComplex: true,
-                willChange: true,
-                painter: _BackdropPainter(c: c, t: _ctrl.value * math.pi * 2),
+                willChange: !reduceMotion,
+                painter: _BackdropPainter(c: c, t: reduceMotion ? 0 : _ctrl.value * math.pi * 2),
               ),
             ),
           ),
@@ -460,7 +461,7 @@ class LiquidGlassCard extends StatelessWidget {
           width: 1.1,
         ),
       ),
-      child: child,
+      child: Material(type: MaterialType.transparency, child: child),
     );
 
     if (onTap != null) {
@@ -843,6 +844,16 @@ class PairzeeLogo extends StatelessWidget {
           'assets/pairzee-mark.png',
           height: height,
           fit: BoxFit.contain,
+          frameBuilder: (context, child, frame, synchronous) {
+            if (synchronous || frame != null) return child;
+            return SizedBox(
+              width: height,
+              height: height,
+              child: Center(child: Text('P', style: TextStyle(
+                fontWeight: FontWeight.w800, color: c.ember, fontSize: height * 0.82,
+              ))),
+            );
+          },
           errorBuilder: (_, __, ___) => Container(
             width: height,
             height: height,

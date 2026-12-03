@@ -1,0 +1,18 @@
+# Pairzee Android combined QA
+
+This build combines the Android stability, nine-game, calling, and Watch Together patches. Its debug APK defaults to a matching local backend, not the public service. It has the same application ID as the live app but a test signing key. Use phones without a production install; do not uninstall a live copy to run this test.
+
+## Start the matching backend
+
+1. Check out `dot/pairzee-android-combined` on the test computer. Install Node 22 and Android platform tools (`adb`) and make sure Docker is running.
+2. Run `docker run --rm --name pairzee-qa-mongo -p 127.0.0.1:27017:27017 mongo:7` in another terminal. This creates a disposable database; do not use the live database.
+3. From the repo root, run `npm ci`, copy `.env.example` to `.env`, and run `node scripts/gen-secrets.mjs`. Put generated values in `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `WORKER_SHARED_SECRET`. Use `MONGODB_URI=mongodb://127.0.0.1:27017/pairzee_qa` and set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` to `test` unless testing photo uploads with a separate test Cloudinary account. Leave email, Redis, Google, and push credentials unset for the basic test.
+4. Run `npm run build -w @f2s/api` followed by `npm run start -w @f2s/api`. Confirm `http://127.0.0.1:4000/api/health` returns successfully. Use a trusted test computer and network; do not forward this port publicly.
+5. Download and unzip the **Pairzee-Android-QA** artifact from the review branch's GitHub Actions run. Connect both Android phones with USB debugging. Use `adb devices`, then run `adb -s SERIAL reverse tcp:4000 tcp:4000` and `adb -s SERIAL install Pairzee-Android-QA.apk` for each serial. Pair the two phones on the same Wi-Fi for the initial media test.
+
+## Check on both phones
+
+- Register different test accounts. Finish onboarding: only add photos with test Cloudinary credentials; use fictional profiles. Pair the accounts and check that the request, acceptance and Pair Space appear on both phones.
+- Open every game. Alternate at least one valid move from each side. Confirm the other phone displays the same board, turn, result and rematch. Try one invalid/out-of-turn move and reconnect after moving.
+- Make voice and video calls in both directions. Verify outgoing, incoming, accepted, permission, reconnect, and hangup screens. Record tap-to-first audio/video times in three runs. Check mic, camera, rotate, and speaker controls; try another network with a test TURN relay before assessing production.
+- Try a public, embeddable YouTube video on both phones. Confirm actual picture and sound, shared play/pause/seek, and resync after backgrounding or reconnecting. Check that a nonembeddable video reports a useful error. These checks require real devices and are not covered by the visual fixture.
