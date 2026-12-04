@@ -13,9 +13,11 @@ class AppState extends ChangeNotifier {
   AppState({
     Future<UserMe?> Function()? loadCurrentUser,
     Future<PairDto?> Function(String)? loadCurrentPair,
+    Future<UserMe> Function(String?)? saveMood,
     Future<({List<NotificationDto> items, int unread})> Function()? loadCurrentNotifications,
   }) : _loadCurrentUser = loadCurrentUser ?? ApiClient.me,
        _loadCurrentPair = loadCurrentPair ?? ApiClient.currentPair,
+       _saveMood = saveMood ?? ApiClient.setMood,
        _loadCurrentNotifications = loadCurrentNotifications ?? ApiClient.notifications {
     PushService.onTapRoute = handleNotificationRoute;
   }
@@ -23,6 +25,11 @@ class AppState extends ChangeNotifier {
   final Future<UserMe?> Function() _loadCurrentUser;
   final Future<PairDto?> Function(String) _loadCurrentPair;
   final Future<({List<NotificationDto> items, int unread})> Function() _loadCurrentNotifications;
+  final Future<UserMe> Function(String?) _saveMood;
+  int _partnerMoodRevision = 0;
+  bool moodSaving = false;
+  String? moodSaveError;
+
   int _pairRevision = 0;
   int _notificationRevision = 0;
   bool pairRefreshing = false;
@@ -87,6 +94,7 @@ class AppState extends ChangeNotifier {
     if (scope != _recentChatScope) {
       _recentChatScope = scope;
       _recentChat.clear();
+      unreadChat = 0;
     }
   }
 
@@ -101,6 +109,23 @@ class AppState extends ChangeNotifier {
     if (_recentChatScope?.$2 != message.pairId) return;
     _recentChat[message.id] = message;
     if (_recentChat.length > 200) _recentChat.remove(_recentChat.keys.first);
+  }
+
+  // Only new messages from our current partner can light the nav/chat badges.
+  void receiveChatMessage(ChatMessageDto message) {
+    _scopeChat();
+    final scope = _recentChatScope;
+    if (scope == null || scope.$2 != message.pairId) return;
+    final alreadyReceived = _recentChat.containsKey(message.id);
+    rememberChat(message);
+    _chatMsgCtrl.add(message);
+    if (!alreadyReceived &&
+        !chatSheetOpen &&
+        message.senderId != null &&
+        message.senderId != scope.$1) {
+      unreadChat += 1;
+      notifyListeners();
+    }
   }
 
   void forgetChat(String id) {
@@ -284,6 +309,7 @@ class AppState extends ChangeNotifier {
     if (changed) {
       _resetChatCache();
       unreadChat = 0;
+      chatSheetOpen = false;
       _pendingIncomingCall = null;
       pairSubTab = 0;
     }
@@ -305,6 +331,7 @@ class AppState extends ChangeNotifier {
     final account = user;
     if (account == null) return;
     final revision = ++_pairRevision;
+    final moodRevision = _partnerMoodRevision;
     final session = _socketGeneration;
     bool current() => user?.id == account.id && session == _socketGeneration && revision == _pairRevision;
     pairRefreshing = true;
@@ -312,7 +339,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final updated = await _loadCurrentPair(account.id);
-      if (current()) _applyPair(updated);
+      if (!current()) return;
+      final live = pair;
+      if (updated != null &&
+          live != null &&
+          moodRevision != _partnerMoodRevision &&
+          updated.id == live.id &&
+          updated.partner.id == live.partner.id) {
+        // The request may have read before a newer room event arrived.
+        final latestMood = live.partner.mood;
+        _applyPair(updated.copyWith(
+          partner: updated.partner.copyWith(
+            mood: latestMood,
+            clearMood: latestMood == null,
+          ),
+        ));
+      } else {
+        _applyPair(updated);
+      }
     } catch (_) {
       if (!current()) return;
       pairRefreshing = false;
@@ -359,6 +403,7 @@ class AppState extends ChangeNotifier {
   }
 
   void setChatOpen(bool open) {
+    _scopeChat();
     chatSheetOpen = open;
     if (open) unreadChat = 0;
     notifyListeners();
@@ -371,20 +416,51 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setMoodOptimistic(String? nextMood) async {
-    final cur = user;
-    if (cur == null) return;
-    final prevMood = cur.mood;
-    user = cur.withMood(nextMood);
+    final account = user;
+    if (account == null || moodSaving || account.mood == nextMood) return;
+    final session = _socketGeneration;
+    bool current() => user?.id == account.id && session == _socketGeneration;
+    moodSaving = true;
+    moodSaveError = null;
+    user = account.withMood(nextMood);
     notifyListeners();
     try {
-      final saved = await ApiClient.setMood(nextMood);
-      setUser(saved);
+      final saved = await _saveMood(nextMood);
+      // Only apply the mood; don't replace newer pair, profile or account state.
+      if (current()) setUser(user!.withMood(saved.mood));
     } catch (_) {
-      if (user != null) {
-        user = user!.withMood(prevMood);
+      if (current()) {
+        user = user!.withMood(account.mood);
+        moodSaveError = 'Could not update your mood. Try again.';
+      }
+    } finally {
+      if (current()) {
+        moodSaving = false;
         notifyListeners();
       }
     }
+  }
+
+  @visibleForTesting
+  void receivePartnerMood(Object? raw) {
+    final current = pair;
+    if (current == null ||
+        raw is! Map ||
+        raw['userId'] != current.partner.id ||
+        !raw.containsKey('mood')) {
+      return;
+    }
+    final mood = raw['mood'];
+    if (mood != null && mood is! String) return;
+    _partnerMoodRevision++;
+    if (mood == current.partner.mood) return;
+    pair = current.copyWith(
+      partner: current.partner.copyWith(
+        mood: mood as String?,
+        clearMood: mood == null,
+      ),
+    );
+    notifyListeners();
   }
 
   void handleNotificationRoute(String url, Map<String, dynamic> data) {
@@ -468,7 +544,7 @@ class AppState extends ChangeNotifier {
         socketConnected = true;
         s.emit('presence:ping');
         notifyListeners();
-        if (connectedBefore) unawaited(refreshPairSpace());
+        if (connectedBefore || pair != null) unawaited(refreshPairSpace());
         connectedBefore = true;
       });
       s.onDisconnect((_) {
@@ -504,11 +580,8 @@ class AppState extends ChangeNotifier {
         }
       });
 
-      s.on('mood:update', (raw) {
-        if (raw is Map && pair != null && raw['userId'] == pair!.partner.id) {
-          pair = pair!.copyWith(partner: pair!.partner.copyWith(mood: raw['mood'] as String?));
-          notifyListeners();
-        }
+      s.on('partner:mood', (raw) {
+        if (socket == s) receivePartnerMood(raw);
       });
 
       s.on('pair:started', (raw) {
@@ -569,14 +642,8 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('chat:message', (raw) {
-        if (raw is Map<String, dynamic>) {
-          final m = ChatMessageDto.fromJson(raw);
-          rememberChat(m);
-          _chatMsgCtrl.add(m);
-          if (!chatSheetOpen && m.senderId != null && m.senderId != user?.id) {
-            unreadChat += 1;
-            notifyListeners();
-          }
+        if (socket == s && raw is Map<String, dynamic>) {
+          receiveChatMessage(ChatMessageDto.fromJson(raw));
         }
       });
       s.on('chat:message:patch', (raw) {
@@ -655,6 +722,8 @@ class AppState extends ChangeNotifier {
 
   void disconnectSocket() {
     _socketGeneration++;
+    moodSaving = false;
+    moodSaveError = null;
     pairRefreshing = false;
     pairRefreshError = null;
     _heartbeatTimer?.cancel();
@@ -675,6 +744,7 @@ class AppState extends ChangeNotifier {
     notifications = const [];
     unreadNotifs = 0;
     unreadChat = 0;
+    chatSheetOpen = false;
     activeTab = 0;
     needsDiscoverTutorial = false;
     SharedPreferences.getInstance().then((p) => p.remove(_cachedUserKey));
@@ -691,6 +761,7 @@ class AppState extends ChangeNotifier {
     notifications = const [];
     unreadNotifs = 0;
     unreadChat = 0;
+    chatSheetOpen = false;
     activeTab = 0;
     needsDiscoverTutorial = false;
     SharedPreferences.getInstance().then((p) => p.remove(_cachedUserKey));
