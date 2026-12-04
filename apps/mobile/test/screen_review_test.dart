@@ -153,6 +153,15 @@ void main() {
     await tester.pump();
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     semantics.dispose();
+    state.receivePartnerMood({'userId': 'partner', 'mood': 'happy'});
+    await capture('08c-pair-space-partner-happy');
+    expect(find.text('Nila is feeling happy'), findsOneWidget);
+    state.receivePartnerMood({'userId': 'partner', 'mood': 'sad'});
+    await capture('08d-pair-space-partner-sad');
+    expect(find.text('Nila is feeling sad'), findsOneWidget);
+    state.receivePartnerMood({'userId': 'partner', 'mood': null});
+    await tester.pump();
+    expect(find.text('Nila is feeling sad'), findsNothing);
     state.setPairSubTab(2);
     await capture('09-pair-space-draw');
     state.setPairSubTab(3);
