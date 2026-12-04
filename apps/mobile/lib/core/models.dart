@@ -74,6 +74,26 @@ const kInterests = <InterestDef>[
 ];
 
 const kMoods = <MoodDef>[
+  MoodDef(id: 'happy', label: 'Happy', emoji: '😊'),
+  MoodDef(id: 'sad', label: 'Sad', emoji: '😔'),
+  MoodDef(id: 'calm', label: 'Calm', emoji: '😌'),
+  MoodDef(id: 'excited', label: 'Excited', emoji: '🤩'),
+  MoodDef(id: 'affectionate', label: 'Affectionate', emoji: '🥰'),
+  MoodDef(id: 'worried', label: 'Worried', emoji: '😟'),
+  MoodDef(id: 'tired', label: 'Tired', emoji: '😴'),
+];
+
+MoodDef? moodForId(String? id) {
+  for (final mood in kMoods) {
+    if (mood.id == id) return mood;
+  }
+  for (final mood in _legacyMoods) {
+    if (mood.id == id) return mood;
+  }
+  return null;
+}
+
+const _legacyMoods = <MoodDef>[
   MoodDef(id: 'chilling', label: 'Chilling', emoji: '🎧'),
   MoodDef(id: 'play', label: 'Want to play', emoji: '🎮'),
   MoodDef(id: 'chat', label: 'Up for a chat', emoji: '💬'),
@@ -330,7 +350,7 @@ class ProfileDto {
   final String? reaction; // 'wave' | 'heart' | null
   final String relation; // 'none' | 'sent' | 'received'
 
-  ProfileDto copyWith({String? reaction, String? relation, String? mood, bool? isOnline}) => ProfileDto(
+  ProfileDto copyWith({String? reaction, String? relation, String? mood, bool clearMood = false, bool? isOnline}) => ProfileDto(
         id: id,
         name: name,
         age: age,
@@ -344,7 +364,7 @@ class ProfileDto {
         isOnline: isOnline ?? this.isOnline,
         distanceKm: distanceKm,
         compat: compat,
-        mood: mood ?? this.mood,
+        mood: clearMood ? null : mood ?? this.mood,
         reaction: reaction ?? this.reaction,
         relation: relation ?? this.relation,
       );
