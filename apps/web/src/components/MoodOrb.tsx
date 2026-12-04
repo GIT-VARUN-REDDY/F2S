@@ -20,7 +20,7 @@ const DEFAULT_THEME: OrbTheme = {
   caption: 'Tap Mochi or pick a mood below',
 };
 
-const MOOD_THEMES: Record<MoodId, OrbTheme> = {
+const MOOD_THEMES: Partial<Record<MoodId, OrbTheme>> = {
   chilling: { face: 'curious', light: '#c5bdff', base: '#8170df', dark: '#3b286e', caption: 'Just vibing right now.' },
   play: { face: 'happy', light: '#fff4a8', base: '#edbb51', dark: '#986019', caption: 'Ready for a match!' },
   chat: { face: 'love', light: '#ffd1e6', base: '#ee82b4', dark: '#a12b61', caption: 'Always down to talk.' },
@@ -40,7 +40,7 @@ export function MoodOrb({ mood, onCycle }: { mood: MoodId | null; onCycle: (next
   const kickRef = useRef(0);
   const faceRefState = useRef<FaceStyle>('curious');
 
-  const theme = mood ? MOOD_THEMES[mood] : DEFAULT_THEME;
+  const theme = (mood ? MOOD_THEMES[mood] : undefined) ?? DEFAULT_THEME;
   faceRefState.current = theme.face;
 
   useEffect(() => {

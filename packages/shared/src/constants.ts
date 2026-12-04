@@ -85,10 +85,21 @@ export const MOODS = [
   { id: 'focus', label: 'Busy', emoji: '🎯' },
   { id: 'sleepy', label: 'Sleepy', emoji: '😴' },
 ] as const;
-export type MoodId = (typeof MOODS)[number]['id'];
-export const MOOD_IDS = MOODS.map((m) => m.id) as [MoodId, ...MoodId[]];
-export const MOOD_BY_ID: Record<string, (typeof MOODS)[number]> = Object.fromEntries(
-  MOODS.map((m) => [m.id, m]),
+// Keep accepting the original IDs for older apps and previously stored moods.
+export const EMOTIONAL_MOODS = [
+  { id: 'happy', label: 'Happy', emoji: '😊' },
+  { id: 'sad', label: 'Sad', emoji: '😔' },
+  { id: 'calm', label: 'Calm', emoji: '😌' },
+  { id: 'excited', label: 'Excited', emoji: '🤩' },
+  { id: 'affectionate', label: 'Affectionate', emoji: '🥰' },
+  { id: 'worried', label: 'Worried', emoji: '😟' },
+  { id: 'tired', label: 'Tired', emoji: '😴' },
+] as const;
+const ALL_MOODS = [...MOODS, ...EMOTIONAL_MOODS] as const;
+export type MoodId = (typeof ALL_MOODS)[number]['id'];
+export const MOOD_IDS = ALL_MOODS.map((m) => m.id) as [MoodId, ...MoodId[]];
+export const MOOD_BY_ID: Record<string, (typeof ALL_MOODS)[number]> = Object.fromEntries(
+  ALL_MOODS.map((m) => [m.id, m]),
 );
 
 export const ICEBREAKERS = [

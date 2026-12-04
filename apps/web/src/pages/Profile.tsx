@@ -240,6 +240,9 @@ function MoodPanel({ user }: { user: MeDTO }) {
         </h2>
         <p className="panel__lead">Shown on your card and to your pair. Tap Mochi or pick a mood, tap again to clear.</p>
         <div className="choice-row" role="group" aria-label="Mood">
+          {user.mood && !MOODS.some((m) => m.id === user.mood) && (
+            <Chip active onClick={() => void set(null)}>Clear current mood</Chip>
+          )}
           {MOODS.map((m) => (
             <Chip key={m.id} active={user.mood === m.id} onClick={() => void set(user.mood === m.id ? null : m.id)}>
               <span aria-hidden>{m.emoji}</span> {m.label}

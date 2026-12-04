@@ -1,12 +1,12 @@
 import { RevealImage } from '../ui/RevealImage';
 import { useState, type ReactNode } from 'react';
-import { GENDER_LABEL, INTERESTS, MOODS, type ProfileDTO } from '@f2s/shared';
+import { GENDER_LABEL, INTERESTS, MOOD_BY_ID, type ProfileDTO } from '@f2s/shared';
 import { cx } from '../lib/format';
 import { Icon } from '../ui/icons';
 import { Verified } from '../ui/kit';
 
 const interestOf = (id: string) => INTERESTS.find((i) => i.id === id);
-const moodOf = (id: string | null) => MOODS.find((m) => m.id === id);
+const moodOf = (id: string | null) => (id ? MOOD_BY_ID[id] : undefined);
 
 /** Match score as a small ring. The number is the meaning; the ring just makes it scannable. */
 export function MatchRing({ value }: { value: number }) {
