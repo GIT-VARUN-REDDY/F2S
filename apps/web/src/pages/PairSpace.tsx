@@ -1,6 +1,6 @@
 import { RevealImage } from '../ui/RevealImage';
 import { useEffect, useState } from 'react';
-import { EMOJI_BURSTS, MOODS } from '@f2s/shared';
+import { EMOJI_BURSTS, MOOD_BY_ID } from '@f2s/shared';
 import { endpoints } from '../lib/api';
 import { cx, daysTogether, plural } from '../lib/format';
 import { Link, navigate, useSearchParams } from '../lib/router';
@@ -121,7 +121,7 @@ export default function PairSpace() {
   /* ---------- paired ---------- */
   const partner = pair.partner;
   const first = partner.name.split(' ')[0]!;
-  const mood = MOODS.find((m) => m.id === partner.mood);
+  const mood = (partner.mood ? MOOD_BY_ID[partner.mood] : undefined);
   const { stats } = pair;
 
   const leave = async (alsoBlock: boolean) => {
