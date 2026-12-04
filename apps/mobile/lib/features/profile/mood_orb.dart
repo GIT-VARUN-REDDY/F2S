@@ -89,17 +89,23 @@ class PartnerMoodOrb extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = _moodOrbs[mood] ?? _defaultOrb;
     return ExcludeSemantics(
-      child: AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 280),
-        child: CustomPaint(
-          key: ValueKey(mood),
-          size: const Size.square(30),
-          painter: _MochiPainter(
-            theme: theme,
-            look: Offset.zero,
-            blinking: false,
+      child: SizedBox.square(
+        dimension: 30,
+        child: AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 280),
+          child: FittedBox(
+            key: ValueKey(mood),
+            child: CustomPaint(
+              // Scale the complete expression, including its fixed-size details.
+              size: const Size.square(126),
+              painter: _MochiPainter(
+                theme: theme,
+                look: Offset.zero,
+                blinking: false,
+              ),
+            ),
           ),
         ),
       ),
