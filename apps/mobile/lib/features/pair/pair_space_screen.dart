@@ -5,6 +5,7 @@ import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
 import '../notifications/notifications_sheet.dart';
+import '../profile/mood_orb.dart';
 import 'chat_sheet.dart';
 import 'games_hub.dart';
 import 'watch_tab.dart';
@@ -254,7 +255,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17, fontWeight: FontWeight.w800),
                             ),
                             Text(
-                              '${partnerMood != null ? '${partnerMood.emoji} ${partnerMood.label}' : (partner.isOnline ? 'Online now' : 'Offline')} · Day $daysTogether',
+                              '${partner.isOnline ? 'Online now' : 'Offline'} · Day $daysTogether',
                               style: TextStyle(fontSize: 12, color: c.ink3),
                             ),
                           ],
@@ -288,6 +289,23 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ),
                     ],
                   ),
+                  if (partnerMood != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        PartnerMoodOrb(mood: partner.mood),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            '$partnerFirst is feeling ${partnerMood.label.toLowerCase()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   // 3-column stats bar matching web PairSpace.tsx
                   Container(
