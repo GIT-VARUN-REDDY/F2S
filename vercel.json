@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "installCommand": "npm ci --include=dev",
-  "buildCommand": "npm run build -w @f2s/api && npm run build -w @f2s/web",
+  "buildCommand": "npm run build -w @f2s/api && VITE_WEB_API_SAME_ORIGIN=true VITE_API_URL=https://pairzee-api.onrender.com npm run build -w @f2s/web",
   "outputDirectory": "apps/web/dist",
   "functions": {
     "api/index.ts": {
@@ -12,8 +12,8 @@
   },
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "/api"
+      "source": "/api/:path+",
+      "destination": "https://pairzee-api.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/|assets/|.*\\..*).*)",
@@ -21,6 +21,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/api/:path+",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
     {
       "source": "/(.*)",
       "headers": [
