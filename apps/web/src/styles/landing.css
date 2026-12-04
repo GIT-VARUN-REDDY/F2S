@@ -736,16 +736,11 @@ Loading library
   }
 }
 
-/* CTAs whose label depends on the session stay invisible until /auth/me answers, so they never flip. */
-.hero__cta,
-.hero__note,
-.cta .btn {
+/* Only the personalized welcome note waits for the session, not the links. */
+.hero__note {
   transition: opacity var(--dur-2) var(--ease);
 }
 
-.hero__cta.is-pending,
-.hero__note.is-pending,
-.cta.is-pending .btn {
+.hero__note.is-pending {
   opacity: 0;
-  pointer-events: none;
 }

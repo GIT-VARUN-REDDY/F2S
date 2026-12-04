@@ -152,7 +152,7 @@ export default function Landing() {
             <p className="hero__lead">
               Pairzee pairs you with someone real, then opens a private space for the two of you: games, a shared browser, a whiteboard, watch parties, chat and calls.
             </p>
-            <div className={cx('hero__cta', pending && 'is-pending')}>
+            <div className="hero__cta">
               <Link to={primary.to} className="btn btn--primary btn--lg">
                 {primary.label}
               </Link>
@@ -246,7 +246,7 @@ export default function Landing() {
 
       <section className="section" aria-labelledby="cta-title">
         <div className="container">
-          <div className={cx('cta glass glass--xl', pending && 'is-pending')}>
+          <div className="cta glass glass--xl">
             <h2 id="cta-title">{user ? (pair ? 'Your pair is waiting.' : 'Ready to meet your pair?') : 'Your pair is out there.'}</h2>
             <p>{user ? 'Jump back in and make something happen.' : 'Create your profile in two minutes and start meeting people who are ready to pair.'}</p>
             <div className="cta__actions">
