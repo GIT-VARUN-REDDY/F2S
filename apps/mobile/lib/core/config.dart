@@ -17,7 +17,7 @@ class AppConfig {
   /// SHA-256 of the official Pairzee release APK signing certificate.
   static const String expectedCertSha256 = String.fromEnvironment(
     'EXPECTED_CERT_SHA256',
-    defaultValue: '70946e32be811c127dc7706acf2cfd685eaf67773d099ba83fe525ce54d91986',
+    defaultValue: '1746da72c6d7126763ee08d138491d4a942393b30c98a6f4f5f6d483fd518a29',
   );
 
   static const String _retiredPairzeeApiUrl = 'https://f2s-3xfa.onrender.com';
