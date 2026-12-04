@@ -202,6 +202,10 @@ body {
   display: none;
 }
 
+.nav__brand .logo__word {
+  translate: 0 -3px;
+}
+
 .nav__brand .logo__mark {
   translate: 2px -4px;
 }
