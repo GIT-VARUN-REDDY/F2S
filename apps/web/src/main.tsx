@@ -5,27 +5,20 @@ import './styles/ui.css';
 import './styles/shell.css';
 import './styles/landing.css';
 import './styles/auth.css';
-import './styles/discover.css';
-import './styles/profile.css';
-import './styles/pair.css';
 import './styles/motion.css';
 import App from './App';
-import { registerServiceWorker } from './lib/push';
-import { AuthProvider, captureReferral } from './state/auth';
-import { LiveProvider } from './state/live';
-import { ToastProvider } from './state/toast';
 
-captureReferral();
-void registerServiceWorker();
+// Ask the old Pairzee worker to update to its retirement script without
+// registering a service worker for anyone visiting the download site anew.
+if ('serviceWorker' in navigator) {
+  void navigator.serviceWorker.getRegistration()
+    .then((registration) => {
+      const worker = registration?.active ?? registration?.waiting ?? registration?.installing;
+      if (worker && new URL(worker.scriptURL).pathname === '/sw.js') return registration?.update();
+    })
+    .catch(() => undefined);
+}
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ToastProvider>
-      <AuthProvider>
-        <LiveProvider>
-          <App />
-        </LiveProvider>
-      </AuthProvider>
-    </ToastProvider>
-  </StrictMode>,
+  <StrictMode><App /></StrictMode>,
 );

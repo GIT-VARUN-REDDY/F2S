@@ -1,10 +1,7 @@
 import { RevealImage } from '../ui/RevealImage';
-import { useAuth } from '../state/auth';
-import { useLive } from '../state/live';
-import { Link } from '../lib/router';
+import { APK_URL } from '../lib/download';
 import { useSeo } from '../lib/seo';
 import { Icon, type IconName } from '../ui/icons';
-import { cx } from '../lib/format';
 
 interface Feature {
   icon: IconName;
@@ -40,7 +37,7 @@ const GROUPS: FeatureGroup[] = [
       { icon: 'bell', title: 'Requests land in your bell', text: 'Pair requests arrive live. Accept or decline right from the notification panel.' },
       { icon: 'smile', title: 'Icebreakers', text: 'Attach a note or pick a prompt, so the first hello is easy.' },
       { icon: 'link', title: 'One pair at a time', text: 'While you are paired, your Pair Space is unlocked and new requests wait.' },
-      { icon: 'clock', title: 'Mood and online status', text: 'Let your pair know if you are up for games, a chat or a movie.' },
+      { icon: 'clock', title: 'Mood and online status', text: 'Share how you’re feeling with your pair.' },
       { icon: 'share', title: 'Invite link', text: 'Bring someone you already know, and get a ping when they join.' },
       { icon: 'trophy', title: 'Shared stats', text: 'Games played, wins and streaks, tracked together.' },
     ],
@@ -53,7 +50,7 @@ const GROUPS: FeatureGroup[] = [
       { icon: 'gamepad', title: 'Two-player games', text: 'Tic-Tac-Toe, Connect 4, Chess and Pong, with instant rematches.' },
       { icon: 'play', title: 'Watch together', text: 'Paste a YouTube link and play, pause and seek in sync.' },
       { icon: 'pencil', title: 'Shared whiteboard', text: 'Sketch, doodle and plan on one canvas, live.' },
-      { icon: 'chat', title: 'Chat that follows you', text: 'A floating chat button appears only when you are paired. Photos, typing and read receipts included.' },
+      { icon: 'chat', title: 'Chat that follows you', text: 'Open chat from your Pair Space. Share photos, see when your pair is typing, and get read receipts.' },
       { icon: 'mic', title: 'Voice notes', text: 'Say it instead of typing it.' },
       { icon: 'video', title: 'Voice and video calls', text: 'Call from anywhere in your Pair Space without leaving the game.' },
       { icon: 'heart', title: 'Emoji bursts', text: 'Send a burst of hearts, fire or confetti across both screens.' },
@@ -68,7 +65,7 @@ const GROUPS: FeatureGroup[] = [
       { icon: 'moon', title: 'Do Not Disturb', text: 'Silence sounds and notifications without leaving.' },
       { icon: 'lock', title: 'Private by default', text: 'Only the two of you can open your Pair Space.' },
       { icon: 'sun', title: 'Light and dark themes', text: 'Pick whichever is easier on your eyes.' },
-      { icon: 'external', title: 'Install it, get pinged', text: 'Add Pairzee to your home screen and turn on push notifications.' },
+      { icon: 'external', title: 'Install it, get pinged', text: 'Install the Android beta and choose which notifications you allow in Android settings.' },
       { icon: 'trash', title: 'Delete any time', text: 'Remove your account and profile from Settings whenever you like.' },
     ],
   },
@@ -84,7 +81,7 @@ const STEPS = [
 const FAQ = [
   {
     q: 'What is Pairzee?',
-    a: 'Pairzee connects two real people. You find someone in Discover, send a pair request, and once they accept you both get a private Pair Space with games, a shared browser, a whiteboard, Watch Together, chat and calls.',
+    a: 'Pairzee connects two real people. You find someone in Discover, send a pair request, and once they accept you both get a private Pair Space with games, a whiteboard, Watch Together, chat and calls.',
   },
   {
     q: 'Who can see my profile?',
@@ -104,7 +101,7 @@ const FAQ = [
   },
   {
     q: 'Do calls and games work on my phone?',
-    a: 'Yes. Pairzee runs in any modern browser on phones, tablets and computers, and it can be installed to your home screen. Calls ask for microphone and camera permission the first time.',
+    a: 'Pairzee is available as an Android beta. Download the APK to find your pair, play games and call in the app. This site hosts the download and help pages.',
   },
 ];
 
@@ -118,23 +115,8 @@ const JSON_LD = {
   ],
 };
 
-const APK_URL =
-  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.2';
-
 export default function Landing() {
-  const { user, status } = useAuth();
-  const { pair } = useLive();
-  const pending = status === 'loading';
-
   useSeo({ path: '/', jsonLd: JSON_LD });
-
-  const primary = !user
-    ? { to: '/signup', label: 'Get started free' }
-    : !user.onboarded
-      ? { to: '/onboarding', label: 'Finish your profile' }
-      : pair
-        ? { to: '/pair', label: 'Open your Pair Space' }
-        : { to: '/discover', label: 'Find your pair' };
 
   return (
     <div className="landing">
@@ -150,28 +132,20 @@ export default function Landing() {
               <span>one real connection.</span>
             </h1>
             <p className="hero__lead">
-              Pairzee pairs you with someone real, then opens a private space for the two of you: games, a shared browser, a whiteboard, watch parties, chat and calls.
+              Pairzee pairs you with someone real, then opens a private space for the two of you: games, a whiteboard, watch parties, chat and calls.
             </p>
             <div className="hero__cta">
-              <Link to={primary.to} className="btn btn--primary btn--lg">
-                {primary.label}
-              </Link>
-              {user ? (
-                <Link to="/#features" className="hero__secondary">
-                  See what you can do
-                </Link>
-              ) : null}
               <a
                 href={APK_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn--glass btn--md hero__apk"
+                className="btn btn--primary btn--lg"
               >
                 <Icon name="download" />
-                Android beta (.apk)
+                Download Android beta (.apk)
               </a>
             </div>
-            <p className={cx('hero__note', pending && 'is-pending')}>{user ? `Welcome back, ${user.name.split(' ')[0]}.` : 'Free to join. 18 and over only.'}</p>
+            <p className="hero__note">Android only. Free to join in the app. Ages 18+.</p>
           </div>
         </div>
       </section>
@@ -247,13 +221,10 @@ export default function Landing() {
       <section className="section" aria-labelledby="cta-title">
         <div className="container">
           <div className="cta glass glass--xl">
-            <h2 id="cta-title">{user ? (pair ? 'Your pair is waiting.' : 'Ready to meet your pair?') : 'Your pair is out there.'}</h2>
-            <p>{user ? 'Jump back in and make something happen.' : 'Create your profile in two minutes and start meeting people who are ready to pair.'}</p>
+            <h2 id="cta-title">Your pair is out there.</h2>
+            <p>Download Pairzee for Android to create your profile and meet someone ready to pair.</p>
             <div className="cta__actions">
-              <Link to={primary.to} className="btn btn--primary btn--lg">
-                {primary.label}
-              </Link>
-              <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--glass btn--lg">
+              <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--primary btn--lg">
                 <Icon name="download" />
                 Get the Android beta
               </a>
