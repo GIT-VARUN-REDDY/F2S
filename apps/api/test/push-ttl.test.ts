@@ -32,7 +32,7 @@ test('native notification carries a stable identifier, bounds its lifetime and c
   assert.deepEqual(msg?.notification, {title: 'New Pairzee activity', body: 'Open Pairzee to view your notification.'});
   assert.equal(msg?.data.recipientId, 'intended-user');
   assert.equal(msg?.data.eventId, 'event');
-  assert.equal(msg?.data.type, 'pair_request');
+  assert.equal((msg?.data as Record<string, string> | undefined)?.type, 'pair_request');
   assert.equal(msg?.android.ttl, '25s');
   assert.equal(msg?.android.notification.visibility, 'PRIVATE');
   assert.equal(nativePushMessage('intended-user', 'fake-device', {...base, expiresAt: now - 1}, now), null);

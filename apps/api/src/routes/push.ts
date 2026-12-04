@@ -14,7 +14,11 @@ export const pushRouter = Router();
 const MAX_SUBSCRIPTIONS = 5;
 
 pushRouter.get('/key', (_req, res) => {
-  res.json({ publicKey: env.pushEnabled ? env.VAPID_PUBLIC_KEY : null, fcmEnabled: env.fcmEnabled });
+  res.json({
+    publicKey: env.pushEnabled ? env.VAPID_PUBLIC_KEY : null,
+    fcmEnabled: env.fcmEnabled,
+    offlineChatEnabled: Boolean(env.CHAT_OFFLINE_DELIVERY),
+  });
 });
 
 pushRouter.post(

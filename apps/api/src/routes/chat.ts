@@ -5,6 +5,7 @@ import { asyncHandler, badRequest } from '../lib/errors';
 import { activeChatPartner, alertQueuedChat, prepareChat, previewChatPage } from '../lib/chat-delivery';
 import { ownsPublicId } from '../lib/uploads';
 import { requireAuth, requirePaired } from '../middleware/auth';
+import { chatSendLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { emitToPair } from '../realtime/bus';
 
@@ -31,6 +32,7 @@ chatRouter.get(
 
 chatRouter.post(
   '/messages',
+  chatSendLimiter,
   validate(chatSendSchema),
   asyncHandler(async (req, res) => {
     const user = req.user!;

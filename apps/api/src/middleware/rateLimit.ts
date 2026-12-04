@@ -37,3 +37,5 @@ export const swipeLimiter = make(15 * 60_000, 200, 'Slow down on swiping for a m
 export const pushLimiter = make(15 * 60_000, 30, 'Too many notification registration updates.', { keyGenerator: keyByUserOrIp });
 export const adminLimiter = make(15 * 60_000, 60, 'Moderator rate limit reached.', { keyGenerator: keyByUserOrIp });
 export const reportLimiter = make(60 * 60_000, 20, 'Too many reports submitted.', { keyGenerator: keyByUserOrIp });
+
+export const chatSendLimiter = make(60_000, 45, 'Too many messages. Please slow down.', { keyGenerator: keyByUserOrIp });

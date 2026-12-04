@@ -33,9 +33,8 @@ queue.index({expiresAt: 1}, {expireAfterSeconds: 0});
 queue.index({pairId: 1, senderId: 1, clientId: 1}, {unique: true});
 queue.index({pairId: 1, removed: 1, _id: -1});
 const PreviewChatDelivery = model<Delivery>('ChatDeliveryPreview', queue);
-const ChatDelivery = env.CHAT_OFFLINE_DELIVERY
-  ? model<Delivery>('ChatDelivery', queue.clone(), 'chat_delivery')
-  : PreviewChatDelivery;
+const OfflineChatDelivery = model<Delivery>('ChatDelivery', queue.clone(), 'chat_delivery');
+const ChatDelivery = env.CHAT_OFFLINE_DELIVERY ? OfflineChatDelivery : PreviewChatDelivery;
 const offlineEnabled = env.CHAT_OFFLINE_DELIVERY || env.CHAT_DELIVERY_PREVIEW;
 const queueKey = env.CHAT_OFFLINE_QUEUE_KEY && Buffer.from(
   env.CHAT_OFFLINE_QUEUE_KEY,
@@ -161,7 +160,9 @@ export async function mutateQueuedText(pairId: string, senderId: string, id: str
 }
 
 export async function clearPreviewChat(pairId: string) {
-  if (offlineEnabled) await ChatDelivery.deleteMany({pairId});
+  // Clear former production rows even when the flag has since been disabled.
+  await OfflineChatDelivery.deleteMany({pairId});
+  if (env.CHAT_DELIVERY_PREVIEW) await PreviewChatDelivery.deleteMany({pairId});
 }
 
 export function alertQueuedChat(partnerId: string, dto: MessageDTO) {
