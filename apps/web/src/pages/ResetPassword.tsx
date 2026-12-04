@@ -60,7 +60,7 @@ export default function ResetPassword() {
         return;
       }
       setValues({ password: '', confirm: '' });
-      setMessage(body.message);
+      setMessage('Password changed.');
       setDone(true);
     } catch {
       setFormError('Could not reach Pairzee. Check your connection and try again.');
@@ -133,7 +133,6 @@ export default function ResetPassword() {
             <Button type="submit" variant="primary" size="lg" block loading={busy}>
               Save new password
             </Button>
-
           </form>
         )}
       </section>

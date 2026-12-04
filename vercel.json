@@ -34,7 +34,7 @@
         },
         {
           "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
+          "value": "no-referrer"
         },
         {
           "key": "Cross-Origin-Opener-Policy",
@@ -78,10 +78,6 @@
         {
           "key": "Cache-Control",
           "value": "no-store"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "no-referrer"
         },
         {
           "key": "X-Robots-Tag",
