@@ -11,7 +11,7 @@ import '../../core/security_guard.dart';
 import '../../core/update_service.dart';
 import '../../theme/pairzee_theme.dart';
 import '../admin/admin_screen.dart';
-import 'mood_orb.dart';
+import 'mood_card.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.appState});
@@ -387,61 +387,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       key: const ValueKey('edit'),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Interactive Mochi MoodOrb card
-                        LiquidGlassCard(
-                          strong: true,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text('Your mood', style: Theme.of(context).textTheme.titleLarge),
-                              MoodOrb(
-                                mood: u.mood,
-                                onCycle: (nextId) => widget.appState.setMoodOptimistic(nextId),
-                              ),
-                              const SizedBox(height: 14),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                alignment: WrapAlignment.center,
-                                children: kMoods.map((m) {
-                                  final active = u.mood == m.id;
-                                  final accent = moodAccentColor(m.id);
-                                  return SpringTap(
-                                    onTap: () => widget.appState.setMoodOptimistic(active ? null : m.id),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 160),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(99),
-                                        gradient: active ? (c.isDark ? LinearGradient(colors: [accent.withValues(alpha: 0.25), c.ember.withValues(alpha: 0.18)]) : c.brandGrad) : null,
-                                        color: active ? null : c.glass2,
-                                        border: Border.all(
-                                          color: active ? accent : c.edgeStrong,
-                                          width: active ? 1.5 : 1.0,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(m.emoji, style: const TextStyle(fontSize: 15)),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            m.label,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                                              color: c.ink,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                            ],
-                          ),
-                        ),
+                        MoodCard(appState: widget.appState),
                         const SizedBox(height: 12),
 
                         // Verification
