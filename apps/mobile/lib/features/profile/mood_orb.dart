@@ -80,6 +80,33 @@ const _moodOrbs = <String, _OrbTheme>{
   ),
 };
 
+/// The partner's read-only Mochi, crossfading as live updates arrive.
+class PartnerMoodOrb extends StatelessWidget {
+  const PartnerMoodOrb({super.key, required this.mood});
+  final String? mood;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = _moodOrbs[mood] ?? _defaultOrb;
+    return ExcludeSemantics(
+      child: AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        child: CustomPaint(
+          key: ValueKey(mood),
+          size: const Size.square(30),
+          painter: _MochiPainter(
+            theme: theme,
+            look: Offset.zero,
+            blinking: false,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class MoodOrb extends StatefulWidget {
   const MoodOrb({super.key, required this.mood, required this.onCycle});
   final String? mood;
