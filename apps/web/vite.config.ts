@@ -50,7 +50,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const fallbackSite = process.env.VERCEL ? 'https://pairzee.vercel.app' : 'http://localhost:5173';
   const site = (env.VITE_SITE_URL || fallbackSite).replace(/\/$/, '');
-  const apkUrl = env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.2';
+  const apkUrl = env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.3';
   const api = env.VITE_DEV_API || 'http://localhost:4000';
   return {
     plugins: [react(), seo(site, apkUrl)],
