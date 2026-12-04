@@ -18,8 +18,8 @@ class MoodCard extends StatelessWidget {
         final c = PairzeeColors.of(context);
         final mood = appState.user?.mood;
         final enabled = appState.user != null && !appState.moodSaving;
-        final liveStatus = appState.moodSaveError ??
-            (appState.moodSaving ? 'Saving your mood…' : null);
+        // Optimistic changes are shown immediately; only a failure needs text.
+        final saveError = appState.moodSaveError;
         return LiquidGlassCard(
           strong: true,
           child: Column(
@@ -69,18 +69,16 @@ class MoodCard extends StatelessWidget {
                     child: const Text('Clear mood'),
                   ),
                 ),
-              if (liveStatus != null)
+              if (saveError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Semantics(
                     liveRegion: true,
                     child: Text(
-                      liveStatus,
+                      saveError,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: appState.moodSaveError == null
-                            ? c.ink3
-                            : Theme.of(context).colorScheme.error,
+                        color: Theme.of(context).colorScheme.error,
                       ),
                     ),
                   ),

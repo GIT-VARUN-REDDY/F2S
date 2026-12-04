@@ -191,7 +191,8 @@ class _RootGateState extends State<_RootGate> {
   }
 }
 
-const _navSize = 1.05;
+// Grow the released 1.05x bars by another five percent.
+const _navSize = 1.05 * 1.05;
 
 class _MainShell extends StatelessWidget {
   const _MainShell({required this.appState, required this.callKey});
@@ -219,13 +220,11 @@ class _MainShell extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12 * _navSize, vertical: 6 * _navSize),
                   child: Row(
                     children: [
-                      Transform.translate(
-                        key: const ValueKey('navbar-brand'),
-                        offset: const Offset(0, -3),
-                        child: const PairzeeLogo(
-                          height: 24 * _navSize,
-                          markOffset: Offset(2, -4),
-                        ),
+                      const PairzeeLogo(
+                        key: ValueKey('navbar-brand'),
+                        height: 24 * _navSize,
+                        markOffset: Offset(2.5, 0),
+                        wordGap: 0,
                       ),
                       const Spacer(),
                       SpringTap(

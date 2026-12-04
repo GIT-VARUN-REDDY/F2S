@@ -135,4 +135,26 @@ void main() {
         find.bySemanticsLabel('Mochi mood: No mood selected'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('mood updates silently while the save is pending and shows failures', (tester) async {
+    final save = Completer<UserMe>();
+    final app = AppState(saveMood: (_) => save.future)..user = own();
+    await tester.pumpWidget(MaterialApp(
+      theme: buildPairzeeTheme(Brightness.light),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
+      home: Scaffold(body: SingleChildScrollView(child: MoodCard(appState: app))),
+    ));
+    await tester.tap(find.byKey(const ValueKey('mood-happy')));
+    await tester.pump();
+    expect(app.moodSaving, isTrue);
+    expect(app.user?.mood, 'happy');
+    expect(find.textContaining('Saving your mood'), findsNothing);
+    save.completeError(StateError('offline'));
+    await tester.pump();
+    expect(app.user?.mood, isNull);
+    expect(find.textContaining('Try again'), findsOneWidget);
+  });
+
 }

@@ -130,10 +130,11 @@ void main() {
     state.setTab(1);
     state.user = state.user!.withPairId('example-pair');
     await capture('08-pair-space-games');
-    final navBrand = tester.widget<Transform>(
-      find.byKey(const ValueKey('navbar-brand')),
-    );
-    expect(navBrand.transform.getTranslation().y, -3);
+    final navBrand = find.byKey(const ValueKey('navbar-brand'));
+    final navHeader = find.ancestor(of: navBrand, matching: find.byType(PreferredSize));
+    expect(tester.getCenter(navBrand).dy, closeTo(tester.getCenter(find.byIcon(Icons.notifications_outlined)).dy, .01));
+    expect(tester.widget<PreferredSize>(navHeader).preferredSize.height, closeTo(64 * 1.05 * 1.05, .01));
+    expect(tester.getRect(find.byKey(const ValueKey('navbar-brand'))).height, closeTo(24 * 1.05 * 1.05, .01));
     expect(find.byIcon(Icons.chat_bubble_rounded), findsOneWidget);
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     state.receiveChatMessage(ChatMessageDto.fromJson({
@@ -178,6 +179,9 @@ void main() {
     state.themeMode = ThemeMode.dark;
     state.setTab(0);
     await capture('12-compact-dark-sign-in');
+    state.user = UserMe.fromJson({'id': 'fixture', 'name': 'Ari', 'onboarded': true});
+    state.setTab(2);
+    await capture('13-compact-dark-profile');
     await tester.pumpWidget(const SizedBox.shrink());
     // Drain deferred I/O cleanup from the test binding's blocked HTTP requests.
     await tester.pump(const Duration(seconds: 35));

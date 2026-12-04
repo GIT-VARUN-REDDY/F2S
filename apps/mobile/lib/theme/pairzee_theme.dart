@@ -904,10 +904,12 @@ class PairzeeLogo extends StatelessWidget {
     this.height = 24,
     this.showSub = false,
     this.markOffset = Offset.zero,
+    this.wordGap = 2,
   });
   final double height;
   final bool showSub;
   final Offset markOffset;
+  final double wordGap;
 
   @override
   Widget build(BuildContext context) {
@@ -942,7 +944,7 @@ class PairzeeLogo extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 2),
+        SizedBox(width: wordGap),
         Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
