@@ -533,7 +533,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   Widget _buildCard(ProfileDto p, {required bool front}) {
     final c = PairzeeColors.of(context);
     final idx = p.photos.isEmpty ? 0 : (front ? _photoIdx.clamp(0, p.photos.length - 1) : 0);
-    final mood = kMoods.where((m) => m.id == p.mood).firstOrNull;
+    final mood = moodForId(p.mood);
     final shared = p.sharedInterests.toSet();
     final orderedInterests = [
       ...p.interests.where(shared.contains),
