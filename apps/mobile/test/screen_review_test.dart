@@ -9,6 +9,7 @@ import 'package:pairzee/core/app_state.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/main.dart';
 import 'package:pairzee/features/pair/pair_space_screen.dart';
+import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -112,6 +113,10 @@ void main() {
     expect(find.text('Your Pair Space is locked'), findsOneWidget);
     state.setTab(2);
     await capture('05-profile');
+    final editPhoto = find.byKey(const ValueKey('change-primary-profile-photo'));
+    final profilePhoto = find.descendant(of: editPhoto, matching: find.byType(AvatarBadge));
+    expect(tester.widget<AvatarBadge>(profilePhoto).showPresence, isFalse);
+    expect(tester.widget<InkWell>(editPhoto).onTap, isNotNull);
     await tester.tap(find.text('Settings'));
     await capture('05b-profile-settings');
     state.setTab(0);
@@ -154,11 +159,15 @@ void main() {
     await tester.pump();
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     semantics.dispose();
+    state.receivePartnerMood({'userId': 'partner', 'mood': 'adventure'});
+    await capture('08c-pair-space-legacy-mood');
+    expect(find.text('Nila: Feeling adventurous'), findsOneWidget);
+    expect(find.textContaining('feeling feeling'), findsNothing);
     state.receivePartnerMood({'userId': 'partner', 'mood': 'happy'});
-    await capture('08c-pair-space-partner-happy');
+    await capture('08d-pair-space-partner-happy');
     expect(find.text('Nila is feeling happy'), findsOneWidget);
     state.receivePartnerMood({'userId': 'partner', 'mood': 'sad'});
-    await capture('08d-pair-space-partner-sad');
+    await capture('08e-pair-space-partner-sad');
     expect(find.text('Nila is feeling sad'), findsOneWidget);
     state.receivePartnerMood({'userId': 'partner', 'mood': null});
     await tester.pump();

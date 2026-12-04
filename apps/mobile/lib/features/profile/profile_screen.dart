@@ -12,6 +12,7 @@ import '../../core/update_service.dart';
 import '../../theme/pairzee_theme.dart';
 import '../admin/admin_screen.dart';
 import 'mood_card.dart';
+import 'primary_profile_photo.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.appState});
@@ -170,6 +171,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _replacePrimaryPhoto() async {
+    final app = widget.appState;
+    final accountId = app.user?.id;
+    if (_busy || accountId == null) return;
+    setState(() => _busy = true);
+    try {
+      final updated = await pickAndReplacePrimaryPhoto(
+        accountId: accountId,
+        currentUser: () => app.user,
+        pickPath: () async => (await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 2000,
+          imageQuality: 85,
+        ))?.path,
+        upload: (path) => ApiClient.uploadMedia(File(path), 'profile'),
+        save: ApiClient.saveProfile,
+      );
+      if (updated == null || app.user?.id != accountId) return;
+      app.setUser(updated);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile photo updated.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not change your profile photo. Try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _addPhoto() async {
     final u = widget.appState.user!;
     if (u.photos.length >= 6) return;
@@ -299,7 +335,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Profile Header matching Profile.tsx
             Row(
               children: [
-                AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 68, isOnline: true, showPresence: true),
+                Tooltip(
+                  message: 'Change profile photo',
+                  child: InkWell(
+                    key: const ValueKey('change-primary-profile-photo'),
+                    onTap: _busy ? null : _replacePrimaryPhoto,
+                    customBorder: const CircleBorder(),
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 68),
+                        ExcludeSemantics(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: c.glass2,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.edgeStrong),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(Icons.edit_rounded, size: 13, color: c.ink2),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

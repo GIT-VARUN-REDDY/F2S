@@ -80,6 +80,18 @@ const _moodOrbs = <String, _OrbTheme>{
   ),
 };
 
+// Match older saved statuses to artwork without changing what the partner set.
+_OrbTheme _orbThemeFor(String? mood) {
+  final artwork = switch (mood) {
+    'chilling' || 'watch' || 'focus' => 'calm',
+    'play' || 'adventure' => 'excited',
+    'chat' => 'happy',
+    'sleepy' => 'tired',
+    _ => mood,
+  };
+  return _moodOrbs[artwork] ?? _defaultOrb;
+}
+
 /// The partner's read-only Mochi, crossfading as live updates arrive.
 class PartnerMoodOrb extends StatelessWidget {
   const PartnerMoodOrb({super.key, required this.mood});
@@ -87,7 +99,7 @@ class PartnerMoodOrb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = _moodOrbs[mood] ?? _defaultOrb;
+    final theme = _orbThemeFor(mood);
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: 30,
@@ -188,7 +200,7 @@ class _MoodOrbState extends State<MoodOrb> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final theme = _moodOrbs[widget.mood] ?? _defaultOrb;
+    final theme = _orbThemeFor(widget.mood);
     final label = moodForId(widget.mood)?.label ?? 'No mood selected';
     final enabled = widget.onCycle != null;
     return Column(

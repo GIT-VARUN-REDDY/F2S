@@ -205,6 +205,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     final partner = pair.partner;
     final partnerFirst = partner.name.split(' ').first;
     final partnerMood = moodForId(partner.mood);
+    final moodLine = partnerMood == null
+        ? null
+        : kMoods.any((mood) => mood.id == partnerMood.id)
+            ? '$partnerFirst is feeling ${partnerMood.label.toLowerCase()}'
+            : '$partnerFirst: ${partnerMood.label}';
     final created = DateTime.tryParse(pair.createdAt);
     final daysTogether = created == null ? 1 : (DateTime.now().difference(created).inDays + 1).clamp(1, 99999);
     final streakText = (pair.stats.streakCount >= 2 && pair.stats.streakHolder != null)
@@ -289,7 +294,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ),
                     ],
                   ),
-                  if (partnerMood != null) ...[
+                  if (moodLine != null) ...[
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -297,7 +302,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         const SizedBox(width: 7),
                         Flexible(
                           child: Text(
-                            '$partnerFirst is feeling ${partnerMood.label.toLowerCase()}',
+                            moodLine,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600),
