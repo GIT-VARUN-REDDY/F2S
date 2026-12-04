@@ -21,9 +21,9 @@ if (keystorePropsFile.exists()) {
     }
 }
 
-// Keep in sync with AppConfig.expectedCertSha256. A different signer cannot
-// upgrade the existing public Android install.
-val officialSignerSha256 = "70946e32be811c127dc7706acf2cfd685eaf67773d099ba83fe525ce54d91986"
+// Keep in sync with AppConfig.expectedCertSha256. This is the new signer for
+// fresh installs from v1.0.1 onward; it cannot upgrade v1.0.0.
+val officialSignerSha256 = "1746da72c6d7126763ee08d138491d4a942393b30c98a6f4f5f6d483fd518a29"
 val releaseKeyFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
 val hasReleaseKey = releaseKeyFields.all { !keystoreProps.getProperty(it).isNullOrBlank() }
 val releaseStore = keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { file(it) }
