@@ -2,6 +2,8 @@ import { createSign } from 'node:crypto';
 import webpush from 'web-push';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { FcmDevice, getFcmDevices } from '../models/FcmDevice';
+import { isUserOnline } from '../realtime/bus';
 import { User } from '../models/User';
 
 if (env.pushEnabled) {
@@ -16,16 +18,17 @@ export interface PushPayload {
   /** Path on the web/mobile app to open when the notification is tapped. */
   url: string;
   tag?: string;
+  eventId?: string;
   /** Optional absolute deadline for short-lived notifications such as calls. */
   expiresAt?: number;
   channelId?: PushChannel;
   data?: Record<string, string>;
 }
 
-export function pushTtlSeconds(expiresAt: number | undefined, now = Date.now()): number {
+export function pushTtlSeconds(expiresAt: number | undefined, now = Date.now(), maxSeconds = 3600): number {
   return expiresAt === undefined
-    ? 3600
-    : Math.max(0, Math.min(3600, Math.floor((expiresAt - now) / 1000)));
+    ? Math.min(3600, maxSeconds)
+    : Math.max(0, Math.min(maxSeconds, Math.floor((expiresAt - now) / 1000)));
 }
 
 interface FirebaseServiceAccount {
@@ -91,6 +94,7 @@ async function getFcmAccessToken(sa: FirebaseServiceAccount): Promise<string | n
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    signal: AbortSignal.timeout(8_000),
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion,
@@ -109,101 +113,120 @@ async function getFcmAccessToken(sa: FirebaseServiceAccount): Promise<string | n
   return fcmAccess.token;
 }
 
-async function sendFcm(userId: string, tokens: Array<{ token: string }>, payload: PushPayload, shouldSend: () => boolean) {
-  const sa = serviceAccount();
-  if (!sa || !tokens.length) return;
-  const accessToken = await getFcmAccessToken(sa);
-  if (!accessToken || !shouldSend()) return;
-  const ttl = pushTtlSeconds(payload.expiresAt);
-  if (ttl === 0) return;
-
-  const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
-  const channelId = payload.channelId ?? 'general';
-  const dead: string[] = [];
-
-  await Promise.all(
-    tokens.map(async ({ token }) => {
-      try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${accessToken}`,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({
-            message: {
-              token,
-              notification: { title: payload.title, body: payload.body },
-              data: {
-                url: payload.url,
-                channelId,
-                ...(payload.tag ? { tag: payload.tag } : {}),
-                ...(payload.data ?? {}),
-              },
-              android: {
-                priority: 'HIGH',
-                ttl: `${ttl}s`,
-                notification: {
-                  channel_id: channelId,
-                  ...(payload.tag ? { tag: payload.tag } : {}),
-                },
-              },
-            },
-          }),
-        });
-        if (!res.ok) {
-          const text = await res.text().catch(() => '');
-          if (res.status === 404 || text.includes('UNREGISTERED') || text.includes('INVALID_ARGUMENT')) {
-            dead.push(token);
-          } else {
-            logger.warn({ status: res.status, userId }, 'FCM send failed');
-          }
-        }
-      } catch (err) {
-        logger.warn({ err, userId }, 'FCM request error');
-      }
-    }),
-  );
-
-  if (dead.length) {
-    await User.updateOne({ _id: userId }, { $pull: { fcmTokens: { token: { $in: dead } } } });
-  }
+export function fcmDeviceUnregistered(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const details = (error as { error?: { details?: unknown } }).error?.details;
+  return Array.isArray(details) && details.some((detail) =>
+    detail?.['@type'] === 'type.googleapis.com/google.firebase.fcm.v1.FcmError' &&
+    detail.errorCode === 'UNREGISTERED');
 }
 
-export async function sendPush(userId: string, payload: PushPayload, shouldSend: () => boolean = () => true): Promise<void> {
+export function nativePushMessage(userId: string, token: string, payload: PushPayload, now = Date.now()) {
+  const ttl = pushTtlSeconds(payload.expiresAt, now, payload.channelId === 'messages' ? 24 * 3600 : 3600);
+  if (ttl === 0) return null;
+  const channelId = payload.channelId ?? 'general';
+  // Social-event text can contain profile names or user-supplied notes. Android
+  // alerts only direct the signed-in recipient to the authenticated app.
+  const social = !['messages', 'calls', 'games'].includes(channelId);
+  return {
+    token,
+    notification: social
+      ? { title: 'New Pairzee activity', body: 'Open Pairzee to view your notification.' }
+      : { title: payload.title, body: payload.body },
+    data: {
+      ...(payload.data ?? {}),
+      url: payload.url,
+      channelId,
+      recipientId: userId,
+      expiresAt: String(payload.expiresAt ?? now + ttl * 1000),
+      ...(payload.tag ? { tag: payload.tag } : {}),
+      ...(payload.eventId ? { eventId: payload.eventId } : {}),
+    },
+    android: {
+      priority: 'HIGH',
+      ttl: `${ttl}s`,
+      notification: {
+        channel_id: channelId,
+        visibility: 'PRIVATE',
+        ...(payload.tag ? { tag: payload.tag } : {}),
+      },
+    },
+  };
+}
+
+async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => boolean) {
+  const sa = serviceAccount();
+  if (!sa || !shouldSend()) return;
+  const devices = await getFcmDevices(userId);
+  if (!devices.length || !shouldSend()) return;
+  const accessToken = await getFcmAccessToken(sa);
+  if (!accessToken || !shouldSend()) return;
+
+  const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
+  await Promise.all(devices.map(async (device) => {
+    try {
+      if (!shouldSend()) return;
+      const claimed = { _id: device._id, user: userId, refreshedAt: device.refreshedAt };
+      if (!await FcmDevice.exists({ ...claimed, expiresAt: { $gt: new Date() } }) || !shouldSend()) return;
+      const message = nativePushMessage(userId, device.token, payload);
+      if (!message) return;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ message }),
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        if (fcmDeviceUnregistered(error)) {
+          await FcmDevice.deleteOne(claimed);
+        } else {
+          // Generic 404/400 can be a project or payload failure, not a dead token.
+          logger.warn({ status: res.status, channel: payload.channelId }, 'FCM send failed');
+        }
+      }
+    } catch {
+      logger.warn({ channel: payload.channelId }, 'FCM request error');
+    }
+  }));
+}
+
+export async function sendPush(
+  userId: string,
+  payload: PushPayload,
+  shouldSend: () => boolean = () => true,
+  opts: { webOnlyIfOffline?: boolean } = {},
+): Promise<void> {
   if (!env.pushEnabled && !env.fcmEnabled) return;
-  const user = await User.findById(userId).select('+pushSubscriptions +fcmTokens settings').lean();
+  const user = await User.findById(userId).select('+pushSubscriptions settings').lean();
   if (!user || user.settings?.dnd || !shouldSend()) return;
   const ttl = pushTtlSeconds(payload.expiresAt);
   if (ttl === 0) return;
-
   const jobs: Promise<unknown>[] = [];
-
-  if (env.pushEnabled && user.pushSubscriptions?.length) {
+  const subscriptions = user.pushSubscriptions;
+  if (env.pushEnabled && subscriptions?.length) {
     const body = JSON.stringify(payload);
     const dead: string[] = [];
-    jobs.push(
-      Promise.all(
-        user.pushSubscriptions.map(async (sub) => {
-          try {
-            await webpush.sendNotification(sub as unknown as webpush.PushSubscription, body, { TTL: ttl });
-          } catch (err) {
-            const status = (err as { statusCode?: number }).statusCode;
-            if (status === 404 || status === 410) dead.push(sub.endpoint);
-            else logger.warn({ err, userId }, 'web push failed');
-          }
-        }),
-      ).then(() => {
-        if (dead.length) {
-          return User.updateOne({ _id: userId }, { $pull: { pushSubscriptions: { endpoint: { $in: dead } } } });
+    jobs.push((async () => {
+      if (opts.webOnlyIfOffline && await isUserOnline(userId)) return;
+      if (!shouldSend()) return;
+      await Promise.all(subscriptions.map(async (sub) => {
+        try {
+          await webpush.sendNotification(sub as unknown as webpush.PushSubscription, body, { TTL: ttl });
+        } catch (err) {
+          const status = (err as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) dead.push(sub.endpoint);
+          else logger.warn({ status }, 'web push failed');
         }
-      }),
-    );
+      }));
+      if (dead.length) {
+        await User.updateOne({ _id: userId }, { $pull: { pushSubscriptions: { endpoint: { $in: dead } } } });
+      }
+    })());
   }
-
-  if (env.fcmEnabled && user.fcmTokens?.length) {
-    jobs.push(sendFcm(userId, user.fcmTokens, payload, shouldSend));
-  }
-
+  if (env.fcmEnabled) jobs.push(sendFcm(userId, payload, shouldSend));
   await Promise.all(jobs);
 }

@@ -4,6 +4,7 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { initRealtime } from './realtime';
+import { ensureOfflineChatIndexes } from './lib/chat-delivery';
 import { ensureDatabaseIndexes } from './lib/database-indexes';
 
 async function main() {
@@ -18,6 +19,7 @@ async function main() {
     logger.warn({ err, model }, 'index creation failed (continuing)');
   });
 
+  await ensureOfflineChatIndexes();
   const app = createApp();
   const server = http.createServer(app);
   const realtime = await initRealtime(server);

@@ -40,11 +40,11 @@ export function registerChat(socket: PairzeeSocket) {
           if (error instanceof AppError) return fail(ack, error.message);
           throw error;
         }
-        const { dto, fresh, online } = prepared;
+        const { dto, fresh } = prepared;
         if (fresh) emitToPair(ctx.pairId, 'chat:message', dto);
         succeed(ack, dto);
 
-        if (fresh && !online) alertQueuedChat(ctx.partnerId, dto);
+        if (fresh) alertQueuedChat(ctx.partnerId, dto);
       },
       1,
     ),

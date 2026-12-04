@@ -16,7 +16,7 @@ const historyQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(30),
 });
 
-/** Chats are stored locally in the user's browser to keep free-tier DB usage zero. */
+/** Rehydrates the active pair's bounded delivery mailbox when enabled. */
 chatRouter.get(
   '/messages',
   validate(historyQuery, 'query'),
@@ -41,9 +41,9 @@ chatRouter.post(
     const pairId = String(user.pairId);
     const senderId = String(user._id);
     const partnerId = await activeChatPartner(pairId, senderId);
-    const { dto, fresh, online } = await prepareChat(pairId, senderId, partnerId, p);
+    const { dto, fresh } = await prepareChat(pairId, senderId, partnerId, p);
     if (fresh) emitToPair(pairId, 'chat:message', dto);
-    if (fresh && !online) alertQueuedChat(partnerId, dto);
+    if (fresh) alertQueuedChat(partnerId, dto);
     res.status(201).json({ message: dto });
   }),
 );

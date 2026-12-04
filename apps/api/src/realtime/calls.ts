@@ -3,6 +3,8 @@ import { z } from 'zod';
 import type { CallEndReason, CallMode } from '@f2s/shared';
 import { postSystemMessage } from '../lib/messages';
 import { sendPush } from '../lib/push';
+import { env } from '../config/env';
+import { hasFcmDevice } from '../models/FcmDevice';
 import { User } from '../models/User';
 import { emitToPair, emitToUser, isUserOnline, onPairEnded, type PairzeeServer } from './bus';
 import { pairCtx, pairIdOf, userRoom, type PairCtx, type PairzeeSocket } from './context';
@@ -132,9 +134,12 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         if (calls.has(ctx.pairId)) return fail(ack, 'A call is already in progress');
         const online = await isUserOnline(ctx.partnerId);
         if (!online) {
-          const target = await User.findById(ctx.partnerId).select('+fcmTokens +pushSubscriptions settings').lean();
+          const target = await User.findById(ctx.partnerId).select('+pushSubscriptions settings').lean();
           const canWake = Boolean(
-            target && !target.settings?.dnd && ((target.fcmTokens?.length ?? 0) > 0 || (target.pushSubscriptions?.length ?? 0) > 0),
+            target && !target.settings?.dnd && (
+              (env.fcmEnabled && await hasFcmDevice(ctx.partnerId)) ||
+              (env.pushEnabled && (target.pushSubscriptions?.length ?? 0) > 0)
+            ),
           );
           if (!canWake) return fail(ack, 'Your pair is offline right now');
         }
@@ -170,13 +175,12 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
           && Date.now() < ringExpiresAt;
         const pushIfUnshown = async () => {
           if (!shouldPush()) return;
-          const caller = await User.findById(ctx.userId).select('name').lean();
-          if (!shouldPush()) return;
           await sendPush(ctx.partnerId, {
-            title: `${caller?.name ?? 'Your pair'} is ${call.mode === 'video' ? 'video ' : ''}calling`,
+            title: 'Incoming Pairzee call',
             body: 'Open Pairzee to answer.',
             url: '/pair',
-            tag: 'call',
+            tag: `call:${call.id}`,
+            eventId: call.id,
             channelId: 'calls',
             expiresAt: ringExpiresAt,
             data: { type: 'call', mode: call.mode, from: ctx.userId, pairId: ctx.pairId, callId: call.id },

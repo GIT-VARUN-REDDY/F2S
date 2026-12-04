@@ -3,7 +3,7 @@ import type { NotificationType } from '@f2s/shared';
 import { logger } from '../config/logger';
 import { Notification } from '../models/Content';
 import { User } from '../models/User';
-import { emitToUser, isUserOnline } from '../realtime/bus';
+import { emitToUser } from '../realtime/bus';
 import { sendPush, type PushPayload } from './push';
 import { toNotification } from './serialize';
 
@@ -14,8 +14,7 @@ interface NotifyOptions {
 }
 
 /**
- * Persists a notification, delivers it live to every open tab, and falls back to Web Push
- * when the person has no open connection. Never throws — notifications are best-effort.
+ * Persists a notification, delivers it live, and sends native push independently of socket presence. Never throws — notifications are best-effort.
  */
 export async function notify(userId: Types.ObjectId | string, type: NotificationType, opts: NotifyOptions = {}) {
   try {
@@ -28,8 +27,11 @@ export async function notify(userId: Types.ObjectId | string, type: Notification
     const actor = opts.actorId ? await User.findById(opts.actorId).select('name photos verification').lean() : null;
     emitToUser(String(userId), 'notification:new', toNotification(doc.toObject(), actor));
 
-    if (opts.push && !(await isUserOnline(String(userId)))) {
-      void sendPush(String(userId), opts.push);
+    if (opts.push) {
+      const eventId = String(doc._id);
+      void sendPush(String(userId), { ...opts.push, eventId, tag: eventId },
+        () => true, { webOnlyIfOffline: true })
+        .catch(() => logger.warn({ type }, 'Notification push dispatch failed'));
     }
     return doc;
   } catch (err) {

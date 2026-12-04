@@ -33,6 +33,10 @@ test('connected callee gets a push unless their visible client confirms this rin
     return Response.json({name:'fixture-only'});
   });
   const { Pair } = await import('../src/models/Pair');
+  const { FcmDevice } = await import('../src/models/FcmDevice');
+  const device = { _id:'fixture-device', user:'recipient', token:'fake-device-only', refreshedAt:new Date() };
+  t.mock.method(FcmDevice, 'find', () => ({ select: () => ({ sort: () => ({ limit: () => ({ lean: async () => [device] }) }) }) }));
+  t.mock.method(FcmDevice, 'exists', async () => ({ _id: device._id }));
   const { User } = await import('../src/models/User');
   const { runPairEndedHooks, setIO } = await import('../src/realtime/bus');
   const { initCalls, registerCalls } = await import('../src/realtime/calls');
@@ -41,7 +45,7 @@ test('connected callee gets a push unless their visible client confirms this rin
   t.mock.method(Pair, 'findOne', () => ({select: () => ({lean: async () => ({members: ['caller','recipient']})})}));
   t.mock.method(User, 'findById', (id: string) => ({
     select: () => ({lean: async () => id === 'recipient'
-      ? {name:'Rec', settings:{dnd:false}, fcmTokens:[{token:'fake-device-only'}]}
+      ? {name:'Rec', settings:{dnd:false}}
       : {name:'Caller'}}),
   }));
 

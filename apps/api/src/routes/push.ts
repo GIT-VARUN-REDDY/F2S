@@ -6,6 +6,7 @@ import { asyncHandler } from '../lib/errors';
 import { requireAuth } from '../middleware/auth';
 import { pushLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
+import { claimFcmDevice, removeFcmDevice } from '../models/FcmDevice';
 import { User } from '../models/User';
 
 export const pushRouter = Router();
@@ -55,11 +56,7 @@ pushRouter.post(
   asyncHandler(async (req, res) => {
     const { token, platform } = req.body as z.infer<typeof fcmTokenSchema>;
     const me = req.user!._id;
-    await User.updateOne({ _id: me }, { $pull: { fcmTokens: { token } } });
-    await User.updateOne(
-      { _id: me },
-      { $push: { fcmTokens: { $each: [{ token, platform, updatedAt: new Date() }], $slice: -MAX_SUBSCRIPTIONS } } },
-    );
+    await claimFcmDevice(me, token, platform);
     res.json({ ok: true });
   }),
 );
@@ -72,7 +69,7 @@ pushRouter.post(
   validate(fcmRemoveBody),
   asyncHandler(async (req, res) => {
     const { token } = req.body as z.infer<typeof fcmRemoveBody>;
-    await User.updateOne({ _id: req.user!._id }, { $pull: { fcmTokens: { token } } });
+    await removeFcmDevice(req.user!._id, token);
     res.json({ ok: true });
   }),
 );

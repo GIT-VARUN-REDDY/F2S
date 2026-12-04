@@ -1,3 +1,4 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { Schema, Types, model } from 'mongoose';
 import type { ChatSendPayload, MessageDTO } from '@f2s/shared';
 import { env } from '../config/env';
@@ -15,6 +16,7 @@ interface Delivery {
   clientId: string;
   expiresAt: Date;
   message?: MessageDTO;
+  sealed?: string;
   removed: boolean;
 }
 
@@ -24,13 +26,57 @@ const queue = new Schema<Delivery>({
   clientId: {type: String, required: true},
   expiresAt: {type: Date, required: true},
   message: {type: Schema.Types.Mixed},
+  sealed: {type: String},
   removed: {type: Boolean, default: false},
 }, { collection: 'chat_delivery_preview' });
 queue.index({expiresAt: 1}, {expireAfterSeconds: 0});
 queue.index({pairId: 1, senderId: 1, clientId: 1}, {unique: true});
 queue.index({pairId: 1, removed: 1, _id: -1});
-const ChatDelivery = model<Delivery>('ChatDeliveryPreview', queue);
+const PreviewChatDelivery = model<Delivery>('ChatDeliveryPreview', queue);
+const ChatDelivery = env.CHAT_OFFLINE_DELIVERY
+  ? model<Delivery>('ChatDelivery', queue.clone(), 'chat_delivery')
+  : PreviewChatDelivery;
+const offlineEnabled = env.CHAT_OFFLINE_DELIVERY || env.CHAT_DELIVERY_PREVIEW;
+const queueKey = env.CHAT_OFFLINE_QUEUE_KEY && Buffer.from(
+  env.CHAT_OFFLINE_QUEUE_KEY,
+  /^[0-9a-fA-F]{64}$/.test(env.CHAT_OFFLINE_QUEUE_KEY) ? 'hex' : 'base64',
+);
+const rowAad = (id: string, pairId: string) => Buffer.from(`pairzee:chat:v1:${id}:${pairId}`);
+function seal(dto: MessageDTO) {
+  if (!env.CHAT_OFFLINE_DELIVERY) return { message: dto };
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', queueKey!, iv);
+  cipher.setAAD(rowAad(dto.id, dto.pairId));
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(dto), 'utf8'), cipher.final()]);
+  return { sealed: Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64') };
+}
+
+function open(row: Pick<Delivery, '_id' | 'pairId' | 'sealed' | 'message'>): MessageDTO | undefined {
+  if (!env.CHAT_OFFLINE_DELIVERY) return row.message;
+  if (!row.sealed) return;
+  try {
+    const data = Buffer.from(row.sealed, 'base64');
+    const decipher = createDecipheriv('aes-256-gcm', queueKey!, data.subarray(0, 12));
+    decipher.setAAD(rowAad(String(row._id), row.pairId));
+    decipher.setAuthTag(data.subarray(12, 28));
+    return JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8')) as MessageDTO;
+  } catch {
+    logger.error('Encrypted chat row could not be read');
+    return undefined;
+  }
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+let offlineIndexes: Promise<unknown> | undefined;
+export async function ensureOfflineChatIndexes() {
+  if (!env.CHAT_OFFLINE_DELIVERY) return;
+  // Never accept encrypted messages without the expiry and retry indexes.
+  await (offlineIndexes ??= ChatDelivery.createIndexes().catch((error) => {
+    offlineIndexes = undefined;
+    throw error;
+  }));
+}
 
 export async function activeChatPartner(pairId: string, senderId: string): Promise<string> {
   const pair = await Pair.findOne({_id: pairId, status: 'active', members: senderId})
@@ -41,30 +87,34 @@ export async function activeChatPartner(pairId: string, senderId: string): Promi
 }
 
 export async function prepareChat(pairId: string, senderId: string, partnerId: string, payload: ChatSendPayload) {
-  const online = await isUserOnline(partnerId);
-  if (!env.CHAT_DELIVERY_PREVIEW || payload.kind !== 'text') {
-    if (!online) throw conflict('Your partner is offline. This message was not sent.', 'PARTNER_OFFLINE');
-    return { dto: buildChatMessageDTO(pairId, senderId, payload), fresh: true, online };
+  if (!env.CHAT_OFFLINE_DELIVERY && (!env.CHAT_DELIVERY_PREVIEW || payload.kind !== 'text')) {
+    if (!(await isUserOnline(partnerId))) throw conflict('Your partner is offline. This message was not sent.', 'PARTNER_OFFLINE');
+    return { dto: buildChatMessageDTO(pairId, senderId, payload), fresh: true };
   }
 
-  if (!payload.clientId) throw conflict('This preview requires a message ID. Update the test app.', 'CLIENT_ID_REQUIRED');
-  await ChatDelivery.init(); // Ensure the unique index exists before accepting retryable writes.
-  const key = {pairId, senderId, clientId: payload.clientId};
+  if (!payload.clientId && env.CHAT_DELIVERY_PREVIEW) {
+    throw conflict('This preview requires a message ID. Update the test app.', 'CLIENT_ID_REQUIRED');
+  }
+  if (env.CHAT_OFFLINE_DELIVERY) await ensureOfflineChatIndexes();
+  else await ChatDelivery.init(); // Preview also needs the unique retry index.
   const dto = buildChatMessageDTO(pairId, senderId, payload);
+  const key = {pairId, senderId, clientId: payload.clientId ?? dto.id};
   // Don't retain a quoted copy of a different message that may be deleted later.
   delete dto.replyTo;
   const prior = async () => {
     const saved = await ChatDelivery.findOne(key).lean();
     if (!saved) return null;
-    if (saved.removed || !saved.message || saved.expiresAt.getTime() <= Date.now()) {
+    if (saved.removed || saved.expiresAt.getTime() <= Date.now()) {
       throw conflict('That message is no longer available. Start a new message to resend.', 'EXPIRED_MESSAGE');
     }
-    return { dto: saved.message, fresh: false, online };
+    const message = open(saved);
+    if (!message) throw conflict('That message is no longer available.', 'EXPIRED_MESSAGE');
+    return { dto: message, fresh: false };
   };
   const existing = await prior();
   if (existing) return existing;
   try {
-    await ChatDelivery.create({...key, _id: dto.id, message: dto, expiresAt: new Date(Date.now() + DAY_MS)});
+    await ChatDelivery.create({...key, _id: dto.id, ...seal(dto), expiresAt: new Date(Date.now() + DAY_MS)});
   } catch (error) {
     if ((error as {code?: number})?.code !== 11000) throw error;
     const duplicate = await prior();
@@ -78,43 +128,52 @@ export async function prepareChat(pairId: string, senderId: string, partnerId: s
     await ChatDelivery.deleteOne({_id: dto.id, ...key});
     throw error;
   }
-  return { dto, fresh: true, online };
+  return { dto, fresh: true };
 }
 
 export async function previewChatPage(pairId: string, limit: number, before?: string) {
-  if (!env.CHAT_DELIVERY_PREVIEW) return {items: [], hasMore: false, unread: 0};
+  if (!offlineEnabled) return {items: [], hasMore: false, unread: 0};
   const rows = await ChatDelivery.find({
     pairId, expiresAt: {$gt: new Date()}, removed: false,
     ...(before ? {_id: {$lt: before}} : {}),
   }).sort({_id: -1}).limit(limit + 1).lean();
-  const items = rows.slice(0, limit).flatMap((row) => row.message ? [row.message] : []);
+  const page = rows.slice(0, limit);
+  const items = page.flatMap((row) => { const message = open(row); return message ? [message] : []; });
   const hasMore = rows.length > limit;
-  return {items, hasMore, unread: 0, deliveryPreview: true, nextCursor: hasMore ? items.at(-1)?.id : undefined};
+  return {items, hasMore, unread: 0, deliveryPreview: true, nextCursor: hasMore && page.length ? String(page.at(-1)!._id) : undefined};
 }
 
 /** Stored messages can only be changed by their sender. Other messages are live-only. */
 export async function mutateQueuedText(pairId: string, senderId: string, id: string, text?: string, editedAt?: string) {
-  if (!env.CHAT_DELIVERY_PREVIEW || !Types.ObjectId.isValid(id)) return true;
-  const row = await ChatDelivery.findOne({_id: id, pairId}).select('senderId removed expiresAt').lean();
+  if (!offlineEnabled || !Types.ObjectId.isValid(id)) return true;
+  const row = await ChatDelivery.findOne({_id: id, pairId}).lean();
   if (!row) return true;
   if (row.senderId !== senderId || row.removed || row.expiresAt.getTime() <= Date.now()) return false;
-  const result = await ChatDelivery.updateOne({_id: id, pairId, senderId, removed: false}, text === undefined
-    ? {$unset: {message: 1}, $set: {removed: true}}
-    : {$set: {'message.text': text, 'message.editedAt': editedAt}});
+  const filter = {_id: id, pairId, senderId, removed: false, expiresAt: {$gt: new Date()}};
+  if (text === undefined) {
+    const result = await ChatDelivery.updateOne(filter, {$unset: {message: 1, sealed: 1}, $set: {removed: true}});
+    return result.matchedCount === 1;
+  }
+  const message = open(row);
+  if (!message || message.kind !== 'text') return false;
+  const result = await ChatDelivery.updateOne(filter, {$set: seal({...message, text, editedAt})});
   return result.matchedCount === 1;
 }
 
 export async function clearPreviewChat(pairId: string) {
-  if (env.CHAT_DELIVERY_PREVIEW) await ChatDelivery.deleteMany({pairId});
+  if (offlineEnabled) await ChatDelivery.deleteMany({pairId});
 }
 
 export function alertQueuedChat(partnerId: string, dto: MessageDTO) {
+  // Never put private chat contents, remote assets or quoted text in a lock-screen payload.
   void sendPush(partnerId, {
     title: 'New Pairzee message',
     body: 'Open Pairzee to read your message.',
     url: '/pair',
-    tag: 'chat',
+    tag: `chat:${dto.id}`,
     channelId: 'messages',
+    eventId: dto.id,
+    expiresAt: Date.parse(dto.createdAt) + DAY_MS,
     data: {type: 'chat', senderId: dto.senderId ?? '', pairId: dto.pairId},
-  }).catch((err) => logger.debug({err}, 'queued chat push failed'));
+  }, () => true, { webOnlyIfOffline: true }).catch(() => logger.warn('Chat push dispatch failed'));
 }
