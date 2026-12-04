@@ -191,6 +191,8 @@ class _RootGateState extends State<_RootGate> {
   }
 }
 
+const _navSize = 1.05;
+
 class _MainShell extends StatelessWidget {
   const _MainShell({required this.appState, required this.callKey});
   final AppState appState;
@@ -207,34 +209,38 @@ class _MainShell extends StatelessWidget {
         Scaffold(
           backgroundColor: Colors.transparent,
           appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(64),
+            preferredSize: const Size.fromHeight(64 * _navSize),
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                padding: const EdgeInsets.fromLTRB(10, 8 * _navSize, 10, 4 * _navSize),
                 child: LiquidGlassCard(
-                  radius: 20,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  radius: 20 * _navSize,
+                  padding: const EdgeInsets.symmetric(horizontal: 12 * _navSize, vertical: 6 * _navSize),
                   child: Row(
                     children: [
-                      const PairzeeLogo(height: 24),
+                      Transform.translate(
+                        key: const ValueKey('navbar-brand'),
+                        offset: const Offset(0, -3),
+                        child: const PairzeeLogo(height: 24 * _navSize),
+                      ),
                       const Spacer(),
                       SpringTap(
                         onTap: () => appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
                         child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20, color: c.ink2),
+                          padding: const EdgeInsets.all(6 * _navSize),
+                          child: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20 * _navSize, color: c.ink2),
                         ),
                       ),
                       const SizedBox(width: 2),
                       SpringTap(
                         onTap: () => showNotificationsSheet(context, appState),
                         child: Padding(
-                          padding: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.all(6 * _navSize),
                           child: Stack(
                             clipBehavior: Clip.none,
                             children: [
-                              Icon(Icons.notifications_outlined, size: 22, color: c.ink),
+                              Icon(Icons.notifications_outlined, size: 22 * _navSize, color: c.ink),
                               if (appState.unreadNotifs > 0)
                                 Positioned(
                                   right: -5,
@@ -254,7 +260,7 @@ class _MainShell extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       PopupMenuButton<String>(
-                        offset: const Offset(0, 48),
+                        offset: const Offset(0, 48 * _navSize),
                         color: c.glassSolid,
                         surfaceTintColor: Colors.transparent,
                         shape: RoundedRectangleBorder(
@@ -262,9 +268,7 @@ class _MainShell extends StatelessWidget {
                           side: BorderSide(color: c.edge, width: 1.1),
                         ),
                         onSelected: (v) async {
-                          if (v == 'profile') {
-                            appState.setTab(2);
-                          } else if (v == 'dnd') {
+                          if (v == 'dnd') {
                             try {
                               final next = await ApiClient.setSettings(dnd: !u.dnd);
                               if (appState.user?.id == u.id) appState.setUser(next);
@@ -278,16 +282,6 @@ class _MainShell extends StatelessWidget {
                           }
                         },
                         itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'profile',
-                            child: Row(
-                              children: [
-                                Icon(Icons.person_outline_rounded, size: 18, color: c.ink2),
-                                const SizedBox(width: 10),
-                                Text('Profile & Settings', style: TextStyle(color: c.ink, fontWeight: FontWeight.w600)),
-                              ],
-                            ),
-                          ),
                           PopupMenuItem(
                             value: 'dnd',
                             child: Row(
@@ -317,7 +311,7 @@ class _MainShell extends StatelessWidget {
                             ),
                           ),
                         ],
-                        child: AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 34),
+                        child: AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 34 * _navSize),
                       ),
                     ],
                   ),
@@ -356,8 +350,8 @@ class _MainShell extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
               child: LiquidGlassCard(
                 solid: true,
-                radius: 34,
-                padding: const EdgeInsets.all(6),
+                radius: 34 * _navSize,
+                padding: const EdgeInsets.all(6 * _navSize),
                 child: Row(
                   children: [
                     Expanded(
@@ -373,7 +367,7 @@ class _MainShell extends StatelessWidget {
                         icon: Icons.link_rounded,
                         label: 'Pair Space',
                         active: tab == 1,
-                        dot: appState.pair != null,
+                        dot: appState.unreadChat > 0,
                         onTap: () => appState.setTab(1),
                       ),
                     ),
@@ -423,9 +417,9 @@ class _WebTabItem extends StatelessWidget {
         child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        height: 52,
+        height: 52 * _navSize,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(26 * _navSize),
           gradient: active ? c.activePillGrad : null,
         ),
         child: Stack(
@@ -434,30 +428,32 @@ class _WebTabItem extends StatelessWidget {
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 21, color: active ? c.activePillInk : c.ink3),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(icon, size: 21 * _navSize, color: active ? c.activePillInk : c.ink3),
+                    if (dot)
+                      const PositionedDirectional(
+                        top: -2,
+                        end: -6,
+                        child: ChatUnreadDot(),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 2),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11 * _navSize,
                     fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                     color: active ? c.activePillInk : c.ink3,
                   ),
                 ),
               ],
             ),
-            if (dot)
-              Positioned(
-                top: 8,
-                right: 26,
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: c.ok),
-                ),
-              ),
+
           ],
         ),
       ),
