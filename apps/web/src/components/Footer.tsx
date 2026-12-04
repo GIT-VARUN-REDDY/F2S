@@ -2,7 +2,7 @@ import { Link } from '../lib/router';
 import { Logo } from '../ui/Logo';
 
 const APK_URL =
-  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/pairzee/pairzee.apk';
+  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.1-beta.1';
 
 export function Footer() {
   return (
@@ -27,7 +27,7 @@ export function Footer() {
               </li>
               <li>
                 <a href={APK_URL} target="_blank" rel="noopener noreferrer">
-                  Android App (.apk)
+                  Android beta (.apk)
                 </a>
               </li>
             </ul>
