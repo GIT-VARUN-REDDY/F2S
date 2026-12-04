@@ -23,8 +23,7 @@
 
   .nav__brand,
   .hero__title,
-  .hero__lead,
-  .hero__cta {
+  .hero__lead {
     animation: scene-rise 820ms var(--scene-ease) backwards;
   }
 
@@ -37,7 +36,8 @@
   }
 
   .hero__cta {
-    animation-delay: calc(3 * var(--scene-step));
+    /* Rise from the first paint without fading out the interactive buttons. */
+    animation: scene-rise 900ms var(--scene-ease);
   }
 
   .img-fade.is-loaded {
@@ -50,6 +50,13 @@
 
   .hero__art {
     overflow: hidden;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* The landing CTA must not inherit the route's opacity fade on phones. */
+  .route-scene:has(> .landing) {
+    animation: none;
   }
 }
 
