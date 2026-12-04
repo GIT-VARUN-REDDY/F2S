@@ -80,6 +80,14 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
           grep -Eq "^package: name='app.pairzee.pairzee' versionCode='3' versionName='1.0.2-beta.1'" "$RUNNER_TEMP/apk-badging"
+      - name: Verify compiled Android binaries target the replacement API
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('build/app/outputs/flutter-apk/app-release.apk') as apk:
+              for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+                  assert b'https://pairzee-api.onrender.com' in apk.read(f'lib/{abi}/libapp.so'), abi
+          PY
       - name: Encrypt the intermediate for local production signing
         run: |
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'PAIRZEE_CERT'
