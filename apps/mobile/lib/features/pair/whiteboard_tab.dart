@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
@@ -49,6 +50,8 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
   String _brush = 'pen';
   String _mode = 'stroke'; // 'stroke' | 'fill'
   _Stroke? _active;
+  int? _drawingPointer;
+  Offset? _fillStart;
   StreamSubscription? _sub1;
   StreamSubscription? _sub2;
   StreamSubscription? _sub3;
@@ -91,6 +94,8 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
         setState(() {
           _strokes.clear();
           _active = null;
+          _drawingPointer = null;
+          _fillStart = null;
         });
       }
     });
@@ -124,6 +129,8 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
       _ready = false;
       _syncError = null;
       _active = null;
+      _drawingPointer = null;
+      _fillStart = null;
     });
     if (online) unawaited(_sync());
   }
@@ -135,6 +142,8 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
       _ready = false;
       _syncError = null;
       _active = null;
+      _drawingPointer = null;
+      _fillStart = null;
     });
     try {
       final snapshot = await widget.appState.syncDrawBoard();
@@ -159,7 +168,10 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
         .toList();
     final existing = _strokes.where((s) => s.id == id).firstOrNull;
     if (existing != null) {
-      existing.points.addAll(pts);
+      // The final protocol packet repeats the previous endpoint.
+      existing.points.addAll(pts.skip(
+        pts.isNotEmpty && existing.points.lastOrNull == pts.first ? 1 : 0,
+      ));
     } else {
       _strokes.add(
         _Stroke(
@@ -187,6 +199,34 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
       'done': done,
     });
   }
+
+  void _finishStroke(int pointer, {Offset? position}) {
+    if (_drawingPointer != pointer) return;
+    final s = _active;
+    final fillStart = _fillStart;
+    _drawingPointer = null;
+    _active = null;
+    _fillStart = null;
+    if (!_canDraw) return;
+    if (s != null) {
+      _emitStroke(s, [s.points.last], done: true);
+    } else if (fillStart != null && position != null && _mode == 'fill') {
+      final fill = _newStroke(position, kind: 'fill', brush: 'pen');
+      setState(() => _strokes.add(fill));
+      _emitStroke(fill, [position], done: true);
+    }
+  }
+
+  _Stroke _newStroke(Offset point, {required String kind, required String brush}) =>
+      _Stroke(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        colorHex: _colorHex,
+        size: _size,
+        brush: brush,
+        kind: kind,
+        points: [point],
+        by: widget.appState.user!.id,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -301,86 +341,92 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
           const SizedBox(height: 10),
           AspectRatio(
             aspectRatio: 4 / 4.4,
-            child: LayoutBuilder(
-              builder: (ctx, box) {
-                Offset toNorm(Offset p) => Offset((p.dx / box.maxWidth).clamp(0.0, 1.0), (p.dy / box.maxHeight).clamp(0.0, 1.0));
-                return ClipRRect(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: c.isDark ? const Color(0xCC0D0B22) : Colors.white.withValues(alpha: 0.9),
+                  border: Border.all(color: c.edge),
                   borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: c.isDark ? const Color(0xCC0D0B22) : Colors.white.withValues(alpha: 0.9),
-                      border: Border.all(color: c.edge),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: GestureDetector(
-                      onTapDown: _canDraw && _mode == 'fill'
-                          ? (d) {
-                              if (!_canDraw) return;
-                              final pt = toNorm(d.localPosition);
-                              final s = _Stroke(
-                                id: '${DateTime.now().microsecondsSinceEpoch}',
-                                colorHex: _colorHex,
-                                size: _size,
-                                brush: 'pen',
-                                kind: 'fill',
-                                points: [pt],
-                                by: widget.appState.user!.id,
-                              );
-                              setState(() => _strokes.add(s));
-                              _emitStroke(s, [pt], done: true);
+                ),
+                child: LayoutBuilder(
+                  builder: (_, box) {
+                    Offset toNorm(Offset p) => Offset(
+                      (p.dx / box.maxWidth).clamp(0.0, 1.0),
+                      (p.dy / box.maxHeight).clamp(0.0, 1.0),
+                    );
+                      return RawGestureDetector(
+                        key: const Key('pairzee-draw-canvas'),
+                        behavior: HitTestBehavior.opaque,
+                        // Claim a stroke before the enclosing vertical ScrollView
+                        // can interpret that same finger movement as a scroll.
+                        gestures: {
+                          if (_canDraw)
+                            EagerGestureRecognizer:
+                                GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                              () => EagerGestureRecognizer(
+                                allowedButtonsFilter: (buttons) => buttons == kPrimaryButton,
+                              ),
+                              (_) {},
+                            ),
+                        },
+                        child: Listener(
+                          onPointerDown: (e) {
+                            if (!_canDraw || e.buttons != kPrimaryButton ||
+                                _drawingPointer != null) {
+                              return;
                             }
-                          : null,
-                      onPanStart: !_canDraw || _mode == 'fill'
-                          ? null
-                          : (d) {
-                              if (!_canDraw) return;
-                              final pt = toNorm(d.localPosition);
-                              final s = _Stroke(
-                                id: '${DateTime.now().microsecondsSinceEpoch}',
-                                colorHex: _colorHex,
-                                size: _size,
-                                brush: _brush,
-                                kind: 'stroke',
-                                points: [pt],
-                                by: widget.appState.user!.id,
-                              );
-                              setState(() {
-                                _active = s;
-                                _strokes.add(s);
-                              });
-                              _emitStroke(s, [pt]);
-                            },
-                      onPanUpdate: !_canDraw || _mode == 'fill'
-                          ? null
-                          : (d) {
-                              if (!_canDraw) return;
-                              final s = _active;
-                              if (s == null) return;
-                              final pt = toNorm(d.localPosition);
-                              setState(() => s.points.add(pt));
-                              _emitStroke(s, [pt]);
-                            },
-                      onPanEnd: !_canDraw || _mode == 'fill'
-                          ? null
-                          : (_) {
-                              if (!_canDraw) return;
-                              final s = _active;
-                              if (s != null && s.points.isNotEmpty) {
-                                _emitStroke(s, [s.points.last], done: true);
-                              }
-                              _active = null;
-                            },
-                      child: RepaintBoundary(
-                        key: _boardKey,
-                        child: CustomPaint(
-                          painter: _BoardPainter(strokes: List.of(_strokes), bg: c.isDark ? const Color(0xFF0D0B22) : Colors.white),
-                          child: const SizedBox.expand(),
+                            _drawingPointer = e.pointer;
+                            _fillStart = _mode == 'fill' ? e.position : null;
+                            if (_fillStart != null) return;
+                            final s = _newStroke(
+                              toNorm(e.localPosition), kind: 'stroke', brush: _brush,
+                            );
+                            setState(() {
+                              _active = s;
+                              _strokes.add(s);
+                            });
+                          },
+                          onPointerMove: (e) {
+                            if (!_canDraw || _drawingPointer != e.pointer) return;
+                            final start = _fillStart;
+                            if (start != null &&
+                                (e.position - start).distance > kTouchSlop) {
+                              _fillStart = null;
+                            }
+                            final s = _active;
+                            if (s == null) return;
+                            final pt = toNorm(e.localPosition);
+                            if (pt == s.points.last) return;
+                            // Include the down point in the first network chunk.
+                            final chunk = s.points.length == 1
+                                ? [s.points.first, pt]
+                                : [pt];
+                            setState(() => s.points.add(pt));
+                            _emitStroke(s, chunk);
+                          },
+                          onPointerUp: (e) {
+                            final start = _fillStart;
+                            final isTap = start != null &&
+                                (e.position - start).distance <= kTouchSlop;
+                            _finishStroke(
+                              e.pointer,
+                              position: isTap ? toNorm(e.localPosition) : null,
+                            );
+                          },
+                          onPointerCancel: (e) => _finishStroke(e.pointer),
+                          child: RepaintBoundary(
+                            key: _boardKey,
+                            child: CustomPaint(
+                              painter: _BoardPainter(strokes: List.of(_strokes), bg: c.isDark ? const Color(0xFF0D0B22) : Colors.white),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                );
-              },
+                      );
+                  },
+                ),
+              ),
             ),
           ),
         ],
