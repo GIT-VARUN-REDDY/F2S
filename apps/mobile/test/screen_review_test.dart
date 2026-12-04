@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/main.dart';
+import 'package:pairzee/features/pair/pair_space_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -127,7 +128,31 @@ void main() {
       'partner': {'id': 'partner', 'name': 'Nila', 'isOnline': true},
     }, 'fixture');
     state.setTab(1);
+    state.user = state.user!.withPairId('example-pair');
     await capture('08-pair-space-games');
+    final navBrand = tester.widget<Transform>(
+      find.byKey(const ValueKey('navbar-brand')),
+    );
+    expect(navBrand.transform.getTranslation().y, -3);
+    expect(find.byIcon(Icons.chat_bubble_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel('Unread chat'), findsNothing);
+    state.receiveChatMessage(ChatMessageDto.fromJson({
+      'id': 'm1',
+      'pairId': 'example-pair',
+      'senderId': 'partner',
+      'kind': 'text',
+      'text': 'Hey',
+      'createdAt': '2026-12-04T12:00:00Z',
+    }));
+    final semantics = tester.ensureSemantics();
+    await capture('08b-pair-space-unread');
+    expect(find.byType(ChatUnreadDot), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Unread chat'), findsWidgets);
+    state.setChatOpen(true);
+    state.setChatOpen(false);
+    await tester.pump();
+    expect(find.bySemanticsLabel('Unread chat'), findsNothing);
+    semantics.dispose();
     state.setPairSubTab(2);
     await capture('09-pair-space-draw');
     state.setPairSubTab(3);
