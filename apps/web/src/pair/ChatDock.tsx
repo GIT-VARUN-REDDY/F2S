@@ -1,6 +1,6 @@
 import { RevealImage } from '../ui/RevealImage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { GAME_META, ICEBREAKERS, MESSAGE_MAX, MOODS, type MessageDTO, type ReplyRef } from '@f2s/shared';
+import { GAME_META, ICEBREAKERS, MESSAGE_MAX, MOOD_BY_ID, type MessageDTO, type ReplyRef } from '@f2s/shared';
 import { clock, cx, dayLabel, timeOfDay } from '../lib/format';
 import { useMedia } from '../lib/media';
 import { navigate } from '../lib/router';
@@ -661,7 +661,7 @@ function ChatPanel({ open }: { open: boolean }) {
   });
 
   const callBusy = call.phase !== 'idle';
-  const mood = MOODS.find((m) => m.id === partner.mood);
+  const mood = (partner.mood ? MOOD_BY_ID[partner.mood] : undefined);
   const status = partnerTyping
     ? 'Typing…'
     : `${partner.online ? 'Online' : 'Offline'}${mood ? ` · ${mood.emoji} ${mood.label}` : ''}`;
