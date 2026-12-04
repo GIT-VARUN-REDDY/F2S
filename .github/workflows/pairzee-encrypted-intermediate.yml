@@ -1,7 +1,7 @@
 name: Build encrypted Pairzee Android intermediate
 on:
   push:
-    branches: ['dot/pairzee-android-fresh-release']
+    branches: ['dot/pairzee-android-ui-1-0-2']
     paths: ['.github/workflows/pairzee-encrypted-intermediate.yml']
 
 permissions:
@@ -79,7 +79,7 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
-          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='2' versionName='1.0.1'" "$RUNNER_TEMP/apk-badging"
+          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='3' versionName='1.0.2-beta.1'" "$RUNNER_TEMP/apk-badging"
       - name: Encrypt the intermediate for local production signing
         run: |
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'PAIRZEE_CERT'
