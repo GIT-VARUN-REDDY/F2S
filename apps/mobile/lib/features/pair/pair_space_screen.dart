@@ -214,7 +214,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     return Stack(
       children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           children: [
             LiquidGlassCard(
               strong: true,
@@ -358,19 +358,44 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      SizedBox(
-                        width: 112,
-                        child: PairzeeGradientButton(
-                          height: 36,
-                          icon: Icons.chat_bubble_rounded,
-                          label: daysTogether <= 1 && pair.stats.games == 0 ? 'Say hi' : 'Chat',
-                          onPressed: () => showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            backgroundColor: Colors.transparent,
-                            builder: (_) => ChatSheet(appState: widget.appState),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          SizedBox(
+                            width: 112,
+                            child: PairzeeGradientButton(
+                              height: 36,
+                              icon: Icons.chat_bubble_rounded,
+                              label: widget.appState.unreadChat > 0
+                                  ? 'Chat'
+                                  : (daysTogether <= 1 && pair.stats.games == 0 ? 'Say hi' : 'Chat'),
+                              onPressed: () async {
+                                final app = widget.appState;
+                                if (app.chatSheetOpen) return;
+                                final scope = (app.user?.id, app.user?.pairId);
+                                app.setChatOpen(true);
+                                try {
+                                  await showModalBottomSheet<void>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    backgroundColor: Colors.transparent,
+                                    builder: (_) => ChatSheet(appState: app),
+                                  );
+                                } finally {
+                                  if (scope == (app.user?.id, app.user?.pairId)) {
+                                    app.setChatOpen(false);
+                                  }
+                                }
+                              },
+                            ),
                           ),
-                        ),
+                          if (widget.appState.unreadChat > 0)
+                            const PositionedDirectional(
+                              top: -3,
+                              end: -2,
+                              child: ChatUnreadDot(),
+                            ),
+                        ],
                       ),
                     ],
                   ),
@@ -453,46 +478,28 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
           ),
         ),
 
-        // Floating Chat FAB
-        Positioned(
-          right: 16,
-          bottom: 14,
-          child: GestureDetector(
-            onTap: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (_) => ChatSheet(appState: widget.appState),
-            ),
-            child: Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: c.brandGrad,
-                boxShadow: [BoxShadow(color: c.isDark ? c.cross.withValues(alpha: 0.45) : const Color(0x1743264F), blurRadius: c.isDark ? 18 : 10, offset: Offset(0, c.isDark ? 6 : 3))],
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Center(child: Icon(Icons.chat_bubble_rounded, color: c.onAccent, size: 25)),
-                  if (widget.appState.unreadChat > 0)
-                    Positioned(
-                      right: -2,
-                      top: -2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(color: c.ember, borderRadius: BorderRadius.circular(99)),
-                        child: Text('${widget.appState.unreadChat}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }
 }
 
+/// A single visual indicator, announced without relying on its color.
+class ChatUnreadDot extends StatelessWidget {
+  const ChatUnreadDot({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PairzeeColors.of(context);
+    return Semantics(
+      label: 'Unread chat',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: colors.isDark ? const Color(0xFFFFA8D7) : const Color(0xFFB61E68),
+          border: Border.all(color: colors.glassSolid, width: 1),
+        ),
+        child: const SizedBox.square(dimension: 9),
+      ),
+    );
+  }
+}
