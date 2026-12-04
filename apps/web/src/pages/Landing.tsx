@@ -119,7 +119,7 @@ const JSON_LD = {
 };
 
 const APK_URL =
-  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/pairzee/pairzee.apk';
+  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.1-beta.1';
 
 export default function Landing() {
   const { user, status } = useAuth();
@@ -168,7 +168,7 @@ export default function Landing() {
                 className="btn btn--glass btn--md hero__apk"
               >
                 <Icon name="download" />
-                Android App (.apk)
+                Android beta (.apk)
               </a>
             </div>
             <p className={cx('hero__note', pending && 'is-pending')}>{user ? `Welcome back, ${user.name.split(' ')[0]}.` : 'Free to join. 18 and over only.'}</p>
@@ -255,7 +255,7 @@ export default function Landing() {
               </Link>
               <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--glass btn--lg">
                 <Icon name="download" />
-                Download Android APK
+                Get the Android beta
               </a>
             </div>
           </div>
