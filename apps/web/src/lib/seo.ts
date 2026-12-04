@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 const SITE = (import.meta.env.VITE_SITE_URL ?? (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/$/, '');
 const DEFAULT_TITLE = 'Pairzee';
 const DEFAULT_DESC =
-  'Pairzee connects two real people. Find your pair, then play games, browse the web, draw, watch videos, chat and call together in one private space.';
+  'Download Pairzee for Android. Find your pair, then play games, draw, watch videos, chat and call together in one private space.';
 
 export interface SeoOptions {
   /** Page title without the brand. Omit for the home page. */

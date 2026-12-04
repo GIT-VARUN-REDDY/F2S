@@ -5,7 +5,7 @@
  *   npm run build:seo -w @f2s/web
  *
  * How it works: serve `dist/` locally, open each public route in headless Chromium with the
- * API answering "not signed in", wait until the page has rendered, and write the resulting
+ * network limited to the local preview, wait until the page has rendered, and write the resulting
  * HTML to `dist/<route>/index.html`. The SPA bundle is kept in the snapshot, so real visitors
  * still get the full app: it simply takes over from the static markup.
  *
@@ -28,7 +28,6 @@ const dist = process.env.DIST_DIR ? resolve(process.env.DIST_DIR) : join(root, '
  */
 const PAGES = [
   { route: '/', out: 'index.html' },
-  { route: '/signup', out: 'signup/index.html' },
   { route: '/safety', out: 'safety/index.html' },
   { route: '/privacy', out: 'privacy/index.html' },
   { route: '/terms', out: 'terms/index.html' },
@@ -91,8 +90,6 @@ try {
     await page.goto(origin + route, { waitUntil: 'load' });
     try {
       await page.waitForSelector('main h1', { timeout: 15_000 });
-      // CTAs stay hidden until the session check answers; wait for them so the snapshot is final.
-      await page.waitForFunction(() => !document.querySelector('.is-pending'), null, { timeout: 8_000 });
     } catch {
       console.error(`✗ ${route}: the page did not finish rendering`);
       failed++;

@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { resetPasswordSchema } from '@f2s/shared';
-import { ApiError } from '../lib/api';
-import { Link, useSearchParams } from '../lib/router';
+import { APK_URL } from '../lib/download';
+import { useSearchParams } from '../lib/router';
 import { useSeo } from '../lib/seo';
-import { useAuth } from '../state/auth';
 import { Button, Field, IconButton } from '../ui/kit';
 
 /** Landing page for the one-time link Brevo sends from POST /auth/forgot-password. */
@@ -11,7 +10,7 @@ export default function ResetPassword() {
   useSeo({ title: 'Choose a new password', noindex: true });
   const params = useSearchParams();
   const token = params.get('token') ?? '';
-  const { resetPassword } = useAuth();
+  const validToken = /^[a-f0-9]{64}$/.test(token);
 
   const [values, setValues] = useState({ password: '', confirm: '' });
   const [reveal, setReveal] = useState(false);
@@ -31,8 +30,8 @@ export default function ResetPassword() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (!/^[a-f0-9]{64}$/.test(token)) {
-      setFormError('This link is incomplete or has already been used. Request a fresh one from the sign-in page.');
+    if (!validToken) {
+      setFormError('This link is incomplete or has already been used. Request a fresh one from the Android app.');
       return;
     }
     const parsed = resetPasswordSchema.safeParse({ token, password: values.password });
@@ -48,12 +47,23 @@ export default function ResetPassword() {
     setFormError(null);
     setBusy(true);
     try {
-      const res = await resetPassword({ token, password: parsed.data.password });
+      const res = await fetch(`${(import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')}/api/auth/reset-password`, {
+        method: 'POST',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed.data),
+      });
+      const body = await res.json().catch(() => null) as { message?: string; error?: { message?: string } } | null;
+      if (!res.ok || typeof body?.message !== 'string') {
+        setFormError(body?.error?.message ?? 'Could not update your password. Please try again.');
+        return;
+      }
       setValues({ password: '', confirm: '' });
-      setMessage(res.message);
+      setMessage('Password changed.');
       setDone(true);
-    } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Could not update your password. Please try again.');
+    } catch {
+      setFormError('Could not reach Pairzee. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -62,13 +72,13 @@ export default function ResetPassword() {
   return (
     <div className="lost">
       <section className="auth__card glass glass--xl" style={{ marginInline: 'auto' }} aria-labelledby="reset-title">
-        <h2 id="reset-title" style={{ fontSize: 'var(--fs-2xl)' }}>
+        <h1 id="reset-title" style={{ fontSize: 'var(--fs-2xl)' }}>
           {done ? 'Password updated' : 'Choose a new password'}
-        </h2>
+        </h1>
         <p className="auth__sub">
           {done
-            ? 'Your other devices were signed out. Use the new password from now on.'
-            : 'Pick something only you know. The link works once, so this page is your only chance to finish.'}
+            ? 'Open the Pairzee Android app and use your new password.'
+            : 'This one-time email link lets you choose a new password for the Android app.'}
         </p>
 
         {done ? (
@@ -76,10 +86,12 @@ export default function ResetPassword() {
             <p role="status" style={{ color: 'var(--ink-2)' }}>
               {message}
             </p>
-            <Link to="/signin" className="btn btn--primary btn--lg btn--block">
-              Sign in
-            </Link>
+            <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--primary btn--lg btn--block">
+              Download the Android app
+            </a>
           </div>
+        ) : !validToken ? (
+          <p role="status">This link is incomplete. Request a fresh one from the Pairzee Android app.</p>
         ) : (
           <form className="auth__form" onSubmit={submit} noValidate>
             {formError ? (
@@ -121,10 +133,6 @@ export default function ResetPassword() {
             <Button type="submit" variant="primary" size="lg" block loading={busy}>
               Save new password
             </Button>
-
-            <p className="auth__switch" style={{ marginTop: 0 }}>
-              <Link to="/signin">Back to sign in</Link>
-            </p>
           </form>
         )}
       </section>

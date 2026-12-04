@@ -1,21 +1,20 @@
 import { loadEnv, defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-/** Public, indexable routes. Everything behind sign-in is deliberately absent. */
+/** The Android download site and its public policy pages. */
 export const PUBLIC_ROUTES = [
   { path: '/', changefreq: 'weekly', priority: '1.0' },
-  { path: '/signup', changefreq: 'monthly', priority: '0.8' },
   { path: '/safety', changefreq: 'monthly', priority: '0.6' },
   { path: '/privacy', changefreq: 'yearly', priority: '0.3' },
   { path: '/terms', changefreq: 'yearly', priority: '0.3' },
 ];
 
 /** Fills in the site URL everywhere it must be absolute: HTML meta, robots.txt and sitemap.xml. */
-function seo(site: string): Plugin {
+function seo(site: string, apkUrl: string): Plugin {
   const today = new Date().toISOString().slice(0, 10);
   return {
     name: 'pairzee-seo',
-    transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', site),
+    transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', site).replaceAll('__APK_URL__', apkUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')),
     generateBundle() {
       this.emitFile({
         type: 'asset',
@@ -49,11 +48,12 @@ function seo(site: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const fallbackSite = process.env.VERCEL ? 'https://find2some.vercel.app' : 'http://localhost:5173';
+  const fallbackSite = process.env.VERCEL ? 'https://pairzee.vercel.app' : 'http://localhost:5173';
   const site = (env.VITE_SITE_URL || fallbackSite).replace(/\/$/, '');
+  const apkUrl = env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.2';
   const api = env.VITE_DEV_API || 'http://localhost:4000';
   return {
-    plugins: [react(), seo(site)],
+    plugins: [react(), seo(site, apkUrl)],
     server: {
       port: 5173,
       proxy: {
@@ -69,7 +69,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       rollupOptions: {
         output: {
-          manualChunks: { react: ['react', 'react-dom'], socket: ['socket.io-client'] },
+          manualChunks: { react: ['react', 'react-dom'] },
         },
       },
     },

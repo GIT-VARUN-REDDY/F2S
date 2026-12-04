@@ -1,88 +1,18 @@
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
-import { CallOverlay } from './pair/CallOverlay';
-import { ChatDock } from './pair/ChatDock';
-import { EmojiLayer } from './pair/EmojiLayer';
-import { cx } from './lib/format';
-import { endpoints } from './lib/api';
-import { matchPath, Redirect, useLocation } from './lib/router';
-import { useAuth } from './state/auth';
+import { matchPath, useLocation } from './lib/router';
 import { LiquidBackground } from './ui/LiquidBackground';
 import { Spinner } from './ui/kit';
-import Auth from './pages/Auth';
 import Landing from './pages/Landing';
 import NotFound from './pages/NotFound';
-import Onboarding from './pages/Onboarding';
-import ResetPassword from './pages/ResetPassword';
 
-/* Heavy, signed-in screens load on demand so the landing page stays light. */
-const loadDiscover = () => import('./pages/Discover');
-const loadPairSpace = () => import('./pages/PairSpace');
-const loadProfile = () => import('./pages/Profile');
-const Discover = lazy(loadDiscover);
-const PairSpace = lazy(loadPairSpace);
-const Profile = lazy(loadProfile);
 const Legal = lazy(() => import('./pages/Legal'));
-const Admin = lazy(() => import('./pages/Admin'));
-
-type Access = 'public' | 'guest' | 'onboarding' | 'member';
-
-interface RouteDef {
-  path: string;
-  access: Access;
-  footer?: boolean;
-  render: (params: Record<string, string>) => ReactNode;
-}
-
-const ROUTES: RouteDef[] = [
-  { path: '/', access: 'public', footer: true, render: () => <Landing /> },
-  { path: '/signin', access: 'guest', render: () => <Auth mode="signin" /> },
-  { path: '/signup', access: 'guest', render: () => <Auth mode="signup" /> },
-  // Google sends the browser back here with ?code=…, so the page must be a real route.
-  { path: '/auth', access: 'guest', render: () => <Auth mode="signin" /> },
-  // The reset link works even while signed in, so this page is public rather than guest-only.
-  { path: '/reset-password', access: 'public', render: () => <ResetPassword /> },
-  { path: '/onboarding', access: 'onboarding', render: () => <Onboarding /> },
-  { path: '/discover', access: 'member', render: () => <Discover /> },
-  { path: '/pair', access: 'member', render: () => <PairSpace /> },
-  { path: '/profile', access: 'member', render: () => <Profile /> },
-  { path: '/admin', access: 'member', render: () => <Admin /> },
-  { path: '/safety', access: 'public', footer: true, render: () => <Legal page="safety" /> },
-  { path: '/privacy', access: 'public', footer: true, render: () => <Legal page="privacy" /> },
-  { path: '/terms', access: 'public', footer: true, render: () => <Legal page="terms" /> },
-];
-
-const Boot = () => (
-  <div className="boot">
-    <Spinner label="Loading Pairzee" />
-  </div>
-);
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const ANDROID_ONLY = ['/signin', '/signup', '/auth', '/onboarding', '/discover', '/pair', '/profile', '/admin'];
 
 export default function App() {
-  const { pathname, search } = useLocation();
-  const { user, status } = useAuth();
-
-  const route = ROUTES.find((r) => matchPath(r.path, pathname));
-  const full = !!user?.onboarded;
-  const userId = user?.id;
-  const activityPage = route && route.access !== 'guest' ? route.path : null;
-
-  useEffect(() => {
-    if (!userId || status !== 'ready' || !activityPage) return;
-    const heartbeat = () => {
-      if (document.visibilityState === 'visible') void endpoints.recordActivity(activityPage).catch(() => undefined);
-    };
-    heartbeat();
-    const timer = window.setInterval(heartbeat, 60_000);
-    document.addEventListener('visibilitychange', heartbeat);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', heartbeat);
-    };
-  }, [userId, status, activityPage]);
-
-  /* after client-side navigation, move focus to the new page so keyboard and screen-reader users follow along */
+  const { pathname } = useLocation();
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -91,22 +21,6 @@ export default function App() {
     }
     document.getElementById('main')?.focus({ preventScroll: true });
   }, [pathname]);
-
-  useEffect(() => {
-    if (!full) return;
-    const preload = () => {
-      void loadDiscover();
-      void loadPairSpace();
-      void loadProfile();
-    };
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(preload, { timeout: 2500 });
-      return () => w.cancelIdleCallback?.(id);
-    }
-    const t = window.setTimeout(preload, 1500);
-    return () => window.clearTimeout(t);
-  }, [full]);
 
   /* Live specular meniscus light tracking across 3D liquid glass cards & buttons. */
   useEffect(() => {
@@ -138,40 +52,22 @@ export default function App() {
     };
   }, []);
 
-  let body: ReactNode;
-  if (!route) {
-    body = <NotFound />;
-  } else if (route.access === 'public') {
-    body = route.render({});
-  } else if (route.access === 'guest') {
-    body = user ? <Redirect to={user.onboarded ? '/' : '/onboarding'} /> : route.render({});
-  } else if (status === 'loading') {
-    body = <Boot />;
-  } else if (!user) {
-    body = <Redirect to={`/signin?next=${encodeURIComponent(pathname + search)}`} />;
-  } else if (route.access === 'onboarding') {
-    body = user.onboarded ? <Redirect to="/profile" /> : route.render({});
-  } else {
-    body = user.onboarded ? route.render({}) : <Redirect to="/onboarding" />;
-  }
+  const legal = (['safety', 'privacy', 'terms'] as const).find((page) => matchPath(`/${page}`, pathname));
+  const body = matchPath('/', pathname) ? <Landing />
+    : legal ? <Legal page={legal} />
+      : matchPath('/reset-password', pathname) ? <ResetPassword />
+        : <NotFound androidOnly={ANDROID_ONLY.some((path) => matchPath(`${path}/*`, pathname))} />;
 
   return (
-    <div className={cx('app', full && 'has-tabbar')}>
+    <div className="app">
       <LiquidBackground />
       <Navbar />
       <main className="main" id="main" tabIndex={-1}>
-        <Suspense fallback={<Boot />}>
+        <Suspense fallback={<div className="boot"><Spinner label="Loading Pairzee" /></div>}>
           <div className="route-scene" key={pathname}>{body}</div>
         </Suspense>
       </main>
-      {route?.footer ? <Footer /> : null}
-      {full ? (
-        <>
-          <ChatDock />
-          <CallOverlay />
-          <EmojiLayer />
-        </>
-      ) : null}
+      <Footer />
     </div>
   );
 }

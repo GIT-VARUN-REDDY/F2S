@@ -1,8 +1,7 @@
 import { Link } from '../lib/router';
 import { Logo } from '../ui/Logo';
 
-const APK_URL =
-  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.2';
+import { APK_URL } from '../lib/download';
 
 export function Footer() {
   return (
@@ -11,7 +10,7 @@ export function Footer() {
         <div className="footer__grid">
           <div>
             <Logo />
-            <p className="footer__about">Pairzee connects two real people, then gives them one private space to play, browse, draw, watch, chat and call.</p>
+            <p className="footer__about">Pairzee for Android gives two people one private space to play, draw, watch, chat and call.</p>
           </div>
           <nav aria-label="Product">
             <h2 className="footer__title">Product</h2>
@@ -29,17 +28,6 @@ export function Footer() {
                 <a href={APK_URL} target="_blank" rel="noopener noreferrer">
                   Android beta (.apk)
                 </a>
-              </li>
-            </ul>
-          </nav>
-          <nav aria-label="Account">
-            <h2 className="footer__title">Account</h2>
-            <ul className="footer__list">
-              <li>
-                <Link to="/signin">Sign in</Link>
-              </li>
-              <li>
-                <Link to="/signup">Create an account</Link>
               </li>
             </ul>
           </nav>

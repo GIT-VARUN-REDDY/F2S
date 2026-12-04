@@ -105,7 +105,7 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
         <h2>Who we share it with</h2>
         <p>
           We do not sell your data. Your profile is shown to other signed-in adults who match your preferences, and only if you are discoverable. We use service providers to run Pairzee: media storage and delivery (Cloudinary), hosting and database providers,
-          optional Google sign-in, and browser push services. They process data only to provide those services.
+          optional Google sign-in, and Android push notification services. They process data only to provide those services.
         </p>
 
         <h2>Your choices</h2>
