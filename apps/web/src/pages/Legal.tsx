@@ -92,20 +92,23 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
             <strong>Verification selfie (optional):</strong> reviewed by a moderator and never shown to other people.
           </li>
           <li>
-            <strong>Device information:</strong> a push-notification subscription if you turn notifications on, and basic technical logs needed to run and secure the service.
+            <strong>Device information:</strong> an Android app registration token used to route notifications, plus basic technical logs needed to run and secure the service.
           </li>
         </ul>
 
-        <h2>What we do not keep</h2>
+        <h2>Calls and temporary chat delivery</h2>
         <ul>
           <li>We do not record voice or video calls. Calls travel directly between you and your pair where possible, or through a relay server that passes encrypted media along.</li>
         </ul>
-        <p>Chat messages are stored on our servers so your conversation is there when you come back. They are not end-to-end encrypted.</p>
+        <p>
+          Pairzee keeps an encrypted copy of chat messages on its servers so your pair can receive them even if the app was closed. The app can retrieve those copies for up to 24 hours, or until the pair ends. After expiry, an automated database process removes the copies. Chat is not end-to-end encrypted.
+        </p>
+        <p>Photos and voice notes shared in chat are stored separately by our media provider. The 24-hour limit applies to the message delivery copy, not to the media files themselves.</p>
 
         <h2>Who we share it with</h2>
         <p>
           We do not sell your data. Your profile is shown to other signed-in adults who match your preferences, and only if you are discoverable. We use service providers to run Pairzee: media storage and delivery (Cloudinary), hosting and database providers,
-          optional Google sign-in, and Android push notification services. They process data only to provide those services.
+          optional Google sign-in, and Firebase Cloud Messaging (FCM) for Android notifications. Chat alerts do not contain the message text. These providers process data to provide their services.
         </p>
 
         <h2>Your choices</h2>
@@ -113,7 +116,7 @@ const CONTENT: Record<Page, { title: string; description: string; body: ReactNod
           <li>Edit your profile, photos and mood any time.</li>
           <li>Hide yourself from Discover, or switch on Do Not Disturb, in Settings.</li>
           <li>Block or report people.</li>
-          <li>Turn push notifications on or off.</li>
+          <li>Control which notifications are displayed from your Android notification settings.</li>
           <li>Delete your account in Settings. This removes your profile, photos, pair and messages.</li>
         </ul>
 
@@ -172,7 +175,7 @@ export default function Legal({ page }: { page: Page }) {
     <div className="page container container--narrow">
       <article className="prose glass glass--xl">
         <h1>{c.title}</h1>
-        <p className="updated">Last updated {UPDATED}</p>
+        <p className="updated">Last updated {page === 'privacy' ? 'December 2026' : UPDATED}</p>
         {c.body}
       </article>
     </div>
