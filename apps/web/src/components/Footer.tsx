@@ -2,7 +2,7 @@ import { Link } from '../lib/router';
 import { Logo } from '../ui/Logo';
 
 const APK_URL =
-  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.1';
+  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.2';
 
 export function Footer() {
   return (
