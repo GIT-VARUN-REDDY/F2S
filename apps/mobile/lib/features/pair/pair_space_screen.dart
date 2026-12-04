@@ -203,7 +203,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
 
     final partner = pair.partner;
     final partnerFirst = partner.name.split(' ').first;
-    final partnerMood = kMoods.where((m) => m.id == partner.mood).firstOrNull;
+    final partnerMood = moodForId(partner.mood);
     final created = DateTime.tryParse(pair.createdAt);
     final daysTogether = created == null ? 1 : (DateTime.now().difference(created).inDays + 1).clamp(1, 99999);
     final streakText = (pair.stats.streakCount >= 2 && pair.stats.streakHolder != null)
@@ -491,6 +491,7 @@ class ChatUnreadDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PairzeeColors.of(context);
     return Semantics(
+      container: true,
       label: 'Unread chat',
       child: DecoratedBox(
         decoration: BoxDecoration(
