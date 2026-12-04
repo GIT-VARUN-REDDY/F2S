@@ -7,6 +7,7 @@ import 'api_client.dart';
 import 'config.dart';
 import 'models.dart';
 import 'push_service.dart';
+import 'push_intent.dart';
 import 'security_guard.dart';
 
 class AppState extends ChangeNotifier {
@@ -20,6 +21,7 @@ class AppState extends ChangeNotifier {
        _saveMood = saveMood ?? ApiClient.setMood,
        _loadCurrentNotifications = loadCurrentNotifications ?? ApiClient.notifications {
     PushService.onTapRoute = handleNotificationRoute;
+    PushService.canShowForeground = _canShowForegroundPush;
   }
 
   final Future<UserMe?> Function() _loadCurrentUser;
@@ -44,6 +46,12 @@ class AppState extends ChangeNotifier {
   PairDto? pair;
   List<NotificationDto> notifications = const [];
   int unreadNotifs = 0;
+  PushIntent? _pendingPush;
+  bool _pushChatRequested = false;
+  bool _pushNotificationsRequested = false;
+
+  bool get pushChatRequested => _pushChatRequested;
+  bool get pushNotificationsRequested => _pushNotificationsRequested;
 
   /// Top-level tab index when signed in & onboarded: 0 = Discover, 1 = Pair Space, 2 = Profile.
   int activeTab = 0;
@@ -256,9 +264,7 @@ class AppState extends ChangeNotifier {
         unawaited(SharedPreferences.getInstance()
             .then((prefs) => prefs.setString(_cachedUserKey, jsonEncode(me.toCacheJson())))
             .then<void>((_) {}, onError: (Object _) {}));
-        final pushGeneration = _socketGeneration;
-        unawaited(PushService.syncTokenWithApi(stillCurrent: () =>
-            user?.id == me.id && _socketGeneration == pushGeneration));
+        unawaited(_syncPushForCurrentAccount());
         await Future.wait([loadPair(), loadNotifications()]);
         if (user?.id != me.id) return;
         if (me.pairId != null && activeTab == 0) activeTab = 1;
@@ -275,11 +281,33 @@ class AppState extends ChangeNotifier {
       sessionError = 'Could not reconnect to Pairzee. Check your connection and try again.';
     } finally {
       recoveringSession = false;
+      _applyPendingPush();
       notifyListeners();
     }
   }
 
+  Future<void> _syncPushForCurrentAccount() async {
+    final accountId = user?.id;
+    if (accountId == null || !ApiClient.hasSession) return;
+    final generation = _socketGeneration;
+    await PushService.syncTokenWithApi(
+      scope: '$accountId:$generation',
+      stillCurrent: () => user?.id == accountId && _socketGeneration == generation,
+    );
+  }
+
+  Future<void> onResume() async {
+    await Future.wait([_syncPushForCurrentAccount(), refreshPairSpace()]);
+  }
+
+  void _clearPushRoute() {
+    _pendingPush = null;
+    _pushChatRequested = false;
+    _pushNotificationsRequested = false;
+  }
+
   Future<void> _discardExpiredSession() async {
+    _clearPushRoute();
     _resetChatCache();
     user = null;
     pair = null;
@@ -316,6 +344,7 @@ class AppState extends ChangeNotifier {
     pair = next;
     user = current.withPairId(next?.id);
     if (openPair) activeTab = next == null ? 0 : 1;
+    _applyPendingPush();
     pairRefreshing = false;
     pairRefreshError = null;
     if (changed) {
@@ -463,16 +492,78 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _canShowForegroundPush(Map<String, dynamic> data) {
+    final account = user;
+    if (account == null || account.dnd || !ApiClient.hasSession) return false;
+    final recipient = data['recipientId'];
+    if (recipient is String && recipient != account.id) return false;
+    final pairId = data['pairId'];
+    if (pairId is String && pairId != account.pairId) return false;
+    return !(chatSheetOpen && data['type'] == 'chat');
+  }
+
   void handleNotificationRoute(String url, Map<String, dynamic> data) {
-    if (user == null || !user!.onboarded) return;
-    if (url.startsWith('/pair')) {
-      activeTab = 1;
-    } else if (url.startsWith('/profile')) {
-      activeTab = 2;
-    } else {
-      activeTab = 0;
+    final intent = PushIntent.parse(url, data);
+    if (intent == null || intent.expired(DateTime.now())) return;
+    // Firebase may deliver its launch payload before authentication and pair
+    // restoration. Retain it in memory and apply only to the verified session.
+    _pendingPush = intent;
+    if (_applyPendingPush()) notifyListeners();
+  }
+
+  bool _applyPendingPush() {
+    final intent = _pendingPush;
+    if (intent == null) return false;
+    final account = user;
+    if (intent.expired(DateTime.now()) ||
+        (account != null && !intent.matchesAccount(account.id))) {
+      _pendingPush = null;
+      return false;
     }
-    notifyListeners();
+    if (!booted || recoveringSession || sessionError != null || account == null ||
+        !account.onboarded) {
+      return false;
+    }
+    if (!intent.matchesPair(account.pairId)) {
+      _pendingPush = null;
+      return false;
+    }
+    if (intent.destination == PushDestination.chat && account.pairId != null &&
+        pair?.id != account.pairId) {
+      return false;
+    }
+    _pendingPush = null;
+    _pushChatRequested = false;
+    _pushNotificationsRequested = false;
+    switch (intent.destination) {
+      case PushDestination.discover:
+        activeTab = 0;
+      case PushDestination.pair:
+        activeTab = 1;
+      case PushDestination.chat:
+        activeTab = 1;
+        _pushChatRequested = pair != null && !chatSheetOpen;
+      case PushDestination.games:
+        activeTab = 1;
+        pairSubTab = 0;
+      case PushDestination.profile:
+        activeTab = 2;
+      case PushDestination.notifications:
+        _pushNotificationsRequested = true;
+    }
+    return true;
+  }
+
+  bool takePushChatRequest() {
+    if (!_pushChatRequested || pair == null || activeTab != 1) return false;
+    _pushChatRequested = false;
+    return !chatSheetOpen;
+  }
+
+  bool takePushNotificationsRequest() {
+    if (!_pushNotificationsRequested) return false;
+    _pushNotificationsRequested = false;
+    return true;
   }
 
   bool get drawConnected => socketConnected && socket?.connected == true;
@@ -612,7 +703,8 @@ class AppState extends ChangeNotifier {
           unreadNotifs += 1;
           notifyListeners();
 
-          if (!(user?.dnd ?? false)) {
+          // In Firebase builds the same event arrives through FCM.
+          if (!PushService.fcmReady && !(user?.dnd ?? false)) {
             final actorName = (n.actor?['name'] as String?) ?? 'Someone';
             if (n.type == 'pair_request') {
               unawaited(PushService.showLocal(
@@ -738,6 +830,7 @@ class AppState extends ChangeNotifier {
     _resetChatCache();
     _pendingIncomingCall = null;
     disconnectSocket();
+    _clearPushRoute();
     await ApiClient.logout(fcmToken: PushService.currentToken);
     user = null;
     pair = null;
@@ -754,6 +847,7 @@ class AppState extends ChangeNotifier {
   Future<void> deleteAccount(String? password) async {
     _resetChatCache();
     _pendingIncomingCall = null;
+    _clearPushRoute();
     await ApiClient.deleteAccount(password);
     disconnectSocket();
     user = null;

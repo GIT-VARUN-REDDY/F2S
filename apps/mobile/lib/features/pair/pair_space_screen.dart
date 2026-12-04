@@ -44,6 +44,23 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     super.dispose();
   }
 
+  Future<void> _openChat() async {
+    final app = widget.appState;
+    if (app.chatSheetOpen || app.pair == null) return;
+    final scope = (app.user?.id, app.user?.pairId);
+    app.setChatOpen(true);
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => ChatSheet(appState: app),
+      );
+    } finally {
+      if (scope == (app.user?.id, app.user?.pairId)) app.setChatOpen(false);
+    }
+  }
+
   Future<void> _confirmBlock(String partnerId, String partnerName) async {
     final yes = await showDialog<bool>(
       context: context,
@@ -202,6 +219,13 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
       );
     }
 
+    if (widget.appState.pushChatRequested) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.appState.takePushChatRequest()) {
+          unawaited(_openChat());
+        }
+      });
+    }
     final partner = pair.partner;
     final partnerFirst = partner.name.split(' ').first;
     final partnerMood = moodForId(partner.mood);
@@ -392,24 +416,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                               label: widget.appState.unreadChat > 0
                                   ? 'Chat'
                                   : (daysTogether <= 1 && pair.stats.games == 0 ? 'Say hi' : 'Chat'),
-                              onPressed: () async {
-                                final app = widget.appState;
-                                if (app.chatSheetOpen) return;
-                                final scope = (app.user?.id, app.user?.pairId);
-                                app.setChatOpen(true);
-                                try {
-                                  await showModalBottomSheet<void>(
-                                    context: context,
-                                    isScrollControlled: true,
-                                    backgroundColor: Colors.transparent,
-                                    builder: (_) => ChatSheet(appState: app),
-                                  );
-                                } finally {
-                                  if (scope == (app.user?.id, app.user?.pairId)) {
-                                    app.setChatOpen(false);
-                                  }
-                                }
-                              },
+                              onPressed: _openChat,
                             ),
                           ),
                           if (widget.appState.unreadChat > 0)

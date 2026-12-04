@@ -4,6 +4,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'push_intent.dart';
 import 'api_client.dart';
 import 'push_registration.dart';
 
@@ -20,6 +22,9 @@ class PushService {
   static final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
   static bool _fcmReady = false;
+  static Future<void>? _localInitialization;
+  static const _permissionPromptedKey = 'pairzee_notification_permission_prompted';
+  static final Set<String> _recentForegroundEvents = <String>{};
   static final _registration = PushRegistration(
     initialize: _init,
     hasSession: () => ApiClient.hasSession,
@@ -27,6 +32,7 @@ class PushService {
     register: ApiClient.registerFcmToken,
   );
   static void Function(String url, Map<String, dynamic> data)? onTapRoute;
+  static bool Function(Map<String, dynamic> data)? canShowForeground;
 
   static bool get fcmReady => _fcmReady;
   static String? get currentToken => _registration.token;
@@ -74,60 +80,93 @@ class PushService {
     await _registration.ready();
   }
 
+  static void _open(Map<String, dynamic> data) {
+    final url = data['url'];
+    onTapRoute?.call(url is String ? url : '/', data);
+  }
+
+  static void _openLocalPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    try {
+      final parsed = jsonDecode(payload);
+      if (parsed is Map<String, dynamic>) _open(parsed);
+    } catch (_) {
+      // An old or malformed notification cannot navigate the application.
+    }
+  }
+
+  static Future<void> _initLocal() async {
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    await _local.initialize(
+      const InitializationSettings(android: androidInit),
+      onDidReceiveNotificationResponse: (resp) => _openLocalPayload(resp.payload),
+    );
+    final android = _local.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      for (final channel in _channels) {
+        await android.createNotificationChannel(channel);
+      }
+      // Android has only one OS permission; do not ask again via Firebase.
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_permissionPromptedKey) != true) {
+        await prefs.setBool(_permissionPromptedKey, true);
+        unawaited(() async {
+          try {
+            await android.requestNotificationsPermission();
+          } catch (_) {
+            // A plugin failure is not a user decision; permit a later retry.
+            await prefs.remove(_permissionPromptedKey);
+          }
+        }());
+      }
+    }
+    final launch = await _local.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      _openLocalPayload(launch?.notificationResponse?.payload);
+    }
+  }
+
   static Future<bool> _init() async {
     try {
-      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-      await _local.initialize(
-        const InitializationSettings(android: androidInit),
-        onDidReceiveNotificationResponse: (resp) {
-          if (resp.payload == null || resp.payload!.isEmpty) return;
-          try {
-            final parsed = jsonDecode(resp.payload!) as Map<String, dynamic>;
-            onTapRoute?.call((parsed['url'] as String?) ?? '/', parsed);
-          } catch (_) {}
-        },
-      );
-
-      final androidPlugin = _local.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      if (androidPlugin != null) {
-        await androidPlugin.requestNotificationsPermission();
-        for (final ch in _channels) {
-          await androidPlugin.createNotificationChannel(ch);
-        }
-      }
-
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
-      }
+      await (_localInitialization ??= _initLocal()).catchError((Object error) {
+        _localInitialization = null;
+        debugPrint('Pairzee push: local notifications could not initialize (${error.runtimeType})');
+      });
+      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
       FirebaseMessaging.onBackgroundMessage(pairzeeFcmBackgroundHandler);
-      await FirebaseMessaging.instance
-          .requestPermission(alert: true, badge: true, sound: true);
-      await FirebaseMessaging.instance
-          .setForegroundNotificationPresentationOptions(
-              alert: true, badge: true, sound: true);
 
+      // FCM's notification payload is rendered by Android when backgrounded.
+      // The Dart listener posts a local alert only while in the foreground.
       FirebaseMessaging.onMessage.listen((msg) {
-        final notif = msg.notification;
-        final title =
-            notif?.title ?? (msg.data['title'] as String?) ?? 'Pairzee';
-        final body = notif?.body ?? (msg.data['body'] as String?) ?? '';
-        final ch = (msg.data['channelId'] as String?) ?? 'general';
-        if (title.isNotEmpty) {
-          unawaited(showLocal(
-              title: title, body: body, channelId: ch, payload: msg.data));
+        final url = msg.data['url'];
+        final intent = PushIntent.parse(url is String ? url : '/', msg.data);
+        if (intent == null ||
+            intent.expired(DateTime.now()) ||
+            canShowForeground?.call(msg.data) != true) {
+          return;
         }
+        final event = msg.data['eventId'];
+        final eventId = event is String && event.isNotEmpty ? event : msg.messageId;
+        if (eventId != null) {
+          if (!_recentForegroundEvents.add(eventId)) return;
+          if (_recentForegroundEvents.length > 128) {
+            _recentForegroundEvents.remove(_recentForegroundEvents.first);
+          }
+        }
+        final notification = msg.notification;
+        // Data-only messages are not user-visible; don't invent generic alerts.
+        if (notification == null) return;
+        final channel = msg.data['channelId'];
+        unawaited(showLocal(
+          title: notification.title ?? 'Pairzee',
+          body: notification.body ?? '',
+          channelId: channel is String ? channel : 'general',
+          payload: msg.data,
+          eventId: eventId,
+        ));
       });
-
-      FirebaseMessaging.onMessageOpenedApp.listen((msg) {
-        onTapRoute?.call((msg.data['url'] as String?) ?? '/', msg.data);
-      });
-
-      final initial = await FirebaseMessaging.instance.getInitialMessage();
-      if (initial != null) {
-        onTapRoute?.call((initial.data['url'] as String?) ?? '/', initial.data);
-      }
-
+      FirebaseMessaging.onMessageOpenedApp.listen((msg) => _open(msg.data));
       FirebaseMessaging.instance.onTokenRefresh.listen(
         (token) =>
             unawaited(_registration.refresh(token).catchError((Object error) {
@@ -138,17 +177,25 @@ class PushService {
         },
       );
       _fcmReady = true;
+      try {
+        final initial = await FirebaseMessaging.instance.getInitialMessage();
+        if (initial != null) _open(initial.data);
+      } catch (_) {
+        // A launch payload lookup failure does not disable transport/token sync.
+      }
       return true;
     } catch (e) {
-      _fcmReady = false;
       debugPrint('Pairzee push: initialization failed (${e.runtimeType})');
       return false;
     }
   }
 
-  static Future<void> syncTokenWithApi({bool Function()? stillCurrent}) async {
+  static Future<void> syncTokenWithApi({
+    bool Function()? stillCurrent,
+    String? scope,
+  }) async {
     try {
-      await _registration.sync(stillCurrent: stillCurrent);
+      await _registration.sync(stillCurrent: stillCurrent, scope: scope);
     } catch (e) {
       debugPrint('Pairzee push: device registration failed (${e.runtimeType})');
     }
@@ -159,21 +206,31 @@ class PushService {
     required String body,
     String channelId = 'general',
     Map<String, dynamic> payload = const {},
+    String? eventId,
   }) async {
-    final details = AndroidNotificationDetails(
-      channelId,
-      channelId,
-      importance: channelId == 'calls' || channelId == 'pair_requests'
-          ? Importance.max
-          : Importance.high,
-      priority: Priority.high,
-    );
-    await _local.show(
-      DateTime.now().millisecondsSinceEpoch.remainder(100000),
-      title,
-      body,
-      NotificationDetails(android: details),
-      payload: jsonEncode(payload),
-    );
+    try {
+      final channel = _channels.firstWhere(
+        (value) => value.id == channelId,
+        orElse: () => _channels.last,
+      );
+      final details = AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        importance: channel.importance,
+        priority: Priority.high,
+      );
+      await _local.show(
+        eventId == null
+            ? DateTime.now().microsecondsSinceEpoch.remainder(0x7fffffff)
+            : eventId.hashCode & 0x7fffffff,
+        title,
+        body,
+        NotificationDetails(android: details),
+        payload: jsonEncode(payload),
+      );
+    } catch (_) {
+      debugPrint('Pairzee push: Android could not show the notification');
+    }
   }
 }

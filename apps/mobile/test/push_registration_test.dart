@@ -89,4 +89,38 @@ void main() {
     await push.sync();
     expect(calls, 2);
   });
+  test('a temporary Firebase startup failure can recover on resume', () async {
+    var readyCalls = 0;
+    final tokens = <String>[];
+    final push = PushRegistration(
+      initialize: () async => ++readyCalls > 1,
+      hasSession: () => true,
+      loadToken: () async => 'device',
+      register: (token) async => tokens.add(token),
+    );
+    await push.sync();
+    expect(tokens, isEmpty);
+    await push.sync();
+    expect(tokens, ['device']);
+  });
+
+  test('new account registration is not swallowed by an old account flight',
+      () async {
+    final task = Completer<String>();
+    var activeAccount = 'old';
+    final registered = <String>[];
+    final push = PushRegistration(
+      initialize: () async => true,
+      hasSession: () => true,
+      loadToken: () => task.future,
+      register: (_) async => registered.add(activeAccount),
+    );
+    final old = push.sync(scope: 'old', stillCurrent: () => activeAccount == 'old');
+    await Future<void>.delayed(Duration.zero);
+    activeAccount = 'new';
+    final next = push.sync(scope: 'new', stillCurrent: () => activeAccount == 'new');
+    task.complete('device');
+    await Future.wait([old, next]);
+    expect(registered, ['new']);
+  });
 }

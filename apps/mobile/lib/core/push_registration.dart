@@ -16,13 +16,36 @@ class PushRegistration {
   Future<bool>? _initializing;
   Future<void>? _syncing;
   String? _token;
+  String? _syncScope;
 
   String? get token => _token;
 
-  Future<bool> ready() => _initializing ??= initialize();
+  Future<bool> ready() => _initializing ??= _initialize();
 
-  Future<void> sync({bool Function()? stillCurrent}) =>
-      _syncing ??= _sync(stillCurrent).whenComplete(() => _syncing = null);
+  Future<bool> _initialize() async {
+    try {
+      if (await initialize()) return true;
+      _initializing = null;
+      return false;
+    } catch (_) {
+      _initializing = null;
+      rethrow;
+    }
+  }
+
+  Future<void> sync({bool Function()? stillCurrent, String? scope}) {
+    final pending = _syncing;
+    if (pending != null) {
+      if (_syncScope == scope) return pending;
+      // A lagging registration for another session must not swallow this one.
+      return pending.then(
+        (_) => sync(stillCurrent: stillCurrent, scope: scope),
+        onError: (Object _) => sync(stillCurrent: stillCurrent, scope: scope),
+      );
+    }
+    _syncScope = scope;
+    return _syncing = _sync(stillCurrent).whenComplete(() => _syncing = null);
+  }
 
   Future<void> _sync(bool Function()? stillCurrent) async {
     bool active() => hasSession() && (stillCurrent?.call() ?? true);

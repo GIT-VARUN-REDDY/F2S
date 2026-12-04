@@ -69,7 +69,7 @@ class _RootGateState extends State<_RootGate> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: () => unawaited(widget.appState.refreshPairSpace()));
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(widget.appState.onResume()));
     if (widget.checkForUpdates) {
       _updateTimer = Timer(const Duration(seconds: 2), () {
         if (mounted) UpdateService.checkAndPrompt(context);
@@ -178,6 +178,14 @@ class _RootGateState extends State<_RootGate> {
     } else if (!u.onboarded) {
       screen = KeyedSubtree(key: const ValueKey('onboard'), child: OnboardingScreen(appState: widget.appState));
     } else {
+      if (widget.appState.pushNotificationsRequested) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.appState.user?.onboarded == true &&
+              widget.appState.takePushNotificationsRequest()) {
+            showNotificationsSheet(context, widget.appState);
+          }
+        });
+      }
       screen = KeyedSubtree(
         key: const ValueKey('shell'),
         child: _MainShell(appState: widget.appState, callKey: _callKey),
