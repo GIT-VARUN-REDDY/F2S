@@ -73,7 +73,6 @@ class _ChatSheetState extends State<ChatSheet> {
     _connected = widget.appState.socketConnected;
     _messages.addAll(widget.appState.recentChat);
     widget.appState.addListener(_connectionChanged);
-    widget.appState.setChatOpen(true);
     _load();
     _s1 = widget.appState.onChatMessage.listen((m) {
       if (!mounted || !_samePair) return;
@@ -158,7 +157,6 @@ class _ChatSheetState extends State<ChatSheet> {
   @override
   void dispose() {
     widget.appState.removeListener(_connectionChanged);
-    widget.appState.setChatOpen(false);
     _s1?.cancel();
     _s2?.cancel();
     _s3?.cancel();
