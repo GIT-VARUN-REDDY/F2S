@@ -129,6 +129,14 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
   );
   final displayStyle = bodyTheme.titleLarge!.copyWith(color: c.ink, fontWeight: FontWeight.w800);
 
+  OutlineInputBorder fieldBorder(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  final restingFieldBorder = c.isDark ? c.edgeStrong : const Color(0xFFA389A7);
+  final focusedFieldBorder = c.isDark ? c.cross : const Color(0xFF815488);
+
   return base.copyWith(
     scaffoldBackgroundColor: c.bg,
     splashFactory: InkSparkle.splashFactory,
@@ -201,18 +209,12 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       hintStyle: TextStyle(color: c.ink3),
       labelStyle: TextStyle(color: c.ink2, fontWeight: FontWeight.w600),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.cross.withValues(alpha: 0.65), width: 1.4),
-      ),
+      border: fieldBorder(restingFieldBorder),
+      enabledBorder: fieldBorder(restingFieldBorder),
+      focusedBorder: fieldBorder(focusedFieldBorder, 1.6),
+      disabledBorder: fieldBorder(c.edge),
+      errorBorder: fieldBorder(c.danger),
+      focusedErrorBorder: fieldBorder(c.danger, 1.6),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: c.glassSolid,
@@ -897,9 +899,15 @@ class AvatarBadge extends StatelessWidget {
 }
 
 class PairzeeLogo extends StatelessWidget {
-  const PairzeeLogo({super.key, this.height = 24, this.showSub = false});
+  const PairzeeLogo({
+    super.key,
+    this.height = 24,
+    this.showSub = false,
+    this.markOffset = Offset.zero,
+  });
   final double height;
   final bool showSub;
+  final Offset markOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -908,26 +916,29 @@ class PairzeeLogo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Image.asset(
-          'assets/pairzee-mark.png',
-          height: height,
-          fit: BoxFit.contain,
-          frameBuilder: (context, child, frame, synchronous) {
-            if (synchronous || frame != null) return child;
-            return SizedBox(
+        Transform.translate(
+          offset: markOffset,
+          child: Image.asset(
+            'assets/pairzee-mark.png',
+            height: height,
+            fit: BoxFit.contain,
+            frameBuilder: (context, child, frame, synchronous) {
+              if (synchronous || frame != null) return child;
+              return SizedBox(
+                width: height,
+                height: height,
+                child: Center(child: Text('P', style: TextStyle(
+                  fontWeight: FontWeight.w800, color: c.ember, fontSize: height * 0.82,
+                ))),
+              );
+            },
+            errorBuilder: (_, __, ___) => Container(
               width: height,
               height: height,
-              child: Center(child: Text('P', style: TextStyle(
-                fontWeight: FontWeight.w800, color: c.ember, fontSize: height * 0.82,
-              ))),
-            );
-          },
-          errorBuilder: (_, __, ___) => Container(
-            width: height,
-            height: height,
-            decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
-            child: Center(
-              child: Text('P', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: height * 0.56)),
+              decoration: BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
+              child: Center(
+                child: Text('P', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: height * 0.56)),
+              ),
             ),
           ),
         ),
