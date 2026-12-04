@@ -96,7 +96,7 @@ class PushService {
   }
 
   static Future<void> _initLocal() async {
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings('ic_pairzee_notification');
     await _local.initialize(
       const InitializationSettings(android: androidInit),
       onDidReceiveNotificationResponse: (resp) => _openLocalPayload(resp.payload),

@@ -339,6 +339,7 @@ class AppState extends ChangeNotifier {
       unreadChat = 0;
       chatSheetOpen = false;
       _pendingIncomingCall = null;
+      _pushChatRequested = false;
       pairSubTab = 0;
     }
     pair = next;
