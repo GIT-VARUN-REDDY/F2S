@@ -222,7 +222,10 @@ class _MainShell extends StatelessWidget {
                       Transform.translate(
                         key: const ValueKey('navbar-brand'),
                         offset: const Offset(0, -3),
-                        child: const PairzeeLogo(height: 24 * _navSize),
+                        child: const PairzeeLogo(
+                          height: 24 * _navSize,
+                          markOffset: Offset(2, -4),
+                        ),
                       ),
                       const Spacer(),
                       SpringTap(
