@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/media_decode.dart';
 import '../../core/models.dart';
 import '../../core/push_service.dart';
 import '../../core/security_guard.dart';
@@ -483,7 +484,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           children: [
                                             ClipRRect(
                                               borderRadius: BorderRadius.circular(14),
-                                              child: Image.network(e.value.thumb, width: 78, height: 98, fit: BoxFit.cover),
+                                              child: Image.network(
+                                                e.value.thumb,
+                                                width: 78,
+                                                height: 98,
+                                                cacheWidth: mediaDecodeWidth(context, 110),
+                                                fit: BoxFit.cover,
+                                              ),
                                             ),
                                             if (u.photos.length > 1)
                                               Positioned(

@@ -46,6 +46,8 @@ class AppState extends ChangeNotifier {
   PairDto? pair;
   List<NotificationDto> notifications = const [];
   int unreadNotifs = 0;
+  bool notificationsLoading = false;
+  bool notificationsLoadFailed = false;
   PushIntent? _pendingPush;
   bool _pushChatRequested = false;
   bool _pushNotificationsRequested = false;
@@ -219,8 +221,11 @@ class AppState extends ChangeNotifier {
           // A bad cache must not prevent a valid session from being restored.
         }
       }
-      await AppConfig.load();
-      securityReport = await SecurityGuard.verifyAppIntegrity();
+      final (_, report) = await (
+        AppConfig.load(preferences: prefs),
+        SecurityGuard.verifyAppIntegrity(),
+      ).wait;
+      securityReport = report;
       if (!securityReport!.passed) return;
       await ApiClient.loadTokens();
       if (ApiClient.hasSession) {
@@ -240,49 +245,68 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
+    if (themeMode == mode) return;
     themeMode = mode;
-    await AppConfig.saveThemePref(mode == ThemeMode.light ? 'light' : 'dark');
     notifyListeners();
+    await AppConfig.saveThemePref(mode == ThemeMode.light ? 'light' : 'dark');
   }
 
-  Future<void> refreshSession() =>
-      _refreshInProgress ??= _refreshSession().whenComplete(() => _refreshInProgress = null);
+  Future<void> refreshSession() {
+    final pending = _refreshInProgress;
+    if (pending != null) return pending;
+    late final Future<void> next;
+    next = _refreshSession().whenComplete(() {
+      if (identical(_refreshInProgress, next)) _refreshInProgress = null;
+    });
+    _refreshInProgress = next;
+    return next;
+  }
 
   Future<void> _refreshSession() async {
+    final generation = _socketGeneration;
     recoveringSession = true;
     sessionError = null;
     notifyListeners();
     try {
       final me = await _loadCurrentUser();
+      if (generation != _socketGeneration) return;
       user = me;
       if (me == null) {
         await _discardExpiredSession();
       } else {
         recoveringSession = false;
-        notifyListeners();
         // A preferences write failure should not make a valid API session fail.
         unawaited(SharedPreferences.getInstance()
             .then((prefs) => prefs.setString(_cachedUserKey, jsonEncode(me.toCacheJson())))
             .then<void>((_) {}, onError: (Object _) {}));
         unawaited(_syncPushForCurrentAccount());
-        await Future.wait([loadPair(), loadNotifications()]);
-        if (user?.id != me.id) return;
         if (me.pairId != null && activeTab == 0) activeTab = 1;
-        await connectSocket();
-        _startHeartbeat();
+        // Socket setup is independent of REST lists; do not make calls or
+        // presence wait on a slow notification request before opening it.
+        final socketOpening = connectSocket();
+        final reads = refreshPairSpace();
+        // Onboarding skips pair and notification reads, so publish that gate.
+        if (!me.onboarded) notifyListeners();
+        await Future.wait([reads, socketOpening]);
+        if (generation == _socketGeneration && user?.id == me.id) _startHeartbeat();
       }
     } on ApiError catch (error) {
+      if (generation != _socketGeneration) return;
       if (error.statusCode == 401) {
         await _discardExpiredSession();
       } else {
         sessionError = 'Could not reconnect to Pairzee. Check your connection and try again.';
       }
     } catch (_) {
-      sessionError = 'Could not reconnect to Pairzee. Check your connection and try again.';
+      if (generation == _socketGeneration) {
+        sessionError = 'Could not reconnect to Pairzee. Check your connection and try again.';
+      }
     } finally {
-      recoveringSession = false;
-      _applyPendingPush();
-      notifyListeners();
+      if (generation == _socketGeneration) {
+        recoveringSession = false;
+        _applyPendingPush();
+        notifyListeners();
+      }
     }
   }
 
@@ -323,11 +347,27 @@ class AppState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedUserKey);
     } catch (_) {}
+    notifyListeners();
   }
 
-  Future<void> refreshPairSpace() async {
-    if (user?.onboarded != true || recoveringSession) return;
-    await Future.wait([loadPair(), loadNotifications()]);
+  Future<void>? _pairSpaceRefresh;
+  (String, int)? _pairSpaceRefreshScope;
+
+  Future<void> refreshPairSpace() {
+    final account = user;
+    if (account == null || !account.onboarded || recoveringSession) {
+      return Future.value();
+    }
+    final scope = (account.id, _socketGeneration);
+    final pending = _pairSpaceRefresh;
+    if (_pairSpaceRefreshScope == scope && pending != null) return pending;
+    _pairSpaceRefreshScope = scope;
+    late final Future<void> next;
+    next = Future.wait([loadPair(), loadNotifications()]).then<void>((_) {}).whenComplete(() {
+      if (identical(_pairSpaceRefresh, next)) _pairSpaceRefresh = null;
+    });
+    _pairSpaceRefresh = next;
+    return next;
   }
 
   void _applyPair(PairDto? next, {bool openPair = false}) {
@@ -395,23 +435,52 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> loadNotifications() async {
+  Future<void>? _notificationsLoad;
+  (String, int)? _notificationsLoadScope;
+
+  Future<void> loadNotifications({bool force = false}) {
     final accountId = user?.id;
-    if (accountId == null) return;
+    if (accountId == null) return Future.value();
+    final scope = (accountId, _socketGeneration);
+    final pending = _notificationsLoad;
+    if (!force && _notificationsLoadScope == scope && pending != null) return pending;
+    _notificationsLoadScope = scope;
+    late final Future<void> next;
+    next = _refreshNotifications(accountId, scope.$2).whenComplete(() {
+      if (identical(_notificationsLoad, next)) _notificationsLoad = null;
+    });
+    _notificationsLoad = next;
+    return next;
+  }
+
+  Future<void> _refreshNotifications(String accountId, int session) async {
     final revision = ++_notificationRevision;
-    final session = _socketGeneration;
+    bool current() => user?.id == accountId &&
+        session == _socketGeneration && revision == _notificationRevision;
+    notificationsLoading = true;
+    notificationsLoadFailed = false;
+    notifyListeners();
     try {
       final res = await _loadCurrentNotifications();
-      if (user?.id != accountId || session != _socketGeneration || revision != _notificationRevision) return;
+      if (!current()) return;
       notifications = res.items;
       unreadNotifs = res.unread;
-      notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+      if (current()) notificationsLoadFailed = true;
+    } finally {
+      if (current()) {
+        notificationsLoading = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> markAllNotifsRead() async {
     await ApiClient.markNotificationsRead();
     _notificationRevision++;
+    _notificationsLoad = null;
+    notificationsLoading = false;
+    notificationsLoadFailed = false;
     unreadNotifs = 0;
     notifications = notifications
         .map((n) => NotificationDto(id: n.id, type: n.type, readAt: DateTime.now().toIso8601String(), createdAt: n.createdAt, actor: n.actor, data: n.data))
@@ -420,9 +489,10 @@ class AppState extends ChangeNotifier {
   }
 
   void setTab(int idx) {
+    final changed = activeTab != idx;
     activeTab = idx;
     notifyListeners();
-    if (user != null) {
+    if (changed && user != null) {
       unawaited(ApiClient.recordActivity(currentRouteLabel).catchError((_) {}));
     }
   }
@@ -636,7 +706,14 @@ class AppState extends ChangeNotifier {
         socketConnected = true;
         s.emit('presence:ping');
         notifyListeners();
-        if (connectedBefore || pair != null) unawaited(refreshPairSpace());
+        if (connectedBefore) {
+          // A reconnect may have missed events while a REST snapshot was
+          // already in flight. Preserve a fresh, revision-guarded pair read.
+          unawaited(loadPair());
+          unawaited(loadNotifications(force: true));
+        } else if (pair != null) {
+          unawaited(refreshPairSpace());
+        }
         connectedBefore = true;
       });
       s.onDisconnect((_) {
@@ -664,9 +741,11 @@ class AppState extends ChangeNotifier {
       });
 
       s.on('presence:update', (raw) {
-        if (raw is Map && pair != null && raw['userId'] == pair!.partner.id) {
+        if (socket == s && raw is Map && pair != null && raw['userId'] == pair!.partner.id) {
+          final online = raw['online'] == true;
+          if (pair!.partner.isOnline == online) return;
           pair = pair!.copyWith(
-            partner: pair!.partner.copyWith(isOnline: raw['online'] == true),
+            partner: pair!.partner.copyWith(isOnline: online),
           );
           notifyListeners();
         }
@@ -815,6 +894,10 @@ class AppState extends ChangeNotifier {
 
   void disconnectSocket() {
     _socketGeneration++;
+    _refreshInProgress = null;
+    recoveringSession = false;
+    notificationsLoading = false;
+    notificationsLoadFailed = false;
     moodSaving = false;
     moodSaveError = null;
     pairRefreshing = false;

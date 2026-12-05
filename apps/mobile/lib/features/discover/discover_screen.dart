@@ -1,15 +1,37 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/growth.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
 import '../growth/private_invite.dart';
 
+typedef DiscoverPageLoader = Future<({List<ProfileDto> items, String? nextCursor})> Function({
+  int minAge,
+  int maxAge,
+  int? maxKm,
+  bool verifiedOnly,
+  bool onlineOnly,
+  List<String> genders,
+  List<String> interests,
+  String? cursor,
+});
+
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key, required this.appState});
+  const DiscoverScreen({
+    super.key,
+    required this.appState,
+    this.loadPage = ApiClient.discover,
+    this.loadRequests = ApiClient.pairRequests,
+    this.loadGrowth = ApiClient.growthStatus,
+  });
   final AppState appState;
+  final DiscoverPageLoader loadPage;
+  final Future<List<Map<String, dynamic>>> Function() loadRequests;
+  final Future<GrowthStatus> Function() loadGrowth;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -25,6 +47,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   bool _loading = true;
   bool _paging = false;
   int _deckGeneration = 0;
+  int _requestGeneration = 0;
   String? _error;
   bool _busy = false;
 
@@ -36,7 +59,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   final Set<String> _filterGenders = {};
   final Set<String> _filterInterests = {};
 
-  double _dragX = 0;
+  final _drag = ValueNotifier<double>(0);
   late final AnimationController _snapCtrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
@@ -57,7 +80,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     super.initState();
     _snapCtrl.addListener(() {
       if (_snapAnim != null && mounted) {
-        setState(() => _dragX = _snapAnim!.value);
+        _drag.value = _snapAnim!.value;
       }
     });
     _load(reset: true);
@@ -67,6 +90,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   @override
   void dispose() {
     _snapCtrl.dispose();
+    _drag.dispose();
     super.dispose();
   }
 
@@ -99,8 +123,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     if (reset) {
       _deckGeneration++;
       _snapCtrl.stop();
+      _drag.value = 0;
       setState(() {
-        _dragX = 0;
         _paging = false;
         _loading = true;
         _error = null;
@@ -117,21 +141,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     }
     final generation = _deckGeneration;
     try {
-      final results = await Future.wait([
-        ApiClient.discover(
-          minAge: _minAge,
-          maxAge: _maxAge,
-          maxKm: _maxKm,
-          onlineOnly: _onlineOnly,
-          verifiedOnly: _verifiedOnly,
-          genders: _filterGenders.toList(),
-          interests: _filterInterests.toList(),
-          cursor: reset ? null : _cursor,
-        ),
-        if (reset) ApiClient.pairRequests().catchError((_) => <Map<String, dynamic>>[]) else Future.value(_requests),
-      ]);
-      final res = results[0] as ({List<ProfileDto> items, String? nextCursor});
-      final reqs = results[1] as List<Map<String, dynamic>>;
+      if (reset) unawaited(_refreshRequests());
+      final res = await widget.loadPage(
+        minAge: _minAge,
+        maxAge: _maxAge,
+        maxKm: _maxKm,
+        onlineOnly: _onlineOnly,
+        verifiedOnly: _verifiedOnly,
+        genders: _filterGenders.toList(),
+        interests: _filterInterests.toList(),
+        cursor: reset ? null : _cursor,
+      );
       if (!mounted || generation != _deckGeneration) return;
       setState(() {
         final ids = reset ? <String>{} : _items.map((item) => item.id).toSet();
@@ -139,7 +159,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
         _items = [if (!reset) ..._items, ...fresh];
         _cursor = res.nextCursor;
         _paging = false;
-        _requests = reqs;
         _loading = false;
       });
       _precacheAhead();
@@ -150,6 +169,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
         _loading = false;
         _paging = false;
       });
+    }
+  }
+
+  Future<void> _refreshRequests() async {
+    final revision = ++_requestGeneration;
+    try {
+      final requests = await widget.loadRequests();
+      if (mounted && revision == _requestGeneration) {
+        setState(() => _requests = requests);
+      }
+    } catch (_) {
+      // The deck is independent; preserve the last successful request list.
     }
   }
 
@@ -165,12 +196,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
   ProfileDto? get _current => (_index >= 0 && _index < _items.length) ? _items[_index] : null;
 
   void _animateDragTo(double target, {VoidCallback? onDone}) {
-    _snapAnim = Tween<double>(begin: _dragX, end: target).animate(
+    _snapAnim = Tween<double>(begin: _drag.value, end: target).animate(
       CurvedAnimation(parent: _snapCtrl, curve: Curves.easeOutCubic),
     );
-    _snapCtrl.forward(from: 0).whenComplete(() {
+    unawaited(_snapCtrl.forward(from: 0).orCancel.then<void>((_) {
       if (mounted) onDone?.call();
-    });
+    }, onError: (Object error) {
+      if (error is! TickerCanceled) throw error;
+    }));
   }
 
   void _onSwipeLeft() {
@@ -179,8 +212,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     _animateDragTo(-420, onDone: () {
       if (!mounted) return;
       _skippedIds.add(p.id);
+      _drag.value = 0;
       setState(() {
-        _dragX = 0;
         _index++;
         _photoIdx = 0;
       });
@@ -200,8 +233,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
     final prev = _items[_index - 1];
     _animateDragTo(380, onDone: () {
       if (!mounted) return;
+      _drag.value = 0;
       setState(() {
-        _dragX = 0;
         _index--;
         _photoIdx = 0;
       });
@@ -267,6 +300,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
         await ApiClient.cancelPairRequest(reqId);
         if (!mounted) return;
         setState(() {
+          _requestGeneration++;
           _requests.removeWhere((r) => r['id'] == reqId);
           _items[_index] = p.copyWith(relation: 'none');
         });
@@ -327,12 +361,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You are now paired with ${p.name}!')));
       } else {
-        final reqs = await ApiClient.pairRequests().catchError((_) => _requests);
-        if (!mounted) return;
-        setState(() {
-          _requests = reqs;
-          _items[_index] = p.copyWith(relation: 'sent');
-        });
+        final i = _items.indexWhere((item) => item.id == p.id);
+        if (i >= 0) setState(() => _items[i] = _items[i].copyWith(relation: 'sent'));
+        unawaited(_refreshRequests());
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Pair request sent to ${p.name}.')));
       }
     } catch (e) {
@@ -640,24 +671,35 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                 ],
               ),
             ),
-            if (front && _dragX.abs() > 24)
+            if (front)
               Positioned(
                 top: 72,
-                left: _dragX > 0 ? 18 : null,
-                right: _dragX < 0 ? 18 : null,
-                child: Opacity(
-                  opacity: (_dragX.abs() / 90).clamp(0.0, 1.0),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: c.isDark ? (_dragX < 0 ? Colors.black87 : c.ember) : null,
-                      gradient: c.isDark ? null : c.brandGrad,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      _dragX < 0 ? 'NEXT →' : '← BACK',
-                      style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontWeight: FontWeight.w800, letterSpacing: 0.8),
-                    ),
+                left: 18,
+                right: 18,
+                child: IgnorePointer(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _drag,
+                    builder: (_, drag, unused) {
+                      if (drag.abs() <= 24) return const SizedBox.shrink();
+                      return Align(
+                        alignment: drag < 0 ? Alignment.centerRight : Alignment.centerLeft,
+                        child: Opacity(
+                          opacity: (drag.abs() / 90).clamp(0.0, 1.0),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: c.isDark ? (drag < 0 ? Colors.black87 : c.ember) : null,
+                              gradient: c.isDark ? null : c.brandGrad,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              drag < 0 ? 'NEXT →' : '← BACK',
+                              style: TextStyle(color: c.isDark ? Colors.white : c.onAccent, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -847,7 +889,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
               if (me != null)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: PrivateInviteEntry(key: ValueKey(me.id)),
+                  child: PrivateInviteEntry(key: ValueKey(me.id), load: widget.loadGrowth),
                 ),
               const SizedBox(height: 10),
               Expanded(
@@ -899,66 +941,70 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                             : Column(
                                 children: [
                                   Expanded(
-                                    child: Builder(
-                                      builder: (_) {
-                                        final dragProgress = (_dragX.abs() / 220.0).clamp(0.0, 1.0);
-                                        final frontOpacity = (1.0 - dragProgress * 0.88).clamp(0.12, 1.0);
-                                        return Stack(
-                                          clipBehavior: Clip.none,
-                                          children: [
-                                            for (int o = 2; o >= 1; o--)
-                                              if (_index + o < _items.length)
-                                                Positioned.fill(
-                                                  child: IgnorePointer(
-                                                    child: Transform.translate(
-                                                      offset: Offset(
-                                                        (o - dragProgress) * 12.0,
-                                                        (o - dragProgress) * 4.0,
-                                                      ),
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        for (int o = 2; o >= 1; o--)
+                                          if (_index + o < _items.length)
+                                            Positioned.fill(
+                                              child: IgnorePointer(
+                                                child: ValueListenableBuilder<double>(
+                                                  valueListenable: _drag,
+                                                  child: RepaintBoundary(
+                                                    child: _buildCard(_items[_index + o], front: false),
+                                                  ),
+                                                  builder: (_, drag, card) {
+                                                    final progress = (drag.abs() / 220).clamp(0.0, 1.0);
+                                                    return Transform.translate(
+                                                      offset: Offset((o - progress) * 12, (o - progress) * 4),
                                                       child: Transform.scale(
-                                                        scale: (1.0 - (o - dragProgress) * 0.045).clamp(0.85, 1.0),
+                                                        scale: (1 - (o - progress) * 0.045).clamp(0.85, 1.0),
                                                         child: Opacity(
-                                                          opacity: (1.0 - (o - dragProgress) * 0.24).clamp(0.0, 1.0),
-                                                          child: _buildCard(_items[_index + o], front: false),
+                                                          opacity: (1 - (o - progress) * 0.24).clamp(0.0, 1.0),
+                                                          child: card,
                                                         ),
                                                       ),
-                                                    ),
-                                                  ),
-                                                ),
-                                            Positioned.fill(
-                                              child: GestureDetector(
-                                                onPanUpdate: (d) {
-                                                  if (_snapCtrl.isAnimating) _snapCtrl.stop();
-                                                  setState(() {
-                                                    _dragX += d.delta.dx;
-                                                    if (_index == 0 && _dragX > 0) _dragX *= 0.35;
-                                                  });
-                                                },
-                                                onPanEnd: (d) {
-                                                  final vx = d.velocity.pixelsPerSecond.dx;
-                                                  if (_dragX < -70 || vx < -420) {
-                                                    _onSwipeLeft();
-                                                  } else if ((_dragX > 70 || vx > 420) && _index > 0) {
-                                                    _onSwipeRightBack();
-                                                  } else {
-                                                    _animateDragTo(0);
-                                                  }
-                                                },
-                                                child: Opacity(
-                                                  opacity: frontOpacity,
-                                                  child: Transform.translate(
-                                                    offset: Offset(_dragX, _dragX.abs() * 0.03),
-                                                    child: Transform.rotate(
-                                                      angle: _dragX * 0.0009,
-                                                      child: _buildCard(p, front: true),
-                                                    ),
-                                                  ),
+                                                    );
+                                                  },
                                                 ),
                                               ),
                                             ),
-                                          ],
-                                        );
-                                      },
+                                        Positioned.fill(
+                                          child: GestureDetector(
+                                            onPanUpdate: (d) {
+                                              if (_snapCtrl.isAnimating) _snapCtrl.stop();
+                                              final offset = _drag.value + d.delta.dx;
+                                              _drag.value = _index == 0 && offset > 0 ? offset * 0.35 : offset;
+                                            },
+                                            onPanCancel: () => _animateDragTo(0),
+                                            onPanEnd: (d) {
+                                              final vx = d.velocity.pixelsPerSecond.dx;
+                                              final offset = _drag.value;
+                                              if (offset < -70 || vx < -420) {
+                                                _onSwipeLeft();
+                                              } else if ((offset > 70 || vx > 420) && _index > 0) {
+                                                _onSwipeRightBack();
+                                              } else {
+                                                _animateDragTo(0);
+                                              }
+                                            },
+                                            child: ValueListenableBuilder<double>(
+                                              valueListenable: _drag,
+                                              child: RepaintBoundary(child: _buildCard(p, front: true)),
+                                              builder: (_, drag, card) {
+                                                final progress = (drag.abs() / 220).clamp(0.0, 1.0);
+                                                return Opacity(
+                                                  opacity: (1 - progress * 0.88).clamp(0.12, 1.0),
+                                                  child: Transform.translate(
+                                                    offset: Offset(drag, drag.abs() * 0.03),
+                                                    child: Transform.rotate(angle: drag * 0.0009, child: card),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   const SizedBox(height: 12),

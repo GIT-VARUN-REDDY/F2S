@@ -3,11 +3,12 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/media_decode.dart';
 import '../../core/models.dart';
+import '../../core/temporary_media.dart';
 import '../../theme/pairzee_theme.dart';
 
 class ChatSheet extends StatefulWidget {
@@ -30,6 +31,8 @@ class _ChatSheetState extends State<ChatSheet> {
   String? _nextCursor;
   bool _recording = false;
   DateTime? _recStart;
+  File? _recordingScratch;
+  bool _changingRecording = false;
   bool _partnerTyping = false;
   String? _playingId;
   ChatMessageDto? _replyTo;
@@ -320,24 +323,41 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 
   Future<void> _toggleRecord() async {
-    if (!_recording && (_sending || _failedSend != null || !_samePair)) return;
+    if (_changingRecording ||
+        (!_recording && (_sending || _failedSend != null || !_samePair))) {
+      return;
+    }
+    _changingRecording = true;
     try {
       if (_recording) {
+        final scratch = _recordingScratch;
         final path = await _rec.stop();
-        final dur = _recStart == null ? 1.0 : (DateTime.now().difference(_recStart!).inMilliseconds / 1000).clamp(0.5, 299.0);
+        _recordingScratch = null;
+        final dur = _recStart == null
+            ? 1.0
+            : (DateTime.now().difference(_recStart!).inMilliseconds / 1000)
+                .clamp(0.5, 299.0);
+        if (!mounted) return;
         setState(() => _recording = false);
+        if (!_samePair) return;
         if (path != null && path.isNotEmpty) {
           final dto = await ApiClient.uploadMedia(File(path), 'chat_voice');
+          if (scratch != null && path == scratch.path) {
+            unawaited(TemporaryMedia.shared.discard(scratch, TemporaryMediaKind.voice));
+          }
+          if (!mounted || !_samePair) return;
           _sendPayload({
             'kind': 'voice',
             'media': {'publicId': dto.publicId, 'duration': dur},
           });
         }
       } else {
-        if (!await _rec.hasPermission()) return;
-        final dir = await getTemporaryDirectory();
-        final path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
-        await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
+        if (!await _rec.hasPermission() || !mounted || !_samePair) return;
+        final scratch = await TemporaryMedia.shared.create(TemporaryMediaKind.voice);
+        if (!mounted || !_samePair) return;
+        await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: scratch.path);
+        if (!mounted || !_samePair) return;
+        _recordingScratch = scratch;
         setState(() {
           _recording = true;
           _recStart = DateTime.now();
@@ -348,6 +368,8 @@ class _ChatSheetState extends State<ChatSheet> {
         setState(() => _recording = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
+    } finally {
+      _changingRecording = false;
     }
   }
 
@@ -563,7 +585,12 @@ class _ChatSheetState extends State<ChatSheet> {
                                     if (m.kind == 'image' && mediaUrl != null)
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(12),
-                                        child: Image.network(mediaUrl, width: 210, fit: BoxFit.cover),
+                                        child: Image.network(
+                                          mediaUrl,
+                                          width: 210,
+                                          cacheWidth: mediaDecodeWidth(context, 210),
+                                          fit: BoxFit.cover,
+                                        ),
                                       )
                                     else if (m.kind == 'voice' && mediaUrl != null)
                                       Row(

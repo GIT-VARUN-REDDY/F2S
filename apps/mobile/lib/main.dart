@@ -34,19 +34,45 @@ class _PairzeeAppState extends State<PairzeeApp> {
   late final ThemeData _lightTheme = buildPairzeeTheme(Brightness.light);
   late final ThemeData _darkTheme = buildPairzeeTheme(Brightness.dark);
 
+  late ThemeMode _themeMode;
+
+  @override
+  void initState() {
+    super.initState();
+    _themeMode = widget.appState.themeMode;
+    widget.appState.addListener(_updateTheme);
+  }
+
+  @override
+  void didUpdateWidget(covariant PairzeeApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.appState == widget.appState) return;
+    oldWidget.appState.removeListener(_updateTheme);
+    _themeMode = widget.appState.themeMode;
+    widget.appState.addListener(_updateTheme);
+  }
+
+  void _updateTheme() {
+    final next = widget.appState.themeMode;
+    if (_themeMode != next) setState(() => _themeMode = next);
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_updateTheme);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.appState,
-      builder: (context, _) => MaterialApp(
-        title: 'Pairzee',
-        debugShowCheckedModeBanner: false,
-        themeMode: widget.appState.themeMode,
-        theme: _lightTheme,
-        darkTheme: _darkTheme,
-        home: LiquidBackdrop(
-          child: _RootGate(appState: widget.appState, checkForUpdates: widget.checkForUpdates),
-        ),
+    return MaterialApp(
+      title: 'Pairzee',
+      debugShowCheckedModeBanner: false,
+      themeMode: _themeMode,
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
+      home: LiquidBackdrop(
+        child: _RootGate(appState: widget.appState, checkForUpdates: widget.checkForUpdates),
       ),
     );
   }
@@ -187,7 +213,7 @@ class _RootGateState extends State<_RootGate> {
         });
       }
       screen = KeyedSubtree(
-        key: const ValueKey('shell'),
+        key: ValueKey(('shell', u.id)),
         child: _MainShell(appState: widget.appState, callKey: _callKey),
       );
     }

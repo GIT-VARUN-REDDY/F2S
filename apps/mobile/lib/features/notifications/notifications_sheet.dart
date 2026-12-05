@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
@@ -15,8 +17,8 @@ String _timeAgo(String iso) {
 }
 
 Future<void> showNotificationsSheet(BuildContext context, AppState appState) async {
-  await appState.loadNotifications();
-  if (!context.mounted) return;
+  // Open immediately and let the sheet render cached or loading content.
+  unawaited(appState.loadNotifications());
 
   await showModalBottomSheet<void>(
     context: context,
@@ -47,7 +49,7 @@ Future<void> showNotificationsSheet(BuildContext context, AppState appState) asy
                       TextButton(
                         onPressed: () async {
                           await ApiClient.clearNotifications();
-                          await appState.loadNotifications();
+                          await appState.loadNotifications(force: true);
                         },
                         child: Text('Clear', style: TextStyle(color: c.danger)),
                       ),
@@ -57,7 +59,22 @@ Future<void> showNotificationsSheet(BuildContext context, AppState appState) asy
                 const SizedBox(height: 8),
                 Expanded(
                   child: appState.notifications.isEmpty
-                      ? Center(child: Text('You are all caught up.', style: TextStyle(color: c.ink3)))
+                      ? Center(
+                          child: appState.notificationsLoading
+                              ? const PairzeeDotLoader(label: 'Loading notifications')
+                              : appState.notificationsLoadFailed
+                                  ? Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Text('Could not load notifications.'),
+                                        TextButton(
+                                          onPressed: appState.loadNotifications,
+                                          child: const Text('Try again'),
+                                        ),
+                                      ],
+                                    )
+                                  : Text('You are all caught up.', style: TextStyle(color: c.ink3)),
+                        )
                       : ListView.separated(
                           itemCount: appState.notifications.length,
                           separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -137,7 +154,7 @@ Future<void> showNotificationsSheet(BuildContext context, AppState appState) asy
                                             child: OutlinedButton(
                                               onPressed: () async {
                                                 await ApiClient.declinePairRequest(reqId);
-                                                await appState.loadNotifications();
+                                                await appState.loadNotifications(force: true);
                                               },
                                               child: const Text('Decline'),
                                             ),

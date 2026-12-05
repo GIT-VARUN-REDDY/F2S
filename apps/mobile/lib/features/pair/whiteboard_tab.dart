@@ -4,9 +4,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/app_state.dart';
+import '../../core/temporary_media.dart';
 import '../../theme/pairzee_theme.dart';
 
 class _Stroke {
@@ -44,6 +44,7 @@ class WhiteboardTab extends StatefulWidget {
 
 class _WhiteboardTabState extends State<WhiteboardTab> {
   final GlobalKey _boardKey = GlobalKey();
+  bool _exporting = false;
   final List<_Stroke> _strokes = [];
   String _colorHex = '#ee4a73';
   double _size = 5;
@@ -280,18 +281,41 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
               ),
               ActionChip(
                 label: const Text('Save PNG'),
-                onPressed: () async {
+                onPressed: _exporting ? null : () async {
+                  setState(() => _exporting = true);
+                  ui.Image? image;
                   try {
                     final boundary = _boardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
                     if (boundary == null) return;
-                    final img = await boundary.toImage(pixelRatio: 2.0);
-                    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-                    if (bytes == null) return;
-                    final dir = await getTemporaryDirectory();
-                    final file = File('${dir.path}/pairzee-drawing-${DateTime.now().millisecondsSinceEpoch}.png');
-                    await file.writeAsBytes(bytes.buffer.asUint8List());
-                    await Share.shareXFiles([XFile(file.path)], text: 'Drawn together on Pairzee');
-                  } catch (_) {}
+                    image = await boundary.toImage(pixelRatio: 2.0);
+                    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+                    image.dispose();
+                    image = null;
+                    if (bytes == null || !mounted) return;
+                    final file = await TemporaryMedia.shared.create(TemporaryMediaKind.drawing);
+                    await file.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+                    if (!mounted) return;
+                    final name = 'pairzee-drawing-${DateTime.now().millisecondsSinceEpoch}.png';
+                    await Share.shareXFiles(
+                      [XFile(file.path)],
+                      text: 'Drawn together on Pairzee',
+                      fileNameOverrides: [name],
+                    );
+                    // share_plus copies to its FileProvider cache on Android.
+                    // Our source bitmap file is no longer needed after that handoff.
+                    if (Platform.isAndroid) {
+                      unawaited(TemporaryMedia.shared.discard(file, TemporaryMediaKind.drawing));
+                    }
+                  } catch (_) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(content: Text('Couldn’t export the drawing. Try again.')),
+                      );
+                    }
+                  } finally {
+                    image?.dispose();
+                    if (mounted) setState(() => _exporting = false);
+                  }
                 },
               ),
             ],

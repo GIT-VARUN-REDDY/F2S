@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show PointMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/media_decode.dart';
 
 class PairzeeColors {
   final bool isDark;
@@ -873,7 +874,12 @@ class AvatarBadge extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: (photoUrl != null && photoUrl!.isNotEmpty)
-                ? Image.network(photoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _Initials(initials: initials, size: size))
+                ? Image.network(
+                    photoUrl!,
+                    fit: BoxFit.cover,
+                    cacheWidth: mediaDecodeWidth(context, size * 1.25),
+                    errorBuilder: (_, __, ___) => _Initials(initials: initials, size: size),
+                  )
                 : _Initials(initials: initials.isEmpty ? 'P' : initials, size: size),
           ),
           if (showPresence)
@@ -923,6 +929,7 @@ class PairzeeLogo extends StatelessWidget {
           child: Image.asset(
             'assets/pairzee-mark.png',
             height: height,
+            cacheWidth: mediaDecodeWidth(context, height),
             fit: BoxFit.contain,
             frameBuilder: (context, child, frame, synchronous) {
               if (synchronous || frame != null) return child;

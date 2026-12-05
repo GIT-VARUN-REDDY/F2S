@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'config.dart';
 import 'growth.dart';
 import 'models.dart';
+import 'read_retry.dart';
 
 class ApiError implements Exception {
   ApiError(this.message, {this.code, this.statusCode});
@@ -91,8 +92,12 @@ class ApiClient {
 
   static Future<void> loadTokens() async {
     try {
-      _accessToken = await _storage.read(key: _kAccess).timeout(const Duration(milliseconds: 900));
-      _refreshToken = await _storage.read(key: _kRefresh).timeout(const Duration(milliseconds: 900));
+      final tokens = await Future.wait([
+        _storage.read(key: _kAccess),
+        _storage.read(key: _kRefresh),
+      ]).timeout(const Duration(milliseconds: 1500));
+      _accessToken = tokens[0];
+      _refreshToken = tokens[1];
     } catch (_) {
       _accessToken = null;
       _refreshToken = null;
@@ -183,7 +188,13 @@ class ApiClient {
 
   static Future<Map<String, dynamic>> _get(String path, {Map<String, dynamic>? query}) async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>(path, queryParameters: query);
+      final host = AppConfig.apiUrl;
+      final refreshToken = _refreshToken;
+      final res = await retryEarlyGatewayRead(
+        path,
+        () => _dio.get<Map<String, dynamic>>(path, queryParameters: query),
+        stillCurrent: () => AppConfig.apiUrl == host && _refreshToken == refreshToken,
+      );
       return res.data ?? {};
     } catch (e) {
       _rethrow(e);

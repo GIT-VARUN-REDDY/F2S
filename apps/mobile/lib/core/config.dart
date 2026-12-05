@@ -27,8 +27,8 @@ class AppConfig {
   static String _apiUrl = defaultApiUrl;
   static String get apiUrl => _apiUrl;
 
-  static Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
+  static Future<void> load({SharedPreferences? preferences}) async {
+    final prefs = preferences ?? await SharedPreferences.getInstance();
     _apiUrl = defaultApiUrl;
     final saved = prefs.getString(_prefApiKey);
     if (saved != null && saved.trim().isNotEmpty) {
