@@ -39,3 +39,6 @@ export const adminLimiter = make(15 * 60_000, 60, 'Moderator rate limit reached.
 export const reportLimiter = make(60 * 60_000, 20, 'Too many reports submitted.', { keyGenerator: keyByUserOrIp });
 
 export const chatSendLimiter = make(60_000, 45, 'Too many messages. Please slow down.', { keyGenerator: keyByUserOrIp });
+
+export const growthInviteIssueLimiter = make(60 * 60_000, 12, 'Too many invite codes created. Try again later.', { keyGenerator: keyByUserOrIp });
+export const growthInviteRedeemLimiter = make(60 * 60_000, 20, 'Too many invite attempts. Try again later.', { keyGenerator: keyByUserOrIp });

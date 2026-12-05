@@ -19,6 +19,7 @@ pairsRouter.use(requireAuth);
 
 const MAX_PENDING_OUTGOING = 20;
 const idParams = z.object({ id: idSchema });
+const unexpiredGrowthRequest = () => ({ $or: [{ growthInvite: { $ne: true } }, { expiresAt: { $gt: new Date() } }] });
 
 async function toRequestDTOs(rows: IPairRequest[], viewerId: string): Promise<PairRequestDTO[]> {
   const otherIds = rows.map((r) => (String(r.from) === viewerId ? r.to : r.from));
@@ -66,7 +67,9 @@ pairsRouter.get(
   '/requests',
   asyncHandler(async (req, res) => {
     const me = req.user!._id;
-    const rows = await PairRequest.find({ status: 'pending', $or: [{ from: me }, { to: me }] })
+    const rows = await PairRequest.find({ status: 'pending', $and: [
+      { $or: [{ from: me }, { to: me }] }, unexpiredGrowthRequest(),
+    ] })
       .sort({ createdAt: -1 })
       .limit(60)
       .lean();
@@ -94,7 +97,7 @@ pairsRouter.post(
     if (!target || blocked.some((b) => String(b) === to)) throw notFound('That profile is not available');
     if (target.pairId) throw conflict('They just paired with someone else', 'TARGET_PAIRED');
 
-    const reverse = await PairRequest.findOne({ from: to, to: me, status: 'pending' }).select('_id').lean();
+    const reverse = await PairRequest.findOne({ from: to, to: me, status: 'pending', ...unexpiredGrowthRequest() }).select('_id').lean();
     if (reverse) {
       const pair = await acceptRequest(String(reverse._id), me);
       await Notification.updateMany(

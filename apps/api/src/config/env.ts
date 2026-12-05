@@ -27,6 +27,11 @@ const schema = z
     CHAT_OFFLINE_DELIVERY: bool.optional(),
     CHAT_OFFLINE_QUEUE_KEY: z.string().refine(isQueueKey, 'Expected 32 bytes encoded in hex or standard base64').optional(),
 
+    /** Growth pilot stays off until explicitly enabled. Pair challenge reminders are not sent. */
+    GROWTH_PILOT_ENABLED: bool.default('false'),
+    GROWTH_MATCHING_STARTS_AT: z.string().datetime({ offset: true }).optional(),
+    GROWTH_MATCHING_ENDS_AT: z.string().datetime({ offset: true }).optional(),
+
     /** Comma-separated list of allowed browser origins, e.g. https://find2some.vercel.app,http://localhost:5173 */
     CLIENT_URL: z.string().default('http://localhost:5173'),
 
@@ -82,6 +87,11 @@ const schema = z
     }
     if (v.CHAT_OFFLINE_DELIVERY && (!v.CHAT_OFFLINE_QUEUE_KEY || v.CHAT_DELIVERY_PREVIEW)) {
       ctx.addIssue({ code: 'custom', message: 'Offline chat requires its own queue key and cannot run with preview enabled', path: ['CHAT_OFFLINE_DELIVERY'] });
+    }
+    if (Boolean(v.GROWTH_MATCHING_STARTS_AT) !== Boolean(v.GROWTH_MATCHING_ENDS_AT) ||
+      (v.GROWTH_MATCHING_STARTS_AT && v.GROWTH_MATCHING_ENDS_AT &&
+        Date.parse(v.GROWTH_MATCHING_STARTS_AT) >= Date.parse(v.GROWTH_MATCHING_ENDS_AT))) {
+      ctx.addIssue({ code: 'custom', message: 'Set both matching times in chronological order or omit both', path: ['GROWTH_MATCHING_ENDS_AT'] });
     }
     if (v.COOKIE_SAMESITE === 'none' && v.COOKIE_SECURE === false) {
       ctx.addIssue({ code: 'custom', message: 'SameSite=None requires Secure cookies', path: ['COOKIE_SECURE'] });
