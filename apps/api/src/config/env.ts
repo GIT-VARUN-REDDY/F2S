@@ -60,6 +60,7 @@ const schema = z
     VAPID_PRIVATE_KEY: z.string().optional(),
     VAPID_SUBJECT: z.string().default('mailto:hello@find2some.app'),
     /** Optional Firebase service-account JSON for native Android/iOS FCM HTTP v1 push notifications. */
+    PAIRZEE_QA_FIREBASE_PROJECT: z.string().optional(),
     FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
     /** Optional Cloudflare Turnstile secret for strict anti-bot challenge verification on web auth routes. */
     TURNSTILE_SECRET_KEY: z.string().optional(),
@@ -117,6 +118,22 @@ if (!parsed.success) {
 }
 
 const raw = parsed.data;
+if (raw.PAIRZEE_QA_FIREBASE_PROJECT) {
+  let isolated = false;
+  try {
+    const auth = JSON.parse(raw.FIREBASE_SERVICE_ACCOUNT_JSON ?? '{}');
+    const database = raw.MONGODB_URI.split('?')[0]?.split('/').at(-1);
+    const project = raw.PAIRZEE_QA_FIREBASE_PROJECT;
+    isolated = database === 'pairzee_push_qa' &&
+      project !== 'pairzee-f2s-app' && auth.project_id === project &&
+      Boolean(auth.client_email && auth.private_key) &&
+      raw.ENABLE_NATIVE_ANDROID_CALL_V2 === true && raw.DISABLE_WEB_PUSH === true &&
+      raw.CHAT_OFFLINE_DELIVERY === true && raw.GROWTH_PILOT_ENABLED === false;
+  } catch {
+    // Never include credential values in startup errors.
+  }
+  if (!isolated) throw new Error('Pairzee QA requires an isolated database, Firebase sender and native call flags.');
+}
 const isProd = raw.NODE_ENV === 'production';
 
 const vercelOrigins = [

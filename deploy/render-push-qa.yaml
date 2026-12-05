@@ -4,7 +4,7 @@ services:
     name: pairzee-push-qa
     runtime: node
     plan: free
-    branch: dot/pairzee-android-combined
+    branch: dot/pairzee-native-call-phone-qa-api
     autoDeployTrigger: "off"
     buildCommand: npm ci --include=dev && npm run build -w @f2s/api
     startCommand: npm run start -w @f2s/api
@@ -22,6 +22,16 @@ services:
         generateValue: true
       - key: WORKER_SHARED_SECRET
         generateValue: true
+      - key: ENABLE_NATIVE_ANDROID_CALL_V2
+        value: "true"
+      - key: DISABLE_WEB_PUSH
+        value: "true"
+      - key: CHAT_OFFLINE_DELIVERY
+        value: "true"
+      - key: CHAT_OFFLINE_QUEUE_KEY
+        sync: false
+      - key: PAIRZEE_QA_FIREBASE_PROJECT
+        sync: false
       - key: MONGODB_URI
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT_JSON

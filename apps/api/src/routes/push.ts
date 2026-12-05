@@ -19,6 +19,9 @@ pushRouter.get('/key', (_req, res) => {
     publicKey: env.pushEnabled ? env.VAPID_PUBLIC_KEY : null,
     fcmEnabled: env.fcmEnabled,
     offlineChatEnabled: Boolean(env.CHAT_OFFLINE_DELIVERY),
+    ...(env.PAIRZEE_QA_FIREBASE_PROJECT ? {
+      nativeCallQa: { transport: 2, firebaseProject: env.PAIRZEE_QA_FIREBASE_PROJECT },
+    } : {}),
   });
 });
 
