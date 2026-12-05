@@ -245,6 +245,30 @@ class UserMe {
         lng: lng,
       );
 
+  UserMe withPairId(String? nextPairId) => UserMe(
+        id: id,
+        email: email,
+        name: name,
+        role: role,
+        onboarded: onboarded,
+        discoverable: discoverable,
+        dnd: dnd,
+        hasPassword: hasPassword,
+        inviteCode: inviteCode,
+        verificationStatus: verificationStatus,
+        dob: dob,
+        gender: gender,
+        lookingFor: lookingFor,
+        interests: interests,
+        bio: bio,
+        city: city,
+        photos: photos,
+        mood: mood,
+        pairId: nextPairId,
+        lat: lat,
+        lng: lng,
+      );
+
   Map<String, dynamic> toCacheJson() => {
         'id': id,
         'email': email,
@@ -358,10 +382,14 @@ class PairStatsDto {
     final streak = (j['streak'] as Map<String, dynamic>?) ?? {};
     return PairStatsDto(
       games: (j['games'] as num?)?.toInt() ?? 0,
-      myWins: (wins[meId] as num?)?.toInt() ?? 0,
-      partnerWins: (wins[partnerId] as num?)?.toInt() ?? 0,
+      myWins: ((j['myWins'] ?? wins[meId]) as num?)?.toInt() ?? 0,
+      partnerWins: ((j['partnerWins'] ?? wins[partnerId]) as num?)?.toInt() ?? 0,
       streakCount: (streak['count'] as num?)?.toInt() ?? 0,
-      streakHolder: streak['userId'] as String?,
+      streakHolder: switch (streak['holder']) {
+        'me' => meId,
+        'partner' => partnerId,
+        _ => streak['userId'] as String?,
+      },
     );
   }
 }
@@ -388,7 +416,12 @@ class PairDto {
 
   factory PairDto.fromJson(Map<String, dynamic> j, String meId) {
     final partnerJson = (j['partner'] as Map<String, dynamic>?) ?? {};
-    final partner = ProfileDto.fromJson(partnerJson);
+    final partner = ProfileDto.fromJson({
+      ...partnerJson,
+      if (partnerJson['photo'] case final Map<String, dynamic> photo)
+        'photos': [photo],
+      'isOnline': partnerJson['online'] ?? partnerJson['isOnline'],
+    });
     return PairDto(
       id: (j['id'] as String?) ?? '',
       partner: partner,

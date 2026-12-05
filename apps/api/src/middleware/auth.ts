@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env';
+import { logger } from '../config/logger';
+import { makeActivityHeartbeat } from '../lib/activity-heartbeat';
 import { User, type UserDoc } from '../models/User';
 import { forbidden, unauthorized } from '../lib/errors';
 import { ACCESS_COOKIE } from '../lib/session';
@@ -11,7 +13,7 @@ declare module 'express-serve-static-core' {
   }
 }
 
-const LAST_ACTIVE_WRITE_MS = 10_000;
+const noteActivity = makeActivityHeartbeat(() => logger.debug('HTTP activity heartbeat failed'));
 
 export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
   try {
@@ -31,11 +33,10 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       await User.updateOne({ _id: user._id }, { $set: { role: 'admin' } }).exec();
     }
 
-    // Cheap "active" heartbeat: at most once every 10s per user.
-    if (Date.now() - user.lastActiveAt.getTime() > LAST_ACTIVE_WRITE_MS) {
-      user.lastActiveAt = new Date();
-      await User.updateOne({ _id: user._id }, { $set: { lastActiveAt: user.lastActiveAt } }).exec();
-    }
+    // Only a valid account reaches here. A best-effort presence write must not
+    // hold up the request, or overwrite a newer socket ping/logout timestamp.
+    noteActivity(String(user._id), user.lastActiveAt, new Date(), (observed, current) =>
+      User.updateOne({ _id: user._id, lastActiveAt: observed }, { $set: { lastActiveAt: current } }).exec());
 
     req.user = user;
     next();

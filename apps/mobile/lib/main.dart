@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
@@ -20,8 +22,9 @@ void main() {
 }
 
 class PairzeeApp extends StatefulWidget {
-  const PairzeeApp({super.key, required this.appState});
+  const PairzeeApp({super.key, required this.appState, this.checkForUpdates = true});
   final AppState appState;
+  final bool checkForUpdates;
 
   @override
   State<PairzeeApp> createState() => _PairzeeAppState();
@@ -42,7 +45,7 @@ class _PairzeeAppState extends State<PairzeeApp> {
         theme: _lightTheme,
         darkTheme: _darkTheme,
         home: LiquidBackdrop(
-          child: _RootGate(appState: widget.appState),
+          child: _RootGate(appState: widget.appState, checkForUpdates: widget.checkForUpdates),
         ),
       ),
     );
@@ -50,8 +53,9 @@ class _PairzeeAppState extends State<PairzeeApp> {
 }
 
 class _RootGate extends StatefulWidget {
-  const _RootGate({required this.appState});
+  const _RootGate({required this.appState, required this.checkForUpdates});
   final AppState appState;
+  final bool checkForUpdates;
 
   @override
   State<_RootGate> createState() => _RootGateState();
@@ -59,13 +63,25 @@ class _RootGate extends StatefulWidget {
 
 class _RootGateState extends State<_RootGate> {
   final GlobalKey<CallOverlayState> _callKey = GlobalKey<CallOverlayState>();
+  Timer? _updateTimer;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) UpdateService.checkAndPrompt(context);
-    });
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(widget.appState.refreshPairSpace()));
+    if (widget.checkForUpdates) {
+      _updateTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) UpdateService.checkAndPrompt(context);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _updateTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -105,7 +121,7 @@ class _RootGateState extends State<_RootGate> {
 
     final u = widget.appState.user;
     final Widget screen;
-    if (!widget.appState.booted) {
+    if (!widget.appState.booted || (u == null && widget.appState.recoveringSession)) {
       screen = const Scaffold(
         key: ValueKey('splash'),
         backgroundColor: Colors.transparent,
@@ -120,6 +136,43 @@ class _RootGateState extends State<_RootGate> {
           ),
         ),
       );
+    } else if (widget.appState.sessionError case final message?) {
+      screen = Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: LiquidGlassCard(
+                  solid: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(Icons.cloud_off_outlined, size: 36),
+                      const SizedBox(height: 12),
+                      Text('Connection interrupted',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 8),
+                      Text(message, textAlign: TextAlign.center),
+                      const SizedBox(height: 18),
+                      PairzeeGradientButton(
+                        label: 'Try again',
+                        onPressed: () => ApiClient.hasSession
+                            ? widget.appState.refreshSession()
+                            : widget.appState.boot(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
     } else if (u == null) {
       screen = KeyedSubtree(key: const ValueKey('auth'), child: AuthScreen(appState: widget.appState));
     } else if (!u.onboarded) {
@@ -131,12 +184,8 @@ class _RootGateState extends State<_RootGate> {
       );
     }
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 220),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      child: screen,
-    );
+    // Never hold an outgoing signed-in screen after its user is cleared.
+    return screen;
       },
     );
   }
@@ -216,8 +265,14 @@ class _MainShell extends StatelessWidget {
                           if (v == 'profile') {
                             appState.setTab(2);
                           } else if (v == 'dnd') {
-                            final next = await ApiClient.setSettings(dnd: !u.dnd);
-                            appState.setUser(next);
+                            try {
+                              final next = await ApiClient.setSettings(dnd: !u.dnd);
+                              if (appState.user?.id == u.id) appState.setUser(next);
+                            } on ApiError catch (error) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+                              }
+                            }
                           } else if (v == 'logout') {
                             await appState.logout();
                           }
@@ -271,8 +326,10 @@ class _MainShell extends StatelessWidget {
             ),
           ),
           body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero : const Duration(milliseconds: 260),
             reverseDuration: Duration.zero,
+            layoutBuilder: (active, _) => active ?? const SizedBox.shrink(),
             switchInCurve: const Cubic(0.22, 1, 0.36, 1),
             transitionBuilder: (child, anim) => FadeTransition(
               opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
@@ -358,9 +415,12 @@ class _WebTabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    return SpringTap(
-      onTap: onTap,
-      child: AnimatedContainer(
+    return Semantics(
+      button: true,
+      selected: active,
+      child: SpringTap(
+        onTap: onTap,
+        child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         height: 52,
@@ -378,6 +438,8 @@ class _WebTabItem extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: active ? FontWeight.w700 : FontWeight.w600,
@@ -398,6 +460,7 @@ class _WebTabItem extends StatelessWidget {
               ),
           ],
         ),
+      ),
       ),
     );
   }

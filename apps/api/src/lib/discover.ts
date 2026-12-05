@@ -8,6 +8,14 @@ import { ONLINE_WINDOW_MS, coordsOf, toProfile, type UserLike, type ViewerCtx } 
 /** Fields a card needs — keeps discover queries small and index-friendly. */
 export const PROFILE_FIELDS = 'name dob gender bio city interests photos mood location lastActiveAt isOnline verification';
 
+/** Check only the two relevant directed edges; do not load a person's entire block list. */
+export async function isBlockedBetween(left: Types.ObjectId, right: Types.ObjectId | string) {
+  return Boolean(await Block.exists({ $or: [
+    { blocker: left, blocked: right },
+    { blocker: right, blocked: left },
+  ] }));
+}
+
 export interface EligibilityFilters {
   gender?: Gender[];
   interests?: string[];

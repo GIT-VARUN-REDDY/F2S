@@ -1,0 +1,1255 @@
+{
+  "tictactoe": {
+    "before": {
+      "board": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "turn": 0,
+      "winLine": null,
+      "lastMove": null,
+      "winner": null,
+      "draw": false
+    },
+    "after": {
+      "board": [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "turn": 1,
+      "winLine": null,
+      "lastMove": 4,
+      "winner": null,
+      "draw": false
+    },
+    "move": {
+      "cell": 4
+    },
+    "me": 0
+  },
+  "connect4": {
+    "before": {
+      "board": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "turn": 0,
+      "winLine": null,
+      "lastMove": null,
+      "winner": null,
+      "draw": false
+    },
+    "after": {
+      "board": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "turn": 1,
+      "winLine": null,
+      "lastMove": 38,
+      "winner": null,
+      "draw": false
+    },
+    "move": {
+      "col": 3
+    },
+    "me": 0
+  },
+  "chess": {
+    "before": {
+      "moves": [],
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "turn": "w",
+      "lastMove": null,
+      "inCheck": false,
+      "legal": {
+        "a2": [
+          "a3",
+          "a4"
+        ],
+        "b2": [
+          "b3",
+          "b4"
+        ],
+        "c2": [
+          "c3",
+          "c4"
+        ],
+        "d2": [
+          "d3",
+          "d4"
+        ],
+        "e2": [
+          "e3",
+          "e4"
+        ],
+        "f2": [
+          "f3",
+          "f4"
+        ],
+        "g2": [
+          "g3",
+          "g4"
+        ],
+        "h2": [
+          "h3",
+          "h4"
+        ],
+        "b1": [
+          "a3",
+          "c3"
+        ],
+        "g1": [
+          "f3",
+          "h3"
+        ]
+      },
+      "reason": null,
+      "winner": null,
+      "draw": false
+    },
+    "after": {
+      "moves": [
+        "e4"
+      ],
+      "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+      "turn": "b",
+      "lastMove": {
+        "from": "e2",
+        "to": "e4"
+      },
+      "inCheck": false,
+      "legal": {
+        "b8": [
+          "c6",
+          "a6"
+        ],
+        "g8": [
+          "h6",
+          "f6"
+        ],
+        "a7": [
+          "a6",
+          "a5"
+        ],
+        "b7": [
+          "b6",
+          "b5"
+        ],
+        "c7": [
+          "c6",
+          "c5"
+        ],
+        "d7": [
+          "d6",
+          "d5"
+        ],
+        "e7": [
+          "e6",
+          "e5"
+        ],
+        "f7": [
+          "f6",
+          "f5"
+        ],
+        "g7": [
+          "g6",
+          "g5"
+        ],
+        "h7": [
+          "h6",
+          "h5"
+        ]
+      },
+      "reason": null,
+      "winner": null,
+      "draw": false
+    },
+    "move": {
+      "from": "e2",
+      "to": "e4"
+    },
+    "me": 0
+  },
+  "reversi": {
+    "before": {
+      "board": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        1,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        0,
+        1,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "turn": 0,
+      "lastMove": null,
+      "passedLast": false,
+      "counts": [
+        2,
+        2
+      ],
+      "winner": null,
+      "draw": false,
+      "legalCells": [
+        19,
+        26,
+        37,
+        44
+      ]
+    },
+    "after": {
+      "board": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        0,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        0,
+        1,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "turn": 1,
+      "lastMove": 19,
+      "passedLast": false,
+      "counts": [
+        4,
+        1
+      ],
+      "winner": null,
+      "draw": false,
+      "legalCells": [
+        18,
+        20,
+        34
+      ]
+    },
+    "move": {
+      "cell": 19
+    },
+    "me": 0
+  },
+  "checkers": {
+    "before": {
+      "board": [
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null
+      ],
+      "turn": 0,
+      "chainAt": null,
+      "lastMove": null,
+      "winner": null,
+      "draw": false,
+      "legalMoves": [
+        {
+          "from": 40,
+          "to": 33
+        },
+        {
+          "from": 42,
+          "to": 33
+        },
+        {
+          "from": 42,
+          "to": 35
+        },
+        {
+          "from": 44,
+          "to": 35
+        },
+        {
+          "from": 44,
+          "to": 37
+        },
+        {
+          "from": 46,
+          "to": 37
+        },
+        {
+          "from": 46,
+          "to": 39
+        }
+      ]
+    },
+    "after": {
+      "board": [
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        {
+          "p": 1,
+          "k": false
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null,
+        {
+          "p": 0,
+          "k": false
+        },
+        null
+      ],
+      "turn": 1,
+      "chainAt": null,
+      "lastMove": [
+        40,
+        33
+      ],
+      "winner": null,
+      "draw": false,
+      "legalMoves": [
+        {
+          "from": 17,
+          "to": 24
+        },
+        {
+          "from": 17,
+          "to": 26
+        },
+        {
+          "from": 19,
+          "to": 26
+        },
+        {
+          "from": 19,
+          "to": 28
+        },
+        {
+          "from": 21,
+          "to": 28
+        },
+        {
+          "from": 21,
+          "to": 30
+        },
+        {
+          "from": 23,
+          "to": 30
+        }
+      ]
+    },
+    "move": {
+      "from": 40,
+      "to": 33
+    },
+    "me": 0
+  },
+  "dots": {
+    "before": {
+      "h": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "v": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "boxes": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "scores": [
+        0,
+        0
+      ],
+      "turn": 0,
+      "lastEdge": null,
+      "winner": null,
+      "draw": false
+    },
+    "after": {
+      "h": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "v": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "boxes": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "scores": [
+        0,
+        0
+      ],
+      "turn": 1,
+      "lastEdge": {
+        "kind": "h",
+        "idx": 0
+      },
+      "winner": null,
+      "draw": false
+    },
+    "move": {
+      "kind": "h",
+      "idx": 0
+    },
+    "me": 0
+  },
+  "mancala": {
+    "before": {
+      "pits": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        0,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        0
+      ],
+      "turn": 0,
+      "lastPit": null,
+      "lastEvent": null,
+      "winner": null,
+      "draw": false
+    },
+    "after": {
+      "pits": [
+        0,
+        5,
+        5,
+        5,
+        5,
+        4,
+        0,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        0
+      ],
+      "turn": 1,
+      "lastPit": 0,
+      "lastEvent": "move",
+      "winner": null,
+      "draw": false
+    },
+    "move": {
+      "pit": 0
+    },
+    "me": 0
+  },
+  "battleship": {
+    "before": {
+      "boards": [
+        {
+          "ships": [
+            {
+              "id": 0,
+              "name": "Carrier",
+              "length": 4,
+              "cells": [
+                19,
+                26,
+                33,
+                40
+              ],
+              "sunk": false
+            },
+            {
+              "id": 1,
+              "name": "Cruiser",
+              "length": 3,
+              "cells": [
+                1,
+                8,
+                15
+              ],
+              "sunk": false
+            },
+            {
+              "id": 2,
+              "name": "Destroyer",
+              "length": 2,
+              "cells": [
+                36,
+                43
+              ],
+              "sunk": false
+            },
+            {
+              "id": 3,
+              "name": "Scout",
+              "length": 2,
+              "cells": [
+                27,
+                34
+              ],
+              "sunk": false
+            }
+          ],
+          "shots": [],
+          "hits": []
+        },
+        {
+          "shots": [],
+          "hits": [],
+          "ships": [
+            {
+              "id": 0,
+              "name": "Carrier",
+              "length": 4,
+              "cells": [],
+              "sunk": false
+            },
+            {
+              "id": 1,
+              "name": "Cruiser",
+              "length": 3,
+              "cells": [],
+              "sunk": false
+            },
+            {
+              "id": 2,
+              "name": "Destroyer",
+              "length": 2,
+              "cells": [],
+              "sunk": false
+            },
+            {
+              "id": 3,
+              "name": "Scout",
+              "length": 2,
+              "cells": [],
+              "sunk": false
+            }
+          ]
+        }
+      ],
+      "turn": 0,
+      "lastShot": null,
+      "winner": null,
+      "draw": false
+    },
+    "after": {
+      "boards": [
+        {
+          "ships": [
+            {
+              "id": 0,
+              "name": "Carrier",
+              "length": 4,
+              "cells": [
+                19,
+                26,
+                33,
+                40
+              ],
+              "sunk": false
+            },
+            {
+              "id": 1,
+              "name": "Cruiser",
+              "length": 3,
+              "cells": [
+                1,
+                8,
+                15
+              ],
+              "sunk": false
+            },
+            {
+              "id": 2,
+              "name": "Destroyer",
+              "length": 2,
+              "cells": [
+                36,
+                43
+              ],
+              "sunk": false
+            },
+            {
+              "id": 3,
+              "name": "Scout",
+              "length": 2,
+              "cells": [
+                27,
+                34
+              ],
+              "sunk": false
+            }
+          ],
+          "shots": [],
+          "hits": []
+        },
+        {
+          "shots": [
+            0
+          ],
+          "hits": [],
+          "ships": [
+            {
+              "id": 0,
+              "name": "Carrier",
+              "length": 4,
+              "cells": [],
+              "sunk": false
+            },
+            {
+              "id": 1,
+              "name": "Cruiser",
+              "length": 3,
+              "cells": [],
+              "sunk": false
+            },
+            {
+              "id": 2,
+              "name": "Destroyer",
+              "length": 2,
+              "cells": [],
+              "sunk": false
+            },
+            {
+              "id": 3,
+              "name": "Scout",
+              "length": 2,
+              "cells": [],
+              "sunk": false
+            }
+          ]
+        }
+      ],
+      "turn": 1,
+      "lastShot": {
+        "by": 0,
+        "cell": 0,
+        "result": "miss"
+      },
+      "winner": null,
+      "draw": false
+    },
+    "move": {
+      "cell": 0
+    },
+    "me": 0
+  },
+  "pong": {
+    "before": {
+      "p": [
+        250,
+        250
+      ],
+      "dir": [
+        0,
+        0
+      ],
+      "ball": {
+        "x": 400,
+        "y": 250,
+        "vx": 0,
+        "vy": 0
+      },
+      "score": [
+        0,
+        0
+      ],
+      "phase": "countdown",
+      "countdown": 1500,
+      "serve": 0,
+      "winner": null,
+      "draw": false
+    },
+    "after": {
+      "p": [
+        235.92,
+        250
+      ],
+      "dir": [
+        -1,
+        0
+      ],
+      "ball": {
+        "x": 400,
+        "y": 250,
+        "vx": 0,
+        "vy": 0
+      },
+      "score": [
+        0,
+        0
+      ],
+      "phase": "countdown",
+      "countdown": 1468,
+      "serve": 0,
+      "winner": null,
+      "draw": false
+    },
+    "move": {
+      "dir": -1
+    },
+    "me": 0
+  }
+}
