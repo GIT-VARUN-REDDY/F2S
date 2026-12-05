@@ -60,20 +60,88 @@ jobs:
           grep -q "^package: name='app.pairzee.pairzee.pushqa'" "$RUNNER_TEMP/badging"
           "$aapt" dump xmltree --file AndroidManifest.xml "$apk" > "$RUNNER_TEMP/call-manifest"
           grep -Fq 'app.pairzee.pairzee.IncomingCallPushReceiver' "$RUNNER_TEMP/call-manifest"
-      - name: Export only public Gradle dependencies
+      - name: Export bounded bundles of public Gradle inputs
+        id: bundle
         run: |
           cache="$HOME/.gradle/caches/modules-2"
           test -d "$cache/files-2.1"
           test -d "$cache/metadata-2.107" || find "$cache" -maxdepth 1 -type d -name 'metadata-2.*' | grep -q .
           cd "$cache"
-          tar --exclude='*.lock' --exclude=gc.properties -czf "$RUNNER_TEMP/pairzee-qa-gradle-cache.tar.gz" files-2.1 metadata-2.*
-          cd "$RUNNER_TEMP"
-          sha256sum pairzee-qa-gradle-cache.tar.gz > PAIRZEE_QA_CACHE_SHA256SUMS
+          mkdir -p "$RUNNER_TEMP/qa-public-parts"
+          tar --exclude='*.lock' --exclude=gc.properties -czf - files-2.1 metadata-2.* |
+            split -b 240m -d -a 2 - "$RUNNER_TEMP/qa-public-parts/cache."
+          cd "$RUNNER_TEMP/qa-public-parts"
+          count=$(find . -maxdepth 1 -type f -name 'cache.*' | wc -l)
+          test "$count" -gt 0 && test "$count" -le 8
+          sha256sum cache.* > PAIRZEE_QA_CACHE_SHA256SUMS
+          echo "count=$count" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-QA-public-Gradle-inputs
-          path: |
-            ${{ runner.temp }}/pairzee-qa-gradle-cache.tar.gz
-            ${{ runner.temp }}/PAIRZEE_QA_CACHE_SHA256SUMS
+          name: Pairzee-QA-Gradle-manifest
+          path: ${{ runner.temp }}/qa-public-parts/PAIRZEE_QA_CACHE_SHA256SUMS
           if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 0
+        with:
+          name: Pairzee-QA-Gradle-part-00
+          path: ${{ runner.temp }}/qa-public-parts/cache.00
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 1
+        with:
+          name: Pairzee-QA-Gradle-part-01
+          path: ${{ runner.temp }}/qa-public-parts/cache.01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 2
+        with:
+          name: Pairzee-QA-Gradle-part-02
+          path: ${{ runner.temp }}/qa-public-parts/cache.02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 3
+        with:
+          name: Pairzee-QA-Gradle-part-03
+          path: ${{ runner.temp }}/qa-public-parts/cache.03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 4
+        with:
+          name: Pairzee-QA-Gradle-part-04
+          path: ${{ runner.temp }}/qa-public-parts/cache.04
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 5
+        with:
+          name: Pairzee-QA-Gradle-part-05
+          path: ${{ runner.temp }}/qa-public-parts/cache.05
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 6
+        with:
+          name: Pairzee-QA-Gradle-part-06
+          path: ${{ runner.temp }}/qa-public-parts/cache.06
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: fromJSON(steps.bundle.outputs.count) > 7
+        with:
+          name: Pairzee-QA-Gradle-part-07
+          path: ${{ runner.temp }}/qa-public-parts/cache.07
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 1
