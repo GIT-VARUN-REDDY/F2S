@@ -33,6 +33,8 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
     private static final String ACTION_VERB = "action_verb";
     private static final String ACTION_EXPIRY = "action_expiry";
     private static final long TOMBSTONE_MS = 65_000;
+    private static final String RING_ORDER = "ring_order";
+    private static final String ORDER_UNTIL = "ring_order_until";
     private Context context;
     private MethodChannel channel;
     private ActivityPluginBinding binding;
@@ -127,7 +129,7 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
         boolean next = account != null && !account.isEmpty() && pair != null && !pair.isEmpty();
         if (!next || !account.equals(p.getString(ACCOUNT, null)) || !pair.equals(p.getString(PAIR, null))) {
             if (current != null) closeRing(current, System.currentTimeMillis());
-            SharedPreferences.Editor edit = p.edit().remove(ACTION_ID).remove(ACTION_VERB).remove(ACTION_EXPIRY);
+            SharedPreferences.Editor edit = p.edit().remove(ACTION_ID).remove(ACTION_VERB).remove(ACTION_EXPIRY).remove(RING_ORDER).remove(ORDER_UNTIL);
             if (next) edit.putString(ACCOUNT, account).putString(PAIR, pair);
             else edit.remove(ACCOUNT).remove(PAIR);
             if (!edit.commit()) return false;
@@ -162,25 +164,36 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
         if (signal == null) return false;
         String id = signal.id.toString();
         prune(p, now);
+        long latest = p.getLong(ORDER_UNTIL, 0L) > now ? p.getLong(RING_ORDER, 0L) : 0L;
+        String prev = p.getString(LIVE, null);
         if (signal.dismiss) {
-            closeRing(id, now);
-            // A terminal event invalidates a not-yet-consumed intent for this exact ring.
-            if (id.equals(p.getString(ACTION_ID, null))) {
-                p.edit().remove(ACTION_ID).remove(ACTION_VERB).remove(ACTION_EXPIRY).commit();
+            if (signal.ringOrder > latest) {
+                // Even if a newer call's dismiss beats its ring, the backend
+                // has already ended the previous call in this pair.
+                if (prev != null && !id.equals(prev)) {
+                    closeRing(prev, now);
+                    discardAction(prev);
+                }
+                p.edit().putLong(RING_ORDER, signal.ringOrder)
+                    .putLong(ORDER_UNTIL, now + TOMBSTONE_MS).commit();
             }
+            closeRing(id, now);
+            discardAction(id);
             return true;
         }
-        if (p.getLong("stop:" + id, 0) > now || id.equals(p.getString(LIVE, null))) return false;
-        String prev = p.getString(LIVE, null);
-        if (prev != null && p.getLong(EXPIRES, 0) > now) return false;
-        if (prev != null) closeRing(prev, now);
+        if (signal.ringOrder <= latest || p.getLong("stop:" + id, 0) > now || id.equals(prev)) return false;
+        if (prev != null) {
+            closeRing(prev, now);
+            discardAction(prev);
+        }
         String nonce = UUID.randomUUID().toString();
         PendingIntent open = action(id, nonce, "open");
         PendingIntent answer = action(id, nonce, "answer");
         PendingIntent decline = action(id, nonce, "decline");
         int icon = context.getResources().getIdentifier("ic_pairzee_notification", "drawable", context.getPackageName());
         if (open == null || answer == null || decline == null || icon == 0) return false;
-        if (!p.edit().putString(LIVE, id).putString(NONCE, nonce).putLong(EXPIRES, signal.expiresAt).commit()) return false;
+        if (!p.edit().putString(LIVE, id).putString(NONCE, nonce).putLong(EXPIRES, signal.expiresAt)
+            .putLong(RING_ORDER, signal.ringOrder).putLong(ORDER_UNTIL, now + TOMBSTONE_MS).commit()) return false;
         Intent fullScreen = new Intent(context, IncomingCallActivity.class)
             .setData(Uri.parse("pairzee-internal://ring/" + id + "/lock"))
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -224,6 +237,13 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
         launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         launch.putExtra("callId", id).putExtra("nonce", nonce).putExtra("verb", verb);
         return launch;
+    }
+
+    private void discardAction(String id) {
+        SharedPreferences p = prefs();
+        if (id.equals(p.getString(ACTION_ID, null))) {
+            p.edit().remove(ACTION_ID).remove(ACTION_VERB).remove(ACTION_EXPIRY).commit();
+        }
     }
 
     private void closeRing(String id, long now) {

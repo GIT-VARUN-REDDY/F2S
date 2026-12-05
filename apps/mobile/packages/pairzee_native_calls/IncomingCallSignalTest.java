@@ -11,6 +11,7 @@ public final class IncomingCallSignalTest {
         data.put("recipientId", "recipient");
         data.put("pairId", "pair");
         data.put("expiresAt", "45000");
+        data.put("ringOrder", "100");
         data.put("mode", "video");
         if (!IncomingCallSignal.decode(data, "recipient", "pair", 10).get().video) throw new AssertionError();
         if (IncomingCallSignal.decode(data, "someone-else", "pair", 10).isPresent()) throw new AssertionError();

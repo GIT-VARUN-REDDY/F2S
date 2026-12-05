@@ -23,24 +23,36 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
         Context app = getTargetContext();
         SharedPreferences fixture = app.getSharedPreferences("pairzee_native_rings", Context.MODE_PRIVATE);
         String ring = UUID.randomUUID().toString();
-        long expires = System.currentTimeMillis() + 40_000;
+        String redial = UUID.randomUUID().toString();
+        String skipped = UUID.randomUUID().toString();
+        long order = System.currentTimeMillis();
+        long expires = order + 40_000;
         try {
             require(fixture.edit().putString("account", "fixture-account")
                 .putString("pair", "fixture-pair").commit(), "test scope");
             NotificationManager manager = app.getSystemService(NotificationManager.class);
             require(manager != null && manager.areNotificationsEnabled(), "notification permission");
-            deliver(app, "native_call_ring_v2", ring, "wrong-account", expires);
+            deliver(app, "native_call_ring_v2", ring, "wrong-account", expires, order);
             require(find(manager, ring) == null, "wrong-account ring rejected");
-            deliver(app, "native_call_ring_v2", ring, "fixture-account", expires);
+            deliver(app, "native_call_ring_v2", ring, "fixture-account", expires, order);
             StatusBarNotification shown = waitFor(manager, ring, true);
             require(shown != null, "native call card posted");
             require(Notification.CATEGORY_CALL.equals(shown.getNotification().category), "call category");
             require((shown.getNotification().flags & Notification.FLAG_ONGOING_EVENT) != 0, "ongoing ring");
-            deliver(app, "native_call_dismiss_v2", ring, "fixture-account", expires);
+            deliver(app, "native_call_ring_v2", redial, "fixture-account", expires, order + 1);
+            waitFor(manager, redial, true);
             waitFor(manager, ring, false);
-            deliver(app, "native_call_ring_v2", ring, "fixture-account", expires);
+            deliver(app, "native_call_dismiss_v2", ring, "fixture-account", expires, order);
+            require(find(manager, redial) != null, "late dismissal of A does not clear redial B");
+            deliver(app, "native_call_ring_v2", ring, "fixture-account", expires, order);
+            require(find(manager, ring) == null, "late duplicate of A cannot replace B");
+            deliver(app, "native_call_dismiss_v2", skipped, "fixture-account", expires, order + 2);
+            waitFor(manager, redial, false);
+            deliver(app, "native_call_ring_v2", skipped, "fixture-account", expires, order + 2);
+            deliver(app, "native_call_ring_v2", redial, "fixture-account", expires, order + 1);
             SystemClock.sleep(250);
-            require(find(manager, ring) == null, "late duplicate cannot revive ended ring");
+            require(find(manager, skipped) == null, "dismiss-before-ring suppresses canceled call C");
+            require(find(manager, redial) == null, "older B cannot revive after C");
             result.putString("stream", "\nPAIRZEE_NATIVE_CALL_SMOKE_PASS\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
@@ -48,16 +60,21 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
             finish(Activity.RESULT_CANCELED, result);
         } finally {
             NotificationManager manager = app.getSystemService(NotificationManager.class);
-            if (manager != null) manager.cancel("pairzee-ring:" + ring, 401);
+            if (manager != null) {
+                manager.cancel("pairzee-ring:" + ring, 401);
+                manager.cancel("pairzee-ring:" + redial, 401);
+                manager.cancel("pairzee-ring:" + skipped, 401);
+            }
             fixture.edit().clear().commit();
         }
     }
 
-    private void deliver(Context app, String type, String id, String account, long expiry) {
+    private void deliver(Context app, String type, String id, String account, long expiry, long order) {
         Intent signal = new Intent("com.google.android.c2dm.intent.RECEIVE")
             .putExtra("type", type).putExtra("recipientId", account)
             .putExtra("pairId", "fixture-pair").putExtra("callId", id)
-            .putExtra("expiresAt", Long.toString(expiry)).putExtra("mode", "audio");
+            .putExtra("expiresAt", Long.toString(expiry)).putExtra("ringOrder", Long.toString(order))
+            .putExtra("mode", "audio");
         // Invoke inside the trusted test process; never expose a public debug entry point.
         runOnMainSync(() -> new IncomingCallPushReceiver().onReceive(app, signal));
     }

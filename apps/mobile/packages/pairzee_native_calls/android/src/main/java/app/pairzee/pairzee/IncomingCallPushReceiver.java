@@ -15,7 +15,7 @@ import java.util.Map;
 public final class IncomingCallPushReceiver extends BroadcastReceiver {
     private static final String RECEIVE = "com.google.android.c2dm.intent.RECEIVE";
     private static final String[] FIELDS = {
-        "type", "callId", "pairId", "recipientId", "expiresAt", "mode"
+        "type", "callId", "pairId", "recipientId", "expiresAt", "mode", "ringOrder"
     };
 
     @Override public void onReceive(Context context, Intent intent) {
