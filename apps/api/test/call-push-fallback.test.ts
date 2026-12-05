@@ -138,4 +138,26 @@ test('connected callee gets a push unless their visible client confirms this rin
   for (let i=0; i<100 && outbound.length < 4; i++) await sleep(25);
   assert.equal(outbound[3]?.data.type, 'native_call_dismiss');
   assert.equal(outbound[3]?.data.callId, ring?.data.callId, 'dismiss must target the same ring');
+
+  const currentRecipient = await open('recipient');
+  const nextIncoming = onceSocket(currentRecipient, 'call:incoming');
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
+  const currentId = ((await nextIncoming)[0] as {callId:string}).callId;
+  assert.notEqual(currentId, ring?.data.callId);
+  const respond = (socket: Socket, callId: string, answer: boolean) =>
+    socket.timeout(2000).emitWithAck('call:respond-native', {callId, answer});
+  assert.equal((await respond(currentRecipient, ring!.data.callId, false)).ok, false, 'stale decline cannot end a new call');
+  assert.equal((await respond(caller,currentId,true)).ok,false,'caller cannot accept on behalf of callee');
+  const rejected = onceSocket(caller, 'call:ended');
+  assert.equal((await respond(currentRecipient,currentId,false)).ok,true);
+  assert.equal((await rejected as [{reason?:string}])[0].reason,'declined');
+
+  const next = onceSocket(currentRecipient, 'call:incoming');
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'video'})).ok, true);
+  const newestId = ((await next)[0] as {callId:string}).callId;
+  const accepted = onceSocket(caller,'call:accepted');
+  assert.equal((await respond(currentRecipient,newestId,true)).ok,true);
+  await accepted;
+  assert.equal((await respond(currentRecipient,newestId,true)).ok,false,'duplicate answer cannot change an active call');
+  await end();
 });

@@ -234,6 +234,37 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
   }));
 
   socket.on(
+    'call:respond-native',
+    guarded(
+      'call:respond-native',
+      async (raw: unknown, ack: unknown) => {
+        const parsed = z.object({ callId: z.string().uuid(), answer: z.boolean() }).strict().safeParse(raw);
+        if (!parsed.success) return fail(ack, 'Invalid call response');
+        const ctx = await pairCtx(socket);
+        const call = ctx && participantCall(ctx);
+        if (!ctx || !call || call.to !== ctx.userId || call.state !== 'ringing' ||
+            call.id !== parsed.data.callId || Date.now() >= call.ringExpiresAt) {
+          return fail(ack, 'This call is no longer available');
+        }
+        if (!parsed.data.answer) {
+          succeed(ack);
+          endCall(ctx.pairId, 'declined', ctx.userId);
+          return;
+        }
+        if (call.timer) clearTimeout(call.timer);
+        clearPushTimer(call);
+        call.timer = null;
+        call.state = 'active';
+        dismissNativeRing(ctx.pairId, call);
+        call.startedAt = Date.now();
+        succeed(ack);
+        emitToUser(call.from, 'call:accepted');
+      },
+      1,
+    ),
+  );
+
+  socket.on(
     'call:accept',
     guarded(
       'call:accept',
