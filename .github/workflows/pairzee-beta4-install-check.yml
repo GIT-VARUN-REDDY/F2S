@@ -33,10 +33,17 @@ jobs:
           test -e /dev/kvm
           sudo chown "$(id -un)" /dev/kvm
           printf 'no\n' | avdmanager create avd -n pairzee-install -k "$IMAGE" --force
-          "$ANDROID_HOME/emulator/emulator" -avd pairzee-install -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd pairzee-install -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -feature -Vulkan -cores 2 -memory 3072 -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
           EMUPID=$!
           trap 'kill "$EMUPID" 2>/dev/null || true' EXIT
-          timeout 180 adb wait-for-device
+          for i in $(seq 1 70); do
+            if ! kill -0 "$EMUPID" 2>/dev/null; then cat "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            sleep 2
+          done
+          timeout 10 adb wait-for-device || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
           booted=0
           for i in $(seq 1 120); do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then booted=1; break; fi
