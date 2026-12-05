@@ -183,7 +183,8 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
             eventId: call.id,
             channelId: 'calls',
             expiresAt: ringExpiresAt,
-            data: { type: 'call', mode: call.mode, from: ctx.userId, pairId: ctx.pairId, callId: call.id },
+            // `from` is a reserved FCM key; caller identity comes from authenticated signaling.
+            data: { type: 'call', mode: call.mode, pairId: ctx.pairId, callId: call.id },
           }, shouldPush);
         };
         if (online) {

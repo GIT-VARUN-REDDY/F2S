@@ -29,7 +29,12 @@ test('connected callee gets a push unless their visible client confirms this rin
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({access_token:'fixture'});
     assert.equal(input, 'https://fcm.googleapis.com/v1/projects/fixture/messages:send');
-    outbound.push(JSON.parse(String(init?.body)).message);
+    const message = JSON.parse(String(init?.body)).message;
+    // Mirror FCM's rejection of the reserved data key used by the old call payload.
+    if (Object.hasOwn(message.data, 'from')) {
+      return Response.json({error:{status:'INVALID_ARGUMENT'}}, {status:400});
+    }
+    outbound.push(message);
     return Response.json({name:'fixture-only'});
   });
   const { Pair } = await import('../src/models/Pair');
@@ -111,4 +116,14 @@ test('connected callee gets a push unless their visible client confirms this rin
   await end();
   await sleep(1700);
   assert.equal(outbound.length, 1, 'cancelled ring cannot start a later push');
+
+  const serverRecipient = io.sockets.sockets.get(recipient.id!);
+  assert.ok(serverRecipient);
+  const offline = new Promise<void>((resolve) => serverRecipient.once('disconnect', () => resolve()));
+  recipient.disconnect();
+  await offline;
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
+  for (let i=0; i<100 && outbound.length < 2; i++) await sleep(25);
+  assert.equal(outbound.length, 2, 'an offline callee must get an FCM-valid call push');
+  await end();
 });
