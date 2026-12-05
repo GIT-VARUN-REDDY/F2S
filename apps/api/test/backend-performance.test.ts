@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import mongoose from 'mongoose';
+import mongoose, {type FilterQuery, type UpdateQuery} from 'mongoose';
+import type {IUser} from '../src/models/User';
 import { makeActivityHeartbeat } from '../src/lib/activity-heartbeat';
 import { ensureDatabaseIndexes } from '../src/lib/database-indexes';
 
@@ -115,8 +116,8 @@ test('warm database startup avoids individual index writes; API does not wait on
     const gate = new Promise<void>((resolve) => { releaseWrite = resolve; });
     const originalUpdate = User.updateOne.bind(User);
     let writes = 0;
-    t.mock.method(User, 'updateOne', (filter: Parameters<typeof originalUpdate>[0],
-      update: Parameters<typeof originalUpdate>[1]) => {
+    t.mock.method(User, 'updateOne', (filter: FilterQuery<IUser>,
+      update: UpdateQuery<IUser>) => {
       const query = originalUpdate(filter, update);
       if (filter?.lastActiveAt) {
         writes++;
@@ -126,7 +127,7 @@ test('warm database startup avoids individual index writes; API does not wait on
     });
     const rows = await Promise.all(Array.from({ length: 6 }, () => request('/auth/me').then(async (res) => {
       assert.equal(res.status, 200);
-      return res.json();
+      return await res.json() as {user: {id: string}};
     })));
     for (const row of rows) assert.equal(row.user.id, String(viewer._id));
     assert.equal(writes, 1, 'concurrent authenticated loads coalesce pending presence writes');

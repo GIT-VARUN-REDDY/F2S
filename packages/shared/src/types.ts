@@ -315,6 +315,7 @@ export interface ClientToServerEvents {
   'call:invite': (p: { mode: CallMode }, ack: Ack) => void;
   'call:ring-shown': (p: { callId: string }) => void;
   'call:accept': (ack: Ack) => void;
+  'call:respond-native': (data: { callId: string; answer: boolean }, ack: Ack) => void;
   'call:end': () => void;
   'call:signal': (d: SignalData) => void;
   'call:media': (p: { audio: boolean; video: boolean }) => void;
