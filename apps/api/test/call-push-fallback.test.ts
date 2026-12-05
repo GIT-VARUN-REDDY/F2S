@@ -26,7 +26,7 @@ test('connected callee gets a push unless their visible client confirms this rin
     ENABLE_NATIVE_ANDROID_CALL_V2: 'true',
     FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({project_id:'fixture', client_email:'local@example.invalid', private_key:privateKey}),
   });
-  const outbound: Array<{data: { callId: string; type?: string }, android: { ttl: string }}> = [];
+  const outbound: Array<{data: { callId: string; type?: string; ringOrder?: string }, android: { ttl: string }}> = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({access_token:'fixture'});
     assert.equal(input, 'https://fcm.googleapis.com/v1/projects/fixture/messages:send');
@@ -139,6 +139,13 @@ test('connected callee gets a push unless their visible client confirms this rin
   for (let i=0; i<100 && outbound.length < 4; i++) await sleep(25);
   assert.equal(outbound[3]?.data.type, 'native_call_dismiss_v2');
   assert.equal(outbound[3]?.data.callId, ring?.data.callId, 'dismiss must target the same ring');
+  assert.match(ring?.data.ringOrder ?? '', /^\d+$/);
+  assert.equal(outbound[3]?.data.ringOrder, ring?.data.ringOrder, 'ring and dismiss must share the authoritative order');
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
+  for (let i=0; i<100 && outbound.length < 5; i++) await sleep(25);
+  assert.ok(Number(outbound[4]?.data.ringOrder) > Number(ring?.data.ringOrder), 'an immediate redial has a higher order');
+  await end();
+
 
   const currentRecipient = await open('recipient');
   const nextIncoming = onceSocket(currentRecipient, 'call:incoming');

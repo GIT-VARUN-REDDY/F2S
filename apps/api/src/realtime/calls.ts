@@ -17,6 +17,7 @@ interface Call {
   ringShown: boolean;
   pushStarted: boolean;
   ringExpiresAt: number;
+  ringOrder: number;
   mode: CallMode;
   from: string;
   to: string;
@@ -32,6 +33,14 @@ const ACTIVE_DISCONNECT_GRACE_MS = 120_000;
 
 /** One call per pair, held in memory (see README: realtime state is instance-local). */
 const calls = new Map<string, Call>();
+let lastRingOrder = 0;
+
+// Socket.IO ringing state is single-process; assign each accepted ring a
+// strictly increasing order independently of when Firebase delivers it.
+function nextRingOrder(now: number) {
+  lastRingOrder = Math.max(now, lastRingOrder + 1);
+  return lastRingOrder;
+}
 const disconnectTimers = new Map<string, NodeJS.Timeout>();
 const signalLimiter = createLimiter(160, 400);
 
@@ -105,7 +114,7 @@ function dismissNativeRing(pairId: string, call: Call) {
     title: '', body: '', url: '/pair',
     channelId: 'calls', nativeCall: 'dismiss',
     eventId: call.id, expiresAt: call.ringExpiresAt + 2_000,
-    data: { pairId, callId: call.id },
+    data: { pairId, callId: call.id, ringOrder: String(call.ringOrder) },
   }).catch(() => undefined);
 }
 
@@ -165,13 +174,15 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         if (!socket.connected || pairIdOf(socket) !== ctx.pairId) return fail(ack, 'You need a pair to call');
         if (calls.has(ctx.pairId)) return fail(ack, 'A call is already in progress');
 
-        const ringExpiresAt = Date.now() + RING_MS;
+        const ringStartedAt = Date.now();
+        const ringExpiresAt = ringStartedAt + RING_MS;
         const call: Call = {
           id: randomUUID(),
           pushTimer: null,
           ringShown: false,
           pushStarted: false,
           ringExpiresAt,
+          ringOrder: nextRingOrder(ringStartedAt),
           mode: parsed.data.mode,
           from: ctx.userId,
           to: ctx.partnerId,
@@ -204,7 +215,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
             nativeCall: 'ring',
             expiresAt: ringExpiresAt,
             // `from` is a reserved FCM key; caller identity comes from authenticated signaling.
-            data: { type: 'call', mode: call.mode, pairId: ctx.pairId, callId: call.id },
+            data: { type: 'call', mode: call.mode, pairId: ctx.pairId, callId: call.id, ringOrder: String(call.ringOrder) },
           }, shouldPush);
         };
         if (online) {
