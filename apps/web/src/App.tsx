@@ -7,6 +7,7 @@ import { Spinner } from './ui/kit';
 import Landing from './pages/Landing';
 import NotFound from './pages/NotFound';
 
+const AndroidInvite = lazy(() => import('./pages/AndroidInvite'));
 const Legal = lazy(() => import('./pages/Legal'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const ANDROID_ONLY = ['/signin', '/signup', '/auth', '/onboarding', '/discover', '/pair', '/profile', '/admin'];
@@ -55,8 +56,9 @@ export default function App() {
   const legal = (['safety', 'privacy', 'terms'] as const).find((page) => matchPath(`/${page}`, pathname));
   const body = matchPath('/', pathname) ? <Landing />
     : legal ? <Legal page={legal} />
-      : matchPath('/reset-password', pathname) ? <ResetPassword />
-        : <NotFound androidOnly={ANDROID_ONLY.some((path) => matchPath(`${path}/*`, pathname))} />;
+      : matchPath('/invite', pathname) ? <AndroidInvite />
+        : matchPath('/reset-password', pathname) ? <ResetPassword />
+          : <NotFound androidOnly={ANDROID_ONLY.some((path) => matchPath(`${path}/*`, pathname))} />;
 
   return (
     <div className="app">

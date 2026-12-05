@@ -1,0 +1,82 @@
+.android-invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(2.5rem, 9vw, 6rem) var(--gutter);
+  padding-block-start: max(calc(var(--nav-h) / 0.9 + var(--sp-4)), clamp(2.5rem, 9vw, 6rem));
+}
+
+.android-invite__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: min(100%, 31rem);
+  padding: clamp(1.25rem, 6vw, 2.5rem);
+}
+
+.android-invite__kicker {
+  font-size: var(--fs-xs);
+  font-weight: 750;
+  letter-spacing: 0.13em;
+}
+
+.android-invite h1 {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  line-height: 1.08;
+}
+
+.android-invite p {
+  margin: 0;
+}
+
+.android-invite__code {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.android-invite__code label {
+  font-weight: 650;
+}
+
+.android-invite__copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.android-invite__copy input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.75rem;
+  color: inherit;
+  font: 700 1.05rem/1 ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.75rem;
+}
+
+.android-invite__copy button {
+  min-height: 49px;
+}
+
+.android-invite__card > a {
+  white-space: normal;
+  text-align: center;
+}
+
+.android-invite__status,
+.android-invite__next {
+  font-size: var(--fs-sm);
+}
+
+.android-invite__status:empty {
+  margin-block-start: -0.5rem;
+}
+
+@media (max-width: 359px) {
+  .android-invite__copy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
