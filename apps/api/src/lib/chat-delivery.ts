@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { Pair } from '../models/Pair';
 import { isUserOnline } from '../realtime/bus';
 import { conflict } from './errors';
+import { createMissingIndexes } from './database-indexes';
 import { sendPush } from './push';
 import { logger } from '../config/logger';
 import { buildChatMessageDTO } from './messages';
@@ -33,7 +34,7 @@ queue.index({expiresAt: 1}, {expireAfterSeconds: 0});
 queue.index({pairId: 1, senderId: 1, clientId: 1}, {unique: true});
 queue.index({pairId: 1, removed: 1, _id: -1});
 const PreviewChatDelivery = model<Delivery>('ChatDeliveryPreview', queue);
-const OfflineChatDelivery = model<Delivery>('ChatDelivery', queue.clone(), 'chat_delivery');
+export const OfflineChatDelivery = model<Delivery>('ChatDelivery', queue.clone(), 'chat_delivery');
 const ChatDelivery = env.CHAT_OFFLINE_DELIVERY ? OfflineChatDelivery : PreviewChatDelivery;
 const offlineEnabled = env.CHAT_OFFLINE_DELIVERY || env.CHAT_DELIVERY_PREVIEW;
 const queueKey = env.CHAT_OFFLINE_QUEUE_KEY && Buffer.from(
@@ -71,7 +72,7 @@ let offlineIndexes: Promise<unknown> | undefined;
 export async function ensureOfflineChatIndexes() {
   if (!env.CHAT_OFFLINE_DELIVERY) return;
   // Never accept encrypted messages without the expiry and retry indexes.
-  await (offlineIndexes ??= ChatDelivery.createIndexes().catch((error) => {
+  await (offlineIndexes ??= createMissingIndexes(ChatDelivery).catch((error) => {
     offlineIndexes = undefined;
     throw error;
   }));

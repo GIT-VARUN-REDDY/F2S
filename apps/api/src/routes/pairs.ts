@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@f2s/shared';
 import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors';
-import { blockedWith } from '../lib/discover';
+import { isBlockedBetween } from '../lib/discover';
 import { notify } from '../lib/notify';
 import { acceptRequest, endPair, serializePair } from '../lib/pairing';
 import { toLite } from '../lib/serialize';
@@ -22,6 +22,7 @@ const idParams = z.object({ id: idSchema });
 const unexpiredGrowthRequest = () => ({ $or: [{ growthInvite: { $ne: true } }, { expiresAt: { $gt: new Date() } }] });
 
 async function toRequestDTOs(rows: IPairRequest[], viewerId: string): Promise<PairRequestDTO[]> {
+  if (rows.length === 0) return [];
   const otherIds = rows.map((r) => (String(r.from) === viewerId ? r.to : r.from));
   const users = await User.find({ _id: { $in: otherIds } })
     .select('name dob city photos verification')
@@ -92,9 +93,11 @@ pairsRouter.post(
     if (to === me) throw badRequest("You can't pair with yourself");
     if (user.pairId) throw conflict('You already have a pair. Unpair first to meet someone new.', 'ALREADY_PAIRED');
 
-    const target = await User.findOne({ _id: to, onboarded: true, discoverable: true }).select('_id pairId').lean();
-    const blocked = await blockedWith(user._id);
-    if (!target || blocked.some((b) => String(b) === to)) throw notFound('That profile is not available');
+    const [target, blocked] = await Promise.all([
+      User.findOne({ _id: to, onboarded: true, discoverable: true }).select('_id pairId').lean(),
+      isBlockedBetween(user._id, to),
+    ]);
+    if (!target || blocked) throw notFound('That profile is not available');
     if (target.pairId) throw conflict('They just paired with someone else', 'TARGET_PAIRED');
 
     const reverse = await PairRequest.findOne({ from: to, to: me, status: 'pending', ...unexpiredGrowthRequest() }).select('_id').lean();

@@ -4,7 +4,7 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { initRealtime } from './realtime';
-import { ensureOfflineChatIndexes } from './lib/chat-delivery';
+import { OfflineChatDelivery, ensureOfflineChatIndexes } from './lib/chat-delivery';
 import { ensureDatabaseIndexes } from './lib/database-indexes';
 
 async function main() {
@@ -15,11 +15,15 @@ async function main() {
     autoIndex: false,
   });
   logger.info('MongoDB connected');
-  await ensureDatabaseIndexes(Object.values(mongoose.models), (err, model) => {
-    logger.warn({ err, model }, 'index creation failed (continuing)');
-  });
-
-  await ensureOfflineChatIndexes();
+  await Promise.all([
+    // Encrypted delivery is checked separately and still fails closed if its
+    // TTL/retry indexes cannot be installed. Do not check them a second time.
+    ensureDatabaseIndexes(Object.values(mongoose.models).filter((model) =>
+      !env.CHAT_OFFLINE_DELIVERY || model !== OfflineChatDelivery), (err, model) => {
+      logger.warn({ err, model }, 'index creation failed (continuing)');
+    }),
+    ensureOfflineChatIndexes(),
+  ]);
   const app = createApp();
   const server = http.createServer(app);
   const realtime = await initRealtime(server);
