@@ -1,0 +1,78 @@
+name: Pairzee isolated Android build preflight
+on:
+  push:
+    branches: ['dot/pairzee-native-call-phone-qa']
+    paths: ['.github/workflows/pairzee-qa-dependency-preflight.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  warm-toolchain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      CI: 'true'
+      PAIRZEE_PUSH_QA: '1'
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Flutter and Android toolchain
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - name: Prepare a synthetic Android Firebase config
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          d=pathlib.Path('android/app/src/debug/google-services.json')
+          d.parent.mkdir(parents=True, exist_ok=True)
+          assert not d.exists()
+          d.write_text(json.dumps({
+              'project_info': {'project_id':'pairzee-fixture-only','project_number':'123456789000'},
+              'client': [{'client_info': {'mobilesdk_app_id':'1:123456789000:android:0123456789abcdef',
+                         'android_client_info':{'package_name':'app.pairzee.pairzee.pushqa'}},
+                         'api_key':[{'current_key':'fake-not-a-firebase-key'}]}],
+              'configuration_version':'1',
+          }))
+          PY
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - name: Compile the isolated QA app without user data
+        run: |
+          flutter --no-version-check build apk --debug --no-pub --target-platform android-arm64 --dart-define=API_URL=https://qa-fixture.invalid --dart-define=PAIRZEE_NATIVE_CALL_UI=true
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -q "^package: name='app.pairzee.pairzee.pushqa'" "$RUNNER_TEMP/badging"
+          "$aapt" dump xmltree --file AndroidManifest.xml "$apk" > "$RUNNER_TEMP/call-manifest"
+          grep -Fq 'app.pairzee.pairzee.IncomingCallPushReceiver' "$RUNNER_TEMP/call-manifest"
+      - name: Export only public Gradle dependencies
+        run: |
+          cache="$HOME/.gradle/caches/modules-2"
+          test -d "$cache/files-2.1"
+          test -d "$cache/metadata-2.107" || find "$cache" -maxdepth 1 -type d -name 'metadata-2.*' | grep -q .
+          cd "$cache"
+          tar --exclude='*.lock' --exclude=gc.properties -czf "$RUNNER_TEMP/pairzee-qa-gradle-cache.tar.gz" files-2.1 metadata-2.*
+          cd "$RUNNER_TEMP"
+          sha256sum pairzee-qa-gradle-cache.tar.gz > PAIRZEE_QA_CACHE_SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-QA-public-Gradle-inputs
+          path: |
+            ${{ runner.temp }}/pairzee-qa-gradle-cache.tar.gz
+            ${{ runner.temp }}/PAIRZEE_QA_CACHE_SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
