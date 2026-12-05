@@ -14,17 +14,27 @@ if (process.env.RENDER === 'true' && process.env.RENDER_EXTERNAL_HOSTNAME !== ho
 const port = Number(process.env.PORT ?? 4000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
 const loginSecret = process.env.PAIRZEE_QA_LOGIN_SECRET;
-let hasSender = false;
-try {
-  const key = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? '{}');
-  hasSender = key.type === 'service_account' && key.project_id === project &&
-    typeof key.client_email === 'string' && key.client_email.endsWith('@' + project + '.iam.gserviceaccount.com') &&
-    key.token_uri === 'https://oauth2.googleapis.com/token' &&
-    createPrivateKey(key.private_key).asymmetricKeyType === 'rsa';
-} catch {
-  // Do not log a credential or parser error.
+function senderIssue(raw) {
+  if (!raw?.trim()) return 'missing-json';
+  let key;
+  try { key = JSON.parse(raw); } catch { return 'invalid-json'; }
+  if (key?.type !== 'service_account') return 'not-service-account';
+  if (key.project_id !== project) return 'wrong-project';
+  if (typeof key.client_email !== 'string' ||
+      !key.client_email.endsWith('@' + project + '.iam.gserviceaccount.com')) return 'wrong-sender';
+  if (key.token_uri !== 'https://oauth2.googleapis.com/token') return 'wrong-token-uri';
+  try {
+    return createPrivateKey(key.private_key).asymmetricKeyType === 'rsa' ? null : 'invalid-private-key';
+  } catch {
+    return 'invalid-private-key';
+  }
 }
-if (!hasSender || typeof loginSecret !== 'string' || loginSecret.length < 32) {
+
+const senderProblem = senderIssue(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+const loginProblem = typeof loginSecret !== 'string' || loginSecret.length < 32;
+if (senderProblem || loginProblem) {
+  console.warn('QA startup incomplete: firebase=' + (senderProblem ?? 'valid-format') +
+    '; login=' + (loginProblem ? 'missing-or-too-short' : 'valid-length'));
   createServer((req, res) => {
     const health = req.method === 'GET' && req.url === '/api/health';
     res.writeHead(health ? 200 : 503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
