@@ -561,8 +561,8 @@ class ApiClient {
     return (url: (res['url'] as String?) ?? '', token: (res['token'] as String?) ?? '');
   }
 
-  static Future<void> registerFcmToken(String token) async {
-    await _post('/push/fcm', {'token': token, 'platform': 'android'});
+  static Future<void> registerFcmToken(String token, {bool nativeCallUi = false}) async {
+    await _post('/push/fcm', {'token': token, 'platform': 'android', if (nativeCallUi) 'nativeCallUi': 1});
   }
 
   static Future<void> unregisterFcmToken(String token) async {

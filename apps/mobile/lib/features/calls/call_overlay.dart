@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/native_call_bridge.dart';
 import 'call_screen.dart';
 import 'call_signal_queue.dart';
 
@@ -28,6 +29,9 @@ class CallOverlayState extends State<CallOverlay> {
   CallSignalQueue? _signals;
   final _candidates = <RTCIceCandidate>[];
   bool _remoteDescription = false;
+  String? _incomingCallId;
+  AndroidCallAction? _pendingAndroidAction;
+  AppLifecycleListener? _nativeLifecycle;
 
   final List<StreamSubscription<dynamic>> _listeners = [];
   AppState get _app => widget.appState;
@@ -35,6 +39,11 @@ class CallOverlayState extends State<CallOverlay> {
   @override
   void initState() {
     super.initState();
+    if (NativeCallBridge.available) {
+      _nativeLifecycle = AppLifecycleListener(onResume: _readAndroidAction);
+      NativeCallBridge.setActionListener(_readAndroidAction);
+      _readAndroidAction();
+    }
     _listeners.addAll([
       _app.onCallIncoming.listen((data) {
         _app.takeIncomingCall();
@@ -72,6 +81,8 @@ class CallOverlayState extends State<CallOverlay> {
     _armTimeout(const Duration(seconds: 48), 'The incoming call expired.');
     final callId = data['callId'];
     if (callId is String) {
+      _incomingCallId = callId;
+      _applyAndroidAction();
       final epoch = _epoch;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_current(epoch) || _phase != PairzeeCallPhase.incoming ||
@@ -83,6 +94,41 @@ class CallOverlayState extends State<CallOverlay> {
           socket!.emit('call:ring-shown', {'callId': callId});
         }
       });
+    }
+  }
+
+  void _readAndroidAction() {
+    unawaited(NativeCallBridge.consumeAction().then((action) {
+      if (!mounted || action == null) return;
+      _pendingAndroidAction = action;
+      _applyAndroidAction();
+    }));
+  }
+
+  void _applyAndroidAction() {
+    final action = _pendingAndroidAction;
+    final id = _incomingCallId;
+    if (action == null || id == null || _phase != PairzeeCallPhase.incoming) return;
+    if (!action.appliesTo(
+      id: id, account: _app.user?.id, pair: _app.user?.pairId, now: DateTime.now(),
+    )) {
+      _pendingAndroidAction = null;
+      return;
+    }
+    _pendingAndroidAction = null;
+    if (action.answer) {
+      unawaited(_accept(nativeId: id));
+    } else {
+      final epoch = _epoch;
+      unawaited(_ack('call:respond-native', {'callId': id, 'answer': false})
+          .then((r) {
+        if (!_current(epoch)) return;
+        if (r['ok'] == true) {
+          _reset();
+        } else {
+          _fail(r['error']?.toString() ?? 'Could not decline the call.');
+        }
+      }));
     }
   }
 
@@ -152,13 +198,16 @@ class CallOverlayState extends State<CallOverlay> {
     }));
   }
 
-  Future<void> _accept() async {
+  Future<void> _accept({String? nativeId}) async {
     if (_phase != PairzeeCallPhase.incoming) return;
     final epoch = _epoch;
     setState(() => _phase = PairzeeCallPhase.preparing);
     _armTimeout(
         const Duration(seconds: 35), 'The call did not connect. Try again.');
-    final result = await _ack('call:accept');
+    final incomingId = _incomingCallId;
+    if (incomingId != null) unawaited(NativeCallBridge.dismiss(incomingId));
+    final result = nativeId == null ? await _ack('call:accept') :
+        await _ack('call:respond-native', {'callId': nativeId, 'answer': true});
     if (!_current(epoch)) return;
     if (result['ok'] != true) {
       _fail(result['error']?.toString() ?? 'Could not accept the call.');
@@ -421,6 +470,9 @@ class CallOverlayState extends State<CallOverlay> {
   }
 
   void _release() {
+    final incomingId = _incomingCallId;
+    _incomingCallId = null;
+    if (incomingId != null) unawaited(NativeCallBridge.dismiss(incomingId));
     _epoch++;
     _signals?.close();
     _signals = null;
@@ -492,6 +544,8 @@ class CallOverlayState extends State<CallOverlay> {
 
   @override
   void dispose() {
+    _nativeLifecycle?.dispose();
+    NativeCallBridge.setActionListener(null);
     for (final subscription in _listeners) {
       unawaited(subscription.cancel());
     }

@@ -7,6 +7,8 @@ environment:
   sdk: '>=3.4.0 <4.0.0'
 
 dependencies:
+  pairzee_native_calls:
+    path: packages/pairzee_native_calls
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8

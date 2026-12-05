@@ -1,0 +1,15 @@
+name: pairzee_native_calls
+description: Android system incoming call surfaces for Pairzee.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: app.pairzee.pairzee
+        pluginClass: PairzeeNativeCallsPlugin

@@ -7,6 +7,7 @@ import 'api_client.dart';
 import 'config.dart';
 import 'models.dart';
 import 'push_service.dart';
+import 'native_call_bridge.dart';
 import 'push_intent.dart';
 import 'security_guard.dart';
 
@@ -311,9 +312,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _syncPushForCurrentAccount() async {
-    final accountId = user?.id;
+    final account = user;
+    final accountId = account?.id;
     if (accountId == null || !ApiClient.hasSession) return;
     final generation = _socketGeneration;
+    await NativeCallBridge.syncScope(accountId, account?.pairId);
+    if (user?.id != accountId || generation != _socketGeneration) return;
     await PushService.syncTokenWithApi(
       scope: '$accountId:$generation',
       stillCurrent: () => user?.id == accountId && _socketGeneration == generation,
@@ -331,6 +335,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _discardExpiredSession() async {
+    await NativeCallBridge.syncScope(null, null);
     _clearPushRoute();
     _resetChatCache();
     user = null;
@@ -911,6 +916,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await NativeCallBridge.syncScope(null, null);
     _resetChatCache();
     _pendingIncomingCall = null;
     disconnectSocket();
@@ -933,6 +939,7 @@ class AppState extends ChangeNotifier {
     _pendingIncomingCall = null;
     _clearPushRoute();
     await ApiClient.deleteAccount(password);
+    await NativeCallBridge.syncScope(null, null);
     disconnectSocket();
     user = null;
     pair = null;
