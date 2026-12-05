@@ -1,0 +1,48 @@
+name: Verify published Pairzee beta 4 installs
+on:
+  push:
+    branches: ['dot/pairzee-beta4-install-check']
+    paths: ['.github/workflows/pairzee-beta4-install-check.yml']
+permissions: {}
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      IMAGE: 'system-images;android-35;google_apis;x86_64'
+    steps:
+      - name: Install emulator and download verified releases
+        shell: bash
+        run: |
+          (for ((n=0;n<300;n++)); do echo y; done) > "$RUNNER_TEMP/license-input"
+          sdkmanager --install emulator platform-tools "$IMAGE" < "$RUNNER_TEMP/license-input"
+          curl --retry 2 -fsSL https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/v1.0.2-beta.3/pairzee.apk -o "$RUNNER_TEMP/beta3.apk"
+          curl --retry 2 -fsSL https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/v1.0.2-beta.4/pairzee.apk -o "$RUNNER_TEMP/beta4.apk"
+          cd "$RUNNER_TEMP"
+          sha256sum --check <<'SHA256'
+          92388d0a9f1eea847fe50f228a849aa1113b1094a63a94c34b33b49b28ee138f  beta3.apk
+          0cfe994cf63e0d24daa7f1d25e1e720392fc14cbf25004000ba2af6cf0d79238  beta4.apk
+          SHA256
+      - name: Verify clean beta 4 install and in-place beta 3 upgrade
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          printf 'no\n' | avdmanager create avd -n pairzee-install -k "$IMAGE" --force
+          "$ANDROID_HOME/emulator/emulator" -avd pairzee-install -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMUPID=$!
+          trap 'kill "$EMUPID" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          booted=0
+          for i in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then booted=1; break; fi
+            sleep 2
+          done
+          if [[ "$booted" != 1 ]]; then tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+          adb install --no-streaming "$RUNNER_TEMP/beta4.apk"
+          adb shell dumpsys package app.pairzee.pairzee | grep -F 'versionName=1.0.2-beta.4'
+          adb uninstall app.pairzee.pairzee
+          adb install --no-streaming "$RUNNER_TEMP/beta3.apk"
+          adb shell dumpsys package app.pairzee.pairzee | grep -F 'versionName=1.0.2-beta.3'
+          adb install --no-streaming -r "$RUNNER_TEMP/beta4.apk"
+          adb shell dumpsys package app.pairzee.pairzee | grep -F 'versionName=1.0.2-beta.4'
