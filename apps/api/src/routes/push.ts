@@ -12,7 +12,7 @@ import { User } from '../models/User';
 export const pushRouter = Router();
 
 const MAX_SUBSCRIPTIONS = 5;
-const fcmRegistration = fcmTokenSchema.extend({ nativeCallUi: z.literal(1).optional() });
+const fcmRegistration = fcmTokenSchema.extend({ nativeCallUi: z.union([z.literal(1), z.literal(2)]).optional() });
 
 pushRouter.get('/key', (_req, res) => {
   res.json({

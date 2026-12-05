@@ -23,6 +23,7 @@ test('connected callee gets a push unless their visible client confirms this rin
     JWT_REFRESH_SECRET: 'test-refresh-'.padEnd(32, '0'),
     WORKER_SHARED_SECRET: 'test-worker-'.padEnd(32, '0'),
     CLOUDINARY_CLOUD_NAME: 'fixture', CLOUDINARY_API_KEY: 'fixture', CLOUDINARY_API_SECRET: 'fixture',
+    ENABLE_NATIVE_ANDROID_CALL_V2: 'true',
     FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({project_id:'fixture', client_email:'local@example.invalid', private_key:privateKey}),
   });
   const outbound: Array<{data: { callId: string; type?: string }, android: { ttl: string }}> = [];
@@ -39,7 +40,7 @@ test('connected callee gets a push unless their visible client confirms this rin
   });
   const { Pair } = await import('../src/models/Pair');
   const { FcmDevice } = await import('../src/models/FcmDevice');
-  const device: { _id: string; user: string; token: string; refreshedAt: Date; platform: 'android'; nativeCallUi?: 1 } = {
+  const device: { _id: string; user: string; token: string; refreshedAt: Date; platform: 'android'; nativeCallUi?: 1 | 2 } = {
     _id:'fixture-device', user:'recipient', token:'fake-device-only', refreshedAt:new Date(), platform:'android',
   };
   t.mock.method(FcmDevice, 'find', () => ({ select: () => ({ sort: () => ({ limit: () => ({ lean: async () => [device] }) }) }) }));
@@ -129,14 +130,14 @@ test('connected callee gets a push unless their visible client confirms this rin
   assert.equal(outbound.length, 2, 'an offline callee must get an FCM-valid call push');
   await end();
 
-  device.nativeCallUi = 1;
+  device.nativeCallUi = 2;
   assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
   for (let i=0; i<100 && outbound.length < 3; i++) await sleep(25);
   const ring = outbound[2];
-  assert.equal(ring?.data.type, 'native_call_ring');
+  assert.equal(ring?.data.type, 'native_call_ring_v2');
   await end();
   for (let i=0; i<100 && outbound.length < 4; i++) await sleep(25);
-  assert.equal(outbound[3]?.data.type, 'native_call_dismiss');
+  assert.equal(outbound[3]?.data.type, 'native_call_dismiss_v2');
   assert.equal(outbound[3]?.data.callId, ring?.data.callId, 'dismiss must target the same ring');
 
   const currentRecipient = await open('recipient');

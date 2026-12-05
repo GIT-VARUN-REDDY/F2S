@@ -55,6 +55,7 @@ const schema = z
     GOOGLE_CLIENT_SECRET: z.string().optional(),
 
     DISABLE_WEB_PUSH: bool.optional(),
+    ENABLE_NATIVE_ANDROID_CALL_V2: bool.optional(),
     VAPID_PUBLIC_KEY: z.string().optional(),
     VAPID_PRIVATE_KEY: z.string().optional(),
     VAPID_SUBJECT: z.string().default('mailto:hello@find2some.app'),

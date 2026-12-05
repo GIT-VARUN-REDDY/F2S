@@ -156,10 +156,10 @@ export function nativePushMessage(userId: string, token: string, payload: PushPa
 }
 
 export function fcmDeviceMessage(
-  userId: string, device: { token: string; platform?: 'android' | 'ios'; nativeCallUi?: 1 },
-  payload: PushPayload, now = Date.now(),
+  userId: string, device: { token: string; platform?: 'android' | 'ios'; nativeCallUi?: 1 | 2 },
+  payload: PushPayload, now = Date.now(), nativeEnabled = false,
 ) {
-  const supportsNativeRing = device.platform === 'android' && device.nativeCallUi === 1;
+  const supportsNativeRing = nativeEnabled && device.platform === 'android' && device.nativeCallUi === 2;
   if (payload.nativeCall === 'dismiss' && !supportsNativeRing) return null;
   const base = nativePushMessage(userId, device.token, payload, now);
   if (!base || !supportsNativeRing || !payload.nativeCall) return base;
@@ -169,7 +169,7 @@ export function fcmDeviceMessage(
     token: base.token,
     data: {
       ...base.data,
-      type: payload.nativeCall === 'ring' ? 'native_call_ring' : 'native_call_dismiss',
+      type: payload.nativeCall === 'ring' ? 'native_call_ring_v2' : 'native_call_dismiss_v2',
     },
     android: { priority: 'HIGH', ttl: base.android.ttl },
   };
@@ -178,7 +178,16 @@ export function fcmDeviceMessage(
 async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => boolean) {
   const sa = serviceAccount();
   if (!sa || !shouldSend()) return;
+  if (payload.nativeCall === 'dismiss' && !env.ENABLE_NATIVE_ANDROID_CALL_V2) return;
   const devices = await getFcmDevices(userId);
+  if (payload.nativeCall === 'ring') {
+    logger.info({
+      devices: devices.length,
+      native: env.ENABLE_NATIVE_ANDROID_CALL_V2
+        ? devices.filter((d) => d.platform === 'android' && d.nativeCallUi === 2).length
+        : 0,
+    }, 'Call push device lookup');
+  }
   if (!devices.length || !shouldSend()) return;
   const accessToken = await getFcmAccessToken(sa);
   if (!accessToken || !shouldSend()) return;
@@ -189,7 +198,7 @@ async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => b
       if (!shouldSend()) return;
       const claimed = { _id: device._id, user: userId, refreshedAt: device.refreshedAt };
       if (!await FcmDevice.exists({ ...claimed, expiresAt: { $gt: new Date() } }) || !shouldSend()) return;
-      const message = fcmDeviceMessage(userId, device, payload);
+      const message = fcmDeviceMessage(userId, device, payload, Date.now(), env.ENABLE_NATIVE_ANDROID_CALL_V2 === true);
       if (!message) return;
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -200,6 +209,10 @@ async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => b
         body: JSON.stringify({ message }),
         signal: AbortSignal.timeout(8_000),
       });
+      if (res.ok && payload.nativeCall === 'ring') {
+        logger.info({ transport: 'notification' in message ? 'standard' : 'native-v2' },
+          'Call push accepted by Firebase');
+      }
       if (!res.ok) {
         const error = await res.json().catch(() => null);
         if (fcmDeviceUnregistered(error)) {

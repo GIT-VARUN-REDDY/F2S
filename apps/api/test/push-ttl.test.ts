@@ -55,21 +55,26 @@ test('call ring and dismissal are data-only on enrolled Android, with the legacy
     eventId: 'call-id', data: { type: 'call', mode: 'audio', callId: 'call-id', pairId: 'pair-id' },
   };
   const older = { token: 'legacy', platform: 'android' as const };
-  const newer = { token: 'native', platform: 'android' as const, nativeCallUi: 1 as const };
-  const legacyMessage = fcmDeviceMessage('account', older, ring, now);
+  const newer = { token: 'native', platform: 'android' as const, nativeCallUi: 2 as const };
+  const legacyMessage = fcmDeviceMessage('account', older, ring, now, true);
   assert.ok(legacyMessage && 'notification' in legacyMessage);
-  const nativeMessage = fcmDeviceMessage('account', newer, ring, now);
+  const beta5 = fcmDeviceMessage('account', { ...older, nativeCallUi: 1 }, ring, now, true);
+  assert.ok(beta5 && 'notification' in beta5);
+  const flagOff = fcmDeviceMessage('account', newer, ring, now);
+  assert.ok(flagOff && 'notification' in flagOff);
+
+  const nativeMessage = fcmDeviceMessage('account', newer, ring, now, true);
   assert.ok(nativeMessage && !('notification' in nativeMessage));
   assert.deepEqual(nativeMessage.data, {
-    type: 'native_call_ring', mode: 'audio', callId: 'call-id', pairId: 'pair-id',
+    type: 'native_call_ring_v2', mode: 'audio', callId: 'call-id', pairId: 'pair-id',
     url: '/pair', channelId: 'calls', recipientId: 'account', expiresAt: '1045000',
     eventId: 'call-id',
   });
   assert.equal(nativeMessage.android.ttl, '45s');
   const dismiss = { ...ring, nativeCall: 'dismiss' as const };
   assert.equal(fcmDeviceMessage('account', older, dismiss, now), null);
-  const nativeDismiss = fcmDeviceMessage('account', newer, dismiss, now);
-  assert.equal((nativeDismiss?.data as Record<string, string> | undefined)?.type, 'native_call_dismiss');
+  const nativeDismiss = fcmDeviceMessage('account', newer, dismiss, now, true);
+  assert.equal((nativeDismiss?.data as Record<string, string> | undefined)?.type, 'native_call_dismiss_v2');
   assert.equal(fcmDeviceMessage('account', newer, ring, now + 45_001), null);
   const chat = fcmDeviceMessage('account', newer, { ...ring, nativeCall: undefined, channelId: 'messages' }, now);
   assert.ok(chat && 'notification' in chat);
