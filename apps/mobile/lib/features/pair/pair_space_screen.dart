@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/growth.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
+import '../growth/same_brain_card.dart';
 import '../notifications/notifications_sheet.dart';
 import '../profile/mood_orb.dart';
 import 'chat_sheet.dart';
@@ -12,9 +14,17 @@ import 'watch_tab.dart';
 import 'whiteboard_tab.dart';
 
 class PairSpaceScreen extends StatefulWidget {
-  const PairSpaceScreen({super.key, required this.appState, required this.onStartCall});
+  const PairSpaceScreen({
+    super.key,
+    required this.appState,
+    required this.onStartCall,
+    this.loadGrowth = ApiClient.growthStatus,
+    this.submitGrowth = ApiClient.submitGrowthAnswer,
+  });
   final AppState appState;
   final void Function(String mode) onStartCall;
+  final Future<GrowthStatus> Function() loadGrowth;
+  final Future<GrowthStatus> Function(String, int, int) submitGrowth;
 
   @override
   State<PairSpaceScreen> createState() => _PairSpaceScreenState();
@@ -435,6 +445,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             const SizedBox(height: 12),
 
             // 3-tab Pair Space selector matching web: Games, Draw, Watch
+            SameBrainCard(
+              key: ValueKey((me.id, pair.id)),
+              load: widget.loadGrowth,
+              submit: widget.submitGrowth,
+            ),
             LiquidGlassCard(
               radius: 99,
               padding: const EdgeInsets.all(5),

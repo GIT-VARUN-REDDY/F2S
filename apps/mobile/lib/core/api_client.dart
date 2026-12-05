@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'config.dart';
+import 'growth.dart';
 import 'models.dart';
 
 class ApiError implements Exception {
@@ -323,6 +324,38 @@ class ApiClient {
 
   static Future<void> submitVerification(String publicId) async {
     await _post('/profile/verification', {'publicId': publicId});
+  }
+
+  static Future<GrowthStatus> growthStatus() async {
+    try {
+      return GrowthStatus.fromJson(await _get('/growth'));
+    } on ApiError catch (error) {
+      if (error.statusCode == 404) return const GrowthStatus(enabled: false);
+      rethrow;
+    }
+  }
+
+  static Future<GrowthStatus> submitGrowthAnswer(
+    String id, int choice, int guess,
+  ) async => GrowthStatus.fromJson(
+    await _post('/growth/answer', {'id': id, 'choice': choice, 'guess': guess}),
+  );
+
+  static Future<String> createGrowthInvite() async {
+    final result = await _post('/growth/invites');
+    final raw = result['code'];
+    final code = raw is String ? parseGrowthInvite(raw) : null;
+    if (code == null || raw != code) {
+      throw ApiError('Could not create an invite. Please try again.');
+    }
+    return code;
+  }
+
+  static Future<void> redeemGrowthInvite(String code) async {
+    final result = await _post('/growth/invites/redeem', {'code': code});
+    if (result['ok'] != true) {
+      throw ApiError('Could not send this pair request. Please try again.');
+    }
   }
 
   static Future<({String code, String url, int joined})> inviteInfo() async {
