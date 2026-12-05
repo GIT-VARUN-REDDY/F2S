@@ -1,0 +1,63 @@
+name: Pairzee QA platform input checks
+on:
+  push:
+    branches: ['dot/pairzee-native-call-phone-qa']
+    paths: ['.github/workflows/pairzee-qa-sdk-inputs.yml']
+permissions:
+  contents: read
+jobs:
+  sdk-inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Verify and encrypt missing Android platform inputs
+        run: |
+          sdkmanager 'platforms;android-31' 'platforms;android-34' 'platforms;android-35'
+          cat > "$RUNNER_TEMP/recipient.pem" <<'QA_PUBLIC_CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEQTCCAqmgAwIBAgIUY1+jLbni/d347rzTSWaAIUX+ukAwDQYJKoZIhvcNAQEL
+          BQAwMDEuMCwGA1UEAwwlUGFpcnplZSBRQSBBbmRyb2lkIHBsYXRmb3JtcyB0cmFu
+          c2ZlcjAeFw0yNjEyMDUxMzMzNTJaFw0yNjEyMTIxMzMzNTJaMDAxLjAsBgNVBAMM
+          JVBhaXJ6ZWUgUUEgQW5kcm9pZCBwbGF0Zm9ybXMgdHJhbnNmZXIwggGiMA0GCSqG
+          SIb3DQEBAQUAA4IBjwAwggGKAoIBgQDOoYc/MR97gQmtbsh8twNCKqveDse10JDM
+          lWpveUUe1KEyXD1bvnncJiAzQPqxeRoCf/oZpwMKN6LRCOvWZ54xAqmBMEJlsyUf
+          55byKk8wzcS9yv200hJ4x08HbDl/HEbIFk+9zM/X1VQGuUCq77zKr/M+yKW2eJdT
+          bcHzltRaxJPVniaEbw1uA+PpZWqnuMJI9lwucghpmQSlcmR1Tglof1+cZtV9c+63
+          YG0av0vuAKs7MYfWK4b/WPb1Jp7JSajG4DjxRdsVFn4t6Th+rzkWBo23FncqF6zR
+          t/1R1NlEM8iX3EXO4ykZx1KHBeWDivGRuA13rNF9QuBESS9uaNwa4+jdFAm1YnnQ
+          9fv/8CcMqOwCEJveTFK3uDnduyaGBlLjatUBma4TqI/aBzkkseJbTbz8Q1DNTTcy
+          EJo3gHS7xkHV5HXrXpm8fCWxAZbIlxTfD4pUYWSzaXTRc5fEMhyYjZAqMOrgh0Yk
+          OR6rp9kgoApMZjFn0J5ozyUuAzcPHc8CAwEAAaNTMFEwHQYDVR0OBBYEFN+HekbB
+          uqr+iIqXiPjFFl6cglfoMB8GA1UdIwQYMBaAFN+HekbBuqr+iIqXiPjFFl6cglfo
+          MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAF/m1hdlfr8mu6XU
+          cscBQ6Uhduya8vl5tN+iEgvPPrQWm2RPFzjFvpdvpN9Mkjd+ilqjNnUm6rxKycWK
+          6PIO2VrFds4k6pngBwHVFaldJPBXYf8Jwy0W8S1OHzLVMXyiBp34uGS2a/MYaTaJ
+          MuLbcZZCw9MxrMHkkzpyg2CMyd0ngJbGJDIGxWMbUPsPXQXILfj+MIPZmfhHSFZ9
+          ZKB1OFg80pqFdyJfWsLUWgQUtNbyvDg86Sau+TsgZh86uUxwyzlk4nZUYpXGirPf
+          0ki2BsYXgVItrXT0LcxM3qN4ovXsu4IvkKeNdx/t8NsRcgwYgH/OMaGePWnjwYyB
+          QxeWXP89rGMK40FjEyWfZC155mW0SI1jirb+5VgPIanupEMM5bHMCJwKPr6ol7+e
+          3omCcyo8TjzRpHhSULRBmo44HaDs7/WluUKzBCSqk8fRb9joV0fOExohK638SibZ
+          gk/JzXtwOQVRBHrSqpH0B3TX9QGKm++NkVZ+FbE3wRiR+6hBVQ==
+          -----END CERTIFICATE-----
+          QA_PUBLIC_CERT
+          cd "$ANDROID_HOME/platforms"
+          for v in 31 34 35; do
+            test -s "android-$v/android.jar"
+            test -f "android-$v/package.xml"
+          done
+          tar -czf - android-31 android-34 android-35 |
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -out "$RUNNER_TEMP/android-platforms.cms" "$RUNNER_TEMP/recipient.pem"
+          cd "$RUNNER_TEMP"
+          sha256sum android-platforms.cms > PLATFORM_SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-QA-encrypted-Android-platforms
+          path: |
+            ${{ runner.temp }}/android-platforms.cms
+            ${{ runner.temp }}/PLATFORM_SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
