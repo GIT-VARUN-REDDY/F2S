@@ -1,7 +1,7 @@
 name: Pairzee Android QA
 on:
   push:
-    branches: ['dot/pairzee-android-combined']
+    branches: ['dot/pairzee-native-call-phone-qa']
   workflow_dispatch:
 
 permissions:
@@ -88,7 +88,7 @@ jobs:
           retention-days: 14
 
   push-qa:
-    if: github.ref == 'refs/heads/dot/pairzee-android-combined' && vars.PAIRZEE_PUSH_QA_ENABLED == 'true'
+    if: github.ref == 'refs/heads/dot/pairzee-native-call-phone-qa' && vars.PAIRZEE_PUSH_QA_ENABLED == 'true'
     environment: pairzee-push-qa
     needs: backend
     runs-on: ubuntu-24.04
@@ -112,7 +112,7 @@ jobs:
         run: |
           python3 ../../scripts/prepare-push-qa.py
           curl --fail --silent --show-error --max-time 45 "${PAIRZEE_PUSH_QA_API_URL%/}/api/push/key" |
-            python3 -c 'import json,sys; assert json.load(sys.stdin).get("fcmEnabled") is True, "Staging Firebase sender not enabled"'
+            python3 ../../scripts/prepare-push-qa.py --verify-server
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -130,7 +130,7 @@ jobs:
       - run: flutter --no-version-check pub get
       - name: Build and verify Firebase test APK
         run: |
-          flutter --no-version-check build apk --debug --no-pub --dart-define="API_URL=${PAIRZEE_PUSH_QA_API_URL%/}"
+          flutter --no-version-check build apk --debug --no-pub --dart-define="API_URL=${PAIRZEE_PUSH_QA_API_URL%/}" --dart-define=PAIRZEE_NATIVE_CALL_UI=true
           sdk="$ANDROID_HOME/build-tools/36.0.0"
           apk=build/app/outputs/flutter-apk/app-debug.apk
           "$sdk/apksigner" verify "$apk"
@@ -139,6 +139,9 @@ jobs:
           "$sdk/aapt2" dump resources "$apk" > "$RUNNER_TEMP/push-qa-resources"
           grep -Eq '(^|[ :])string/google_app_id([[:space:]]|$)' "$RUNNER_TEMP/push-qa-resources"
           grep -Eq '(^|[ :])string/gcm_defaultSenderId([[:space:]]|$)' "$RUNNER_TEMP/push-qa-resources"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$RUNNER_TEMP/push-qa-manifest"
+          grep -Fq 'app.pairzee.pairzee.IncomingCallPushReceiver' "$RUNNER_TEMP/push-qa-manifest"
+          grep -Fq 'app.pairzee.pairzee.IncomingCallActivity' "$RUNNER_TEMP/push-qa-manifest"
           mkdir -p push-qa-output
           cp "$apk" push-qa-output/Pairzee-Push-QA.apk
           (cd push-qa-output; sha256sum Pairzee-Push-QA.apk > SHA256SUMS.txt)
