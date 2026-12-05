@@ -18,6 +18,10 @@ final class IncomingCallSignal {
         this.expiresAt = expiresAt;
     }
 
+    static boolean isDirectType(String type) {
+        return "native_call_ring_v2".equals(type) || "native_call_dismiss_v2".equals(type);
+    }
+
     static Optional<IncomingCallSignal> decode(Map<String, String> data, String accountId,
                                               String pairId, long now) {
         if (data == null || accountId == null || accountId.isEmpty() || pairId == null || pairId.isEmpty()
@@ -25,8 +29,8 @@ final class IncomingCallSignal {
             return Optional.empty();
         }
         String type = data.get("type");
-        boolean dismiss = "native_call_dismiss".equals(type);
-        if (!dismiss && !"native_call_ring".equals(type)) return Optional.empty();
+        boolean dismiss = "native_call_dismiss_v2".equals(type);
+        if (!dismiss && !"native_call_ring_v2".equals(type)) return Optional.empty();
         String id = data.get("callId");
         String deadline = data.get("expiresAt");
         if (id == null || id.length() != 36 || deadline == null || deadline.length() > 16) {

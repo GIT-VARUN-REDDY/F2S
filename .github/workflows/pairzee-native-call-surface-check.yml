@@ -1,0 +1,78 @@
+name: Verify Pairzee native call surface on Android
+on:
+  push:
+    branches: ['dot/pairzee-native-call-direct-android']
+permissions:
+  contents: read
+jobs:
+  call-surface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      IMAGE: 'system-images;android-35;google_apis;x86_64'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Flutter and Android SDK
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          (for ((n=0;n<300;n++)); do echo y; done) > "$RUNNER_TEMP/license-input"
+          sdkmanager --install emulator 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' "$IMAGE" < "$RUNNER_TEMP/license-input"
+      - name: Test Flutter and build local-only debug packages
+        working-directory: apps/mobile
+        run: |
+          flutter --no-version-check pub get --enforce-lockfile
+          flutter --no-version-check test --no-pub
+          flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000 --dart-define=PAIRZEE_NATIVE_CALL_UI=true
+          (cd android; ./gradlew :app:assembleDebugAndroidTest --console=plain)
+      - name: Post and cancel a synthetic call card on Android 15
+        shell: bash
+        working-directory: apps/mobile
+        run: |
+          test -e /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pairzee-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --name pairzee-call --package "$IMAGE" --abi x86_64 --device pixel_2 --path "$ANDROID_AVD_HOME/pairzee-call.avd" --force
+          test -s "$ANDROID_AVD_HOME/pairzee-call.avd/config.ini"
+          if [[ ! -s "$ANDROID_AVD_HOME/pairzee-call.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/pairzee-call.avd" > "$ANDROID_AVD_HOME/pairzee-call.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x pairzee-call
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd pairzee-call -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -feature -Vulkan -cores 2 -memory 3072 -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMUPID=$!
+          trap 'kill "$EMUPID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 70); do
+            if ! kill -0 "$EMUPID" 2>/dev/null; then cat "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb devices | grep -qE "^emulator-[0-9]+[[:space:]]+device"; then break; fi
+            sleep 2
+          done
+          timeout 10 adb wait-for-device || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+          booted=0
+          for i in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then booted=1; break; fi
+            sleep 2
+          done
+          if [[ "$booted" != 1 ]]; then tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+          adb install --no-streaming build/app/outputs/flutter-apk/app-debug.apk
+          test_apk="$(find build -name 'app-debug-androidTest.apk' -print -quit)"
+          test -n "$test_apk"
+          adb install --no-streaming "$test_apk"
+          adb shell pm grant app.pairzee.pairzee android.permission.POST_NOTIFICATIONS
+          adb shell am instrument -w app.pairzee.pairzee.test/app.pairzee.pairzee.NativeCallSmokeInstrumentation | tee "$RUNNER_TEMP/native-call-smoke"
+          grep -q PAIRZEE_NATIVE_CALL_SMOKE_PASS "$RUNNER_TEMP/native-call-smoke"

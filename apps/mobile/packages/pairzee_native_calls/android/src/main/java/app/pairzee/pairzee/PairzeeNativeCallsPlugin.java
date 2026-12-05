@@ -141,6 +141,14 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
             && nm.getNotificationChannel(IncomingCallSurface.CHANNEL).getImportance() > NotificationManager.IMPORTANCE_NONE;
     }
 
+    static boolean handleDirectPush(Context context, Map<String, String> data) {
+        // Android invokes the receiver on the main thread, like Flutter's channel.
+        // No Flutter Engine or isolate is needed to show the card.
+        PairzeeNativeCallsPlugin presenter = new PairzeeNativeCallsPlugin();
+        presenter.context = context.getApplicationContext();
+        return presenter.push(data);
+    }
+
     private boolean push(Object raw) {
         if (Build.VERSION.SDK_INT < 26 || !(raw instanceof Map)) return false;
         Map<String, String> data = new HashMap<>();

@@ -79,6 +79,7 @@ android {
 
     defaultConfig {
         applicationId = "app.pairzee.pairzee"
+        testInstrumentationRunner = "app.pairzee.pairzee.NativeCallSmokeInstrumentation"
         manifestPlaceholders["pairzeeAppLabel"] = "Pairzee"
         minSdk = 24
         targetSdk = 35

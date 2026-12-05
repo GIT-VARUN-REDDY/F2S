@@ -2,6 +2,14 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <application>
+        <receiver
+            android:name="app.pairzee.pairzee.IncomingCallPushReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name="app.pairzee.pairzee.IncomingCallActivity"
             android:excludeFromRecents="true"

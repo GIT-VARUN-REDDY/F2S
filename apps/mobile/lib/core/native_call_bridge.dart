@@ -68,8 +68,8 @@ class NativeCallBridge {
   }
 
   static bool isNativeEvent(Map<String, dynamic> data) =>
-      data['type'] == 'native_call_ring' ||
-      data['type'] == 'native_call_dismiss';
+      data['type'] == 'native_call_ring_v2' ||
+      data['type'] == 'native_call_dismiss_v2';
 
   static Future<void> receive(Map<String, dynamic> data) async {
     if (!available || !isNativeEvent(data)) return;
