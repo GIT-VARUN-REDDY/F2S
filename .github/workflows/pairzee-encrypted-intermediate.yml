@@ -1,7 +1,7 @@
-name: Build encrypted Pairzee Android intermediate
+name: Build signed beta 5 intermediate
 on:
   push:
-    branches: ['dot/pairzee-android-performance-beta-4']
+    branches: ['dot/pairzee-android-native-beta-5']
     paths: ['.github/workflows/pairzee-encrypted-intermediate.yml']
 
 permissions:
@@ -75,11 +75,11 @@ jobs:
           # Update only the Gradle packaging guard temporarily. The app still pins the official certificate.
           sed -i "s/^val officialSignerSha256 = \"[0-9a-f]*\"$/val officialSignerSha256 = \"$sha\"/" android/app/build.gradle.kts
           grep -Fq "val officialSignerSha256 = \"$sha\"" android/app/build.gradle.kts
-          flutter --no-version-check build apk --release --no-pub --dart-define=API_URL=https://pairzee-api.onrender.com
+          flutter --no-version-check build apk --release --no-pub --dart-define=API_URL=https://pairzee-api.onrender.com --dart-define=PAIRZEE_NATIVE_CALL_UI=true
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
-          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='6' versionName='1\.0\.2-beta\.4'" "$RUNNER_TEMP/apk-badging"
+          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='7' versionName='1\.0\.2-beta\.5'" "$RUNNER_TEMP/apk-badging"
       - name: Verify compiled Android binaries target the replacement API
         run: |
           python3 - <<'PY'
@@ -124,7 +124,7 @@ jobs:
           (cd encrypted-output; sha256sum intermediate.cms > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-beta4-encrypted-build-intermediate
+          name: Pairzee-beta5-encrypted-build-intermediate
           path: apps/mobile/encrypted-output/
           if-no-files-found: error
           retention-days: 3
