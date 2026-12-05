@@ -32,7 +32,15 @@ jobs:
         run: |
           test -e /dev/kvm
           sudo chown "$(id -un)" /dev/kvm
-          printf 'no\n' | avdmanager create avd -n pairzee-install -k "$IMAGE" --force
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pairzee-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --name pairzee-install --package "$IMAGE" --abi x86_64 --device pixel_2 --path "$ANDROID_AVD_HOME/pairzee-install.avd" --force
+          test -s "$ANDROID_AVD_HOME/pairzee-install.avd/config.ini"
+          if [[ ! -s "$ANDROID_AVD_HOME/pairzee-install.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/pairzee-install.avd" > "$ANDROID_AVD_HOME/pairzee-install.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x pairzee-install
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd pairzee-install -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -feature -Vulkan -cores 2 -memory 3072 -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
