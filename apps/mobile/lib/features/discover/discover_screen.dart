@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
+import '../growth/private_invite.dart';
 
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key, required this.appState});
@@ -843,6 +844,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> with SingleTickerProvid
                   ),
                 ],
               ),
+              if (me != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: PrivateInviteEntry(key: ValueKey(me.id)),
+                ),
               const SizedBox(height: 10),
               Expanded(
                 child: _loading || (_paging && p == null)
