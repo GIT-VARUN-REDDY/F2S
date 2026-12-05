@@ -77,6 +77,17 @@ export function createApp() {
   });
 
   app.use('/api', apiLimiter, originGuard);
+  if (env.PAIRZEE_QA_FIREBASE_PROJECT) {
+    app.use('/api/auth', (req, res, next) => {
+      if (req.method === 'POST' && ['/login', '/refresh', '/logout'].includes(req.path)) {
+        return next();
+      }
+      res.status(403).json({ error: 'Only the two test accounts can use QA.' });
+    });
+    app.use(['/api/uploads', '/api/browser', '/api/admin'], (_req, res) => {
+      res.status(404).json({ error: 'Unavailable in the test environment.' });
+    });
+  }
   app.use('/api/auth', authRouter);
   app.use('/api/profile', profileRouter);
   app.use('/api/uploads', uploadsRouter);

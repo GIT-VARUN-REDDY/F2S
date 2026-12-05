@@ -1,4 +1,7 @@
 import http from 'node:http';
+import argon2 from 'argon2';
+import { User } from './models/User';
+import { Pair } from './models/Pair';
 import mongoose from 'mongoose';
 import { createApp } from './app';
 import { env } from './config/env';
@@ -24,6 +27,27 @@ async function main() {
     }),
     ensureOfflineChatIndexes(),
   ]);
+  if (env.PAIRZEE_QA_FIREBASE_PROJECT) {
+    if (env.MONGODB_URI !== 'mongodb://127.0.0.1:27017/pairzee_push_qa') {
+      throw new Error('QA must use its disposable loopback database');
+    }
+    const secret = process.env.PAIRZEE_QA_LOGIN_SECRET;
+    if (!secret || secret.length < 32) throw new Error('Missing dedicated QA test password');
+    const emails = ['qa-one@example.test', 'qa-two@example.test'] as const;
+    const count = await User.countDocuments({ email: { $in: [...emails] } });
+    if (count === 0) {
+      const passwordHash = await argon2.hash(secret, { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
+      const members = await User.create(emails.map((email, index) => ({
+        email, passwordHash, name: index ? 'QA Two' : 'QA One',
+        dob: new Date('1998-01-01T00:00:00Z'), city: 'QA only',
+        onboarded: true, discoverable: false, emailVerified: true,
+      })));
+      const pair = await Pair.create({ members: members.map((member) => member._id) });
+      await User.updateMany({ _id: { $in: members.map((member) => member._id) } }, { $set: { pairId: pair._id } });
+    } else if (count !== 2) {
+      throw new Error('Incomplete test fixtures, restart staging to recreate');
+    }
+  }
   const app = createApp();
   const server = http.createServer(app);
   const realtime = await initRealtime(server);
