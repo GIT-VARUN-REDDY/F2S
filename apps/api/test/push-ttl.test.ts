@@ -45,3 +45,32 @@ test('native notification carries a stable identifier, bounds its lifetime and c
     {'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode:'UNREGISTERED'},
   ]}}), true);
 });
+
+test('call ring and dismissal are data-only on enrolled Android, with the legacy alert preserved', async () => {
+  const { fcmDeviceMessage } = await import('../src/lib/push');
+  const now = 1_000_000;
+  const ring = {
+    title: 'Incoming Pairzee call', body: 'Open Pairzee to answer', url: '/pair',
+    nativeCall: 'ring' as const, channelId: 'calls' as const, expiresAt: now + 45_000,
+    eventId: 'call-id', data: { type: 'call', mode: 'audio', callId: 'call-id', pairId: 'pair-id' },
+  };
+  const older = { token: 'legacy', platform: 'android' as const };
+  const newer = { token: 'native', platform: 'android' as const, nativeCallUi: 1 as const };
+  const legacyMessage = fcmDeviceMessage('account', older, ring, now);
+  assert.ok(legacyMessage && 'notification' in legacyMessage);
+  const nativeMessage = fcmDeviceMessage('account', newer, ring, now);
+  assert.ok(nativeMessage && !('notification' in nativeMessage));
+  assert.deepEqual(nativeMessage.data, {
+    type: 'native_call_ring', mode: 'audio', callId: 'call-id', pairId: 'pair-id',
+    url: '/pair', channelId: 'calls', recipientId: 'account', expiresAt: '1045000',
+    eventId: 'call-id',
+  });
+  assert.equal(nativeMessage.android.ttl, '45s');
+  const dismiss = { ...ring, nativeCall: 'dismiss' as const };
+  assert.equal(fcmDeviceMessage('account', older, dismiss, now), null);
+  const nativeDismiss = fcmDeviceMessage('account', newer, dismiss, now);
+  assert.equal((nativeDismiss?.data as Record<string, string> | undefined)?.type, 'native_call_dismiss');
+  assert.equal(fcmDeviceMessage('account', newer, ring, now + 45_001), null);
+  const chat = fcmDeviceMessage('account', newer, { ...ring, nativeCall: undefined, channelId: 'messages' }, now);
+  assert.ok(chat && 'notification' in chat);
+});

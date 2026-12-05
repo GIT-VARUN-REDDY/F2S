@@ -22,6 +22,7 @@ export interface PushPayload {
   /** Optional absolute deadline for short-lived notifications such as calls. */
   expiresAt?: number;
   channelId?: PushChannel;
+  nativeCall?: 'ring' | 'dismiss';
   data?: Record<string, string>;
 }
 
@@ -154,6 +155,26 @@ export function nativePushMessage(userId: string, token: string, payload: PushPa
   };
 }
 
+export function fcmDeviceMessage(
+  userId: string, device: { token: string; platform?: 'android' | 'ios'; nativeCallUi?: 1 },
+  payload: PushPayload, now = Date.now(),
+) {
+  const supportsNativeRing = device.platform === 'android' && device.nativeCallUi === 1;
+  if (payload.nativeCall === 'dismiss' && !supportsNativeRing) return null;
+  const base = nativePushMessage(userId, device.token, payload, now);
+  if (!base || !supportsNativeRing || !payload.nativeCall) return base;
+  // Android renders ordinary notification payloads before the call handler can
+  // add controls. Only send data-only to devices that explicitly enrolled.
+  return {
+    token: base.token,
+    data: {
+      ...base.data,
+      type: payload.nativeCall === 'ring' ? 'native_call_ring' : 'native_call_dismiss',
+    },
+    android: { priority: 'HIGH', ttl: base.android.ttl },
+  };
+}
+
 async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => boolean) {
   const sa = serviceAccount();
   if (!sa || !shouldSend()) return;
@@ -168,7 +189,7 @@ async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => b
       if (!shouldSend()) return;
       const claimed = { _id: device._id, user: userId, refreshedAt: device.refreshedAt };
       if (!await FcmDevice.exists({ ...claimed, expiresAt: { $gt: new Date() } }) || !shouldSend()) return;
-      const message = nativePushMessage(userId, device.token, payload);
+      const message = fcmDeviceMessage(userId, device, payload);
       if (!message) return;
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -202,12 +223,12 @@ export async function sendPush(
 ): Promise<void> {
   if (!env.pushEnabled && !env.fcmEnabled) return;
   const user = await User.findById(userId).select('+pushSubscriptions settings').lean();
-  if (!user || user.settings?.dnd || !shouldSend()) return;
+  if (!user || (user.settings?.dnd && payload.nativeCall !== 'dismiss') || !shouldSend()) return;
   const ttl = pushTtlSeconds(payload.expiresAt);
   if (ttl === 0) return;
   const jobs: Promise<unknown>[] = [];
   const subscriptions = user.pushSubscriptions;
-  if (env.pushEnabled && subscriptions?.length) {
+  if (payload.nativeCall !== 'dismiss' && env.pushEnabled && subscriptions?.length) {
     const body = JSON.stringify(payload);
     const dead: string[] = [];
     jobs.push((async () => {

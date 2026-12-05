@@ -25,7 +25,7 @@ test('connected callee gets a push unless their visible client confirms this rin
     CLOUDINARY_CLOUD_NAME: 'fixture', CLOUDINARY_API_KEY: 'fixture', CLOUDINARY_API_SECRET: 'fixture',
     FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({project_id:'fixture', client_email:'local@example.invalid', private_key:privateKey}),
   });
-  const outbound: Array<{data: { callId: string }, android: { ttl: string }}> = [];
+  const outbound: Array<{data: { callId: string; type?: string }, android: { ttl: string }}> = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({access_token:'fixture'});
     assert.equal(input, 'https://fcm.googleapis.com/v1/projects/fixture/messages:send');
@@ -39,7 +39,9 @@ test('connected callee gets a push unless their visible client confirms this rin
   });
   const { Pair } = await import('../src/models/Pair');
   const { FcmDevice } = await import('../src/models/FcmDevice');
-  const device = { _id:'fixture-device', user:'recipient', token:'fake-device-only', refreshedAt:new Date() };
+  const device: { _id: string; user: string; token: string; refreshedAt: Date; platform: 'android'; nativeCallUi?: 1 } = {
+    _id:'fixture-device', user:'recipient', token:'fake-device-only', refreshedAt:new Date(), platform:'android',
+  };
   t.mock.method(FcmDevice, 'find', () => ({ select: () => ({ sort: () => ({ limit: () => ({ lean: async () => [device] }) }) }) }));
   t.mock.method(FcmDevice, 'exists', async () => ({ _id: device._id }));
   const { User } = await import('../src/models/User');
@@ -126,4 +128,14 @@ test('connected callee gets a push unless their visible client confirms this rin
   for (let i=0; i<100 && outbound.length < 2; i++) await sleep(25);
   assert.equal(outbound.length, 2, 'an offline callee must get an FCM-valid call push');
   await end();
+
+  device.nativeCallUi = 1;
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
+  for (let i=0; i<100 && outbound.length < 3; i++) await sleep(25);
+  const ring = outbound[2];
+  assert.equal(ring?.data.type, 'native_call_ring');
+  await end();
+  for (let i=0; i<100 && outbound.length < 4; i++) await sleep(25);
+  assert.equal(outbound[3]?.data.type, 'native_call_dismiss');
+  assert.equal(outbound[3]?.data.callId, ring?.data.callId, 'dismiss must target the same ring');
 });

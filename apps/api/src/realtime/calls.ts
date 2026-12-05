@@ -15,6 +15,8 @@ interface Call {
   id: string;
   pushTimer: NodeJS.Timeout | null;
   ringShown: boolean;
+  pushStarted: boolean;
+  ringExpiresAt: number;
   mode: CallMode;
   from: string;
   to: string;
@@ -97,6 +99,16 @@ function clearPushTimer(call: Call) {
   call.pushTimer = null;
 }
 
+function dismissNativeRing(pairId: string, call: Call) {
+  if (!call.pushStarted || call.ringExpiresAt <= Date.now()) return;
+  void sendPush(call.to, {
+    title: '', body: '', url: '/pair',
+    channelId: 'calls', nativeCall: 'dismiss',
+    eventId: call.id, expiresAt: call.ringExpiresAt + 2_000,
+    data: { pairId, callId: call.id },
+  }).catch(() => undefined);
+}
+
 function endCall(pairId: string, reason: CallEndReason, by: string | null) {
   const c = calls.get(pairId);
   if (!c) return;
@@ -104,6 +116,7 @@ function endCall(pairId: string, reason: CallEndReason, by: string | null) {
   clearPushTimer(c);
   clearDisconnectTimer(pairId);
   calls.delete(pairId);
+  dismissNativeRing(pairId, c);
   const durationSec = c.startedAt ? Math.round((Date.now() - c.startedAt) / 1000) : 0;
   emitToPair(pairId, 'call:ended', { reason, by, durationSec });
   void postSystemMessage(pairId, summary(c, reason, durationSec)).catch(() => undefined);
@@ -113,7 +126,10 @@ export function initCalls() {
   onPairEnded((pairId) => {
     const c = calls.get(pairId);
     if (c?.timer) clearTimeout(c.timer);
-    if (c) clearPushTimer(c);
+    if (c) {
+      clearPushTimer(c);
+      dismissNativeRing(pairId, c);
+    }
     clearDisconnectTimer(pairId);
     calls.delete(pairId);
   });
@@ -154,6 +170,8 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
           id: randomUUID(),
           pushTimer: null,
           ringShown: false,
+          pushStarted: false,
+          ringExpiresAt,
           mode: parsed.data.mode,
           from: ctx.userId,
           to: ctx.partnerId,
@@ -175,6 +193,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
           && Date.now() < ringExpiresAt;
         const pushIfUnshown = async () => {
           if (!shouldPush()) return;
+          call.pushStarted = true;
           await sendPush(ctx.partnerId, {
             title: 'Incoming Pairzee call',
             body: 'Open Pairzee to answer.',
@@ -182,6 +201,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
             tag: `call:${call.id}`,
             eventId: call.id,
             channelId: 'calls',
+            nativeCall: 'ring',
             expiresAt: ringExpiresAt,
             // `from` is a reserved FCM key; caller identity comes from authenticated signaling.
             data: { type: 'call', mode: call.mode, pairId: ctx.pairId, callId: call.id },
@@ -225,6 +245,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         clearPushTimer(call);
         call.timer = null;
         call.state = 'active';
+        dismissNativeRing(ctx.pairId, call);
         call.startedAt = Date.now();
         // Queue the callee's acknowledgement before prompting the caller to offer.
         // Clients still need to queue signals while initializing native WebRTC.
