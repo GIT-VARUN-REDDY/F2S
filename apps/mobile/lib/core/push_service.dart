@@ -8,11 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'push_intent.dart';
 import 'api_client.dart';
 import 'push_registration.dart';
+import 'native_call_bridge.dart';
 
 @pragma('vm:entry-point')
 Future<void> pairzeeFcmBackgroundHandler(RemoteMessage message) async {
   try {
     if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+    await NativeCallBridge.receive(message.data);
   } catch (_) {
     // Firebase options absent until google-services.json is bundled.
   }
@@ -29,7 +31,7 @@ class PushService {
     initialize: _init,
     hasSession: () => ApiClient.hasSession,
     loadToken: () => FirebaseMessaging.instance.getToken(),
-    register: ApiClient.registerFcmToken,
+    register: (token) => ApiClient.registerFcmToken(token, nativeCallUi: NativeCallBridge.enrolled),
   );
   static void Function(String url, Map<String, dynamic> data)? onTapRoute;
   static bool Function(Map<String, dynamic> data)? canShowForeground;
@@ -139,6 +141,10 @@ class PushService {
       // FCM's notification payload is rendered by Android when backgrounded.
       // The Dart listener posts a local alert only while in the foreground.
       FirebaseMessaging.onMessage.listen((msg) {
+        if (NativeCallBridge.isNativeEvent(msg.data)) {
+          unawaited(NativeCallBridge.receive(msg.data));
+          return;
+        }
         final url = msg.data['url'];
         final intent = PushIntent.parse(url is String ? url : '/', msg.data);
         if (intent == null ||
