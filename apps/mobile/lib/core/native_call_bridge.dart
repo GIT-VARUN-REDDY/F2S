@@ -80,6 +80,15 @@ class NativeCallBridge {
     }
   }
 
+  static Future<bool> presentForeground(Map<String, String> data) async {
+    if (!available) return false;
+    try {
+      return await _channel.invokeMethod<bool>('foreground', data) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static void setActionListener(VoidCallback? listener) {
     if (!available) return;
     _channel.setMethodCallHandler(listener == null
