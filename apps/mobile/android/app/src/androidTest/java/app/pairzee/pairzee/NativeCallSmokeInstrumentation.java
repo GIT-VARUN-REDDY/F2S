@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -25,6 +26,7 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
         String ring = UUID.randomUUID().toString();
         String redial = UUID.randomUUID().toString();
         String skipped = UUID.randomUUID().toString();
+        UUID noFullScreen = UUID.randomUUID();
         long order = System.currentTimeMillis();
         long expires = order + 40_000;
         try {
@@ -53,6 +55,21 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
             SystemClock.sleep(250);
             require(find(manager, skipped) == null, "dismiss-before-ring suppresses canceled call C");
             require(find(manager, redial) == null, "older B cannot revive after C");
+            // Capture the path used in-app and when Android doesn't allow a lock-screen activity.
+            int icon = app.getResources().getIdentifier("ic_pairzee_notification", "drawable", app.getPackageName());
+            Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
+            require(launch != null && icon != 0, "fallback fixture");
+            PendingIntent action = PendingIntent.getActivity(app, 0, launch, PendingIntent.FLAG_IMMUTABLE);
+            Class<?> surface = app.getClassLoader().loadClass("app.pairzee.pairzee.IncomingCallSurface");
+            java.lang.reflect.Method show = surface.getDeclaredMethod("show", Context.class, UUID.class, long.class, boolean.class,
+                int.class, PendingIntent.class, PendingIntent.class, PendingIntent.class, PendingIntent.class);
+            show.setAccessible(true);
+            require(Boolean.TRUE.equals(show.invoke(null, app, noFullScreen, System.currentTimeMillis() + 8_000,
+                false, icon, action, action, action, null)), "fallback rings without full-screen intent");
+            Notification fallback = waitFor(manager, noFullScreen.toString(), true).getNotification();
+            require(fallback.fullScreenIntent == null && fallback.actions != null && fallback.actions.length == 2,
+                "fallback has both actions without launching a lock-screen activity");
+            require((fallback.flags & Notification.FLAG_INSISTENT) != 0, "fallback keeps ringing policy");
             result.putString("stream", "\nPAIRZEE_NATIVE_CALL_SMOKE_PASS\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
@@ -64,6 +81,7 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
                 manager.cancel("pairzee-ring:" + ring, 401);
                 manager.cancel("pairzee-ring:" + redial, 401);
                 manager.cancel("pairzee-ring:" + skipped, 401);
+                manager.cancel("pairzee-ring:" + noFullScreen, 401);
             }
             fixture.edit().clear().commit();
         }
