@@ -89,11 +89,40 @@ class CallOverlayState extends State<CallOverlay> {
             WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
           return;
         }
-        final socket = _app.socket;
-        if (socket?.connected == true) {
-          socket!.emit('call:ring-shown', {'callId': callId});
-        }
+        unawaited(_presentIncomingAlert(data, callId, epoch));
       });
+    }
+  }
+
+  Future<void> _presentIncomingAlert(
+    Map<String, dynamic> data, String callId, int epoch,
+  ) async {
+    bool current() => _current(epoch) &&
+        _phase == PairzeeCallPhase.incoming &&
+        _incomingCallId == callId &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!current()) return;
+    final account = _app.user;
+    final pairId = account?.pairId;
+    final expiresAt = data['expiresAt'];
+    final ringOrder = data['ringOrder'];
+    if (NativeCallBridge.available && account != null && !account.dnd &&
+        pairId != null && expiresAt is int && ringOrder is int) {
+      final presented = await NativeCallBridge.presentForeground({
+        'type': 'native_call_ring_v2',
+        'callId': callId,
+        'recipientId': account.id,
+        'pairId': pairId,
+        'mode': _video ? 'video' : 'audio',
+        'expiresAt': expiresAt.toString(),
+        'ringOrder': ringOrder.toString(),
+      });
+      // A failed local presentation must not suppress the server's backup.
+      if (!presented || !current()) return;
+    }
+    final socket = _app.socket;
+    if (socket?.connected == true) {
+      socket!.emit('call:ring-shown', {'callId': callId});
     }
   }
 
