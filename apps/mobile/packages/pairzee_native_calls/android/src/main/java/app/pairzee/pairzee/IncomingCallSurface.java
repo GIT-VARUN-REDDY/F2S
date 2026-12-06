@@ -53,7 +53,7 @@ final class IncomingCallSurface {
     static boolean show(Context context, UUID callId, long expiresAt, boolean video,
                         int icon, PendingIntent open, PendingIntent answer,
                         PendingIntent decline, PendingIntent fullScreen) {
-        if (callId == null || open == null || answer == null || decline == null || icon == 0) return false;
+        if (Build.VERSION.SDK_INT < 26 || callId == null || open == null || answer == null || decline == null || icon == 0) return false;
         long remaining = remainingRingMs(expiresAt, System.currentTimeMillis());
         if (remaining == 0L) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
@@ -67,24 +67,41 @@ final class IncomingCallSurface {
             if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         }
 
-        String label = video ? "Incoming Pairzee video call" : "Incoming Pairzee voice call";
-        Notification.Builder b;
-        if (Build.VERSION.SDK_INT >= 26) {
-            b = new Notification.Builder(context, CHANNEL).setTimeoutAfter(remaining);
-        } else {
-            b = new Notification.Builder(context)
-                .setPriority(Notification.PRIORITY_HIGH)
-                .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-                    new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
-                .setVibrate(new long[] { 0L, 450L, 550L, 450L, 900L });
+        PendingIntent permittedFullScreen = fullScreen != null
+            && (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()) ? fullScreen : null;
+        try {
+            manager.notify(tag(callId), RING_ID,
+                build(context, remaining, video, icon, open, answer, decline, permittedFullScreen));
+            return true;
+        } catch (IllegalArgumentException | SecurityException rejected) {
+            // The permission may change, or the device may reject this CallStyle.
+            // Preserve the actionable notification, ringtone and deadline without it.
+            if (permittedFullScreen == null) return false;
+            long fallbackRemaining = remainingRingMs(expiresAt, System.currentTimeMillis());
+            if (fallbackRemaining == 0L) return false;
+            try {
+                manager.notify(tag(callId), RING_ID,
+                    build(context, fallbackRemaining, video, icon, open, answer, decline, null));
+                return true;
+            } catch (IllegalArgumentException | SecurityException fallbackRejected) {
+                return false;
+            }
         }
+    }
+
+    private static Notification build(Context context, long remaining, boolean video,
+                                      int icon, PendingIntent open, PendingIntent answer,
+                                      PendingIntent decline, PendingIntent fullScreen) {
+        String label = video ? "Incoming Pairzee video call" : "Incoming Pairzee voice call";
+        Notification.Builder b = new Notification.Builder(context, CHANNEL).setTimeoutAfter(remaining);
         b.setContentTitle(label).setContentText("Answer or decline")
             .setSmallIcon(icon).setCategory(Notification.CATEGORY_CALL)
             .setContentIntent(open).setOngoing(true)
             .setOnlyAlertOnce(true).setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PRIVATE);
-        if (Build.VERSION.SDK_INT >= 31) {
+        // Android otherwise requires a foreground service or user-initiated
+        // job to post CallStyle. Neither owns this notification.
+        if (Build.VERSION.SDK_INT >= 31 && fullScreen != null) {
             Person caller = new Person.Builder().setName("Pairzee").setImportant(true).build();
             b.setStyle(Notification.CallStyle.forIncomingCall(caller, decline, answer)
                 .setIsVideo(video));
@@ -94,18 +111,10 @@ final class IncomingCallSurface {
             b.addAction(new Notification.Action.Builder(
                 android.R.drawable.sym_action_call, "Answer", answer).build());
         }
-        if (fullScreen != null && (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent())) {
-            b.setFullScreenIntent(fullScreen, true);
-        }
+        if (fullScreen != null) b.setFullScreenIntent(fullScreen, true);
         Notification card = b.build();
         card.flags |= Notification.FLAG_INSISTENT;
-        try {
-            manager.notify(tag(callId), RING_ID, card);
-            return true;
-        } catch (SecurityException blocked) {
-            // Notification permission can change between check and post.
-            return false;
-        }
+        return card;
     }
 
     static void dismiss(Context context, UUID callId) {
