@@ -1,7 +1,7 @@
 name: Verify Pairzee native call surface on Android
 on:
   push:
-    branches: ['dot/pairzee-native-call-direct-android']
+    branches: ['dot/pairzee-call-crash-qa-dec06']
 permissions:
   contents: read
 jobs:
