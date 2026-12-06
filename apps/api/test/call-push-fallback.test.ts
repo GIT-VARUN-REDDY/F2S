@@ -96,7 +96,13 @@ test('connected callee gets a push unless their visible client confirms this rin
   const invite = async () => {
     const incoming = onceSocket(recipient, 'call:incoming');
     assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'video'})).ok, true);
-    return ((await incoming)[0] as { callId: string }).callId;
+    const ring = (await incoming)[0] as { callId: string; mode: string; expiresAt: number; ringOrder: number };
+    assert.equal(ring.mode, 'video');
+    assert.ok(Number.isSafeInteger(ring.ringOrder));
+    assert.ok(Number.isSafeInteger(ring.expiresAt));
+    assert.ok(ring.ringOrder < ring.expiresAt);
+    assert.ok(ring.expiresAt - ring.ringOrder <= 45_000);
+    return ring.callId;
   };
 
   const first = await invite();
