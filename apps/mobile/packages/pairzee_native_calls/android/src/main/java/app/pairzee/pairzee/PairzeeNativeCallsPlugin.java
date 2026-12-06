@@ -97,7 +97,10 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
                 result.success(scope(call.argument("accountId"), call.argument("pairId")));
                 break;
             case "push":
-                result.success(push(call.arguments));
+                result.success(push(call.arguments, true));
+                break;
+            case "foreground":
+                result.success(binding != null && push(call.arguments, false));
                 break;
             case "dismiss":
                 if (binding == null) { result.success(false); return; }
@@ -148,10 +151,10 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
         // No Flutter Engine or isolate is needed to show the card.
         PairzeeNativeCallsPlugin presenter = new PairzeeNativeCallsPlugin();
         presenter.context = context.getApplicationContext();
-        return presenter.push(data);
+        return presenter.push(data, true);
     }
 
-    private boolean push(Object raw) {
+    private boolean push(Object raw, boolean allowFullScreen) {
         if (Build.VERSION.SDK_INT < 26 || !(raw instanceof Map)) return false;
         Map<String, String> data = new HashMap<>();
         ((Map<?, ?>) raw).forEach((k, v) -> {
@@ -181,7 +184,10 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
             discardAction(id);
             return true;
         }
-        if (signal.ringOrder <= latest || p.getLong("stop:" + id, 0) > now || id.equals(prev)) return false;
+        // The socket and Firebase can present the same call. Keep the existing
+        // OS card and do not replay its ringtone or vibration.
+        if (id.equals(prev) && p.getLong(EXPIRES, 0L) > now) return true;
+        if (signal.ringOrder <= latest || p.getLong("stop:" + id, 0) > now) return false;
         if (prev != null) {
             closeRing(prev, now);
             discardAction(prev);
@@ -198,8 +204,8 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
             .setData(Uri.parse("pairzee-internal://ring/" + id + "/lock"))
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("callId", id).putExtra("nonce", nonce).putExtra("video", signal.video);
-        PendingIntent lock = PendingIntent.getActivity(context, 0, fullScreen,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent lock = allowFullScreen ? PendingIntent.getActivity(context, 0, fullScreen,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE) : null;
         if (IncomingCallSurface.show(context, signal.id, signal.expiresAt, signal.video,
             icon, open, answer, decline, lock)) return true;
         closeRing(id, now);
