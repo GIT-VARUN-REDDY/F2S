@@ -1,3 +1,4 @@
+import { logger } from "../config/logger";
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { CallEndReason, CallMode } from '@f2s/shared';
@@ -144,6 +145,13 @@ export function initCalls() {
   });
 }
 
+function incomingInvite(call: Call) {
+  return {
+    mode: call.mode, from: call.from, callId: call.id,
+    expiresAt: call.ringExpiresAt, ringOrder: call.ringOrder,
+  };
+}
+
 export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
   const userId = socket.data.userId;
 
@@ -160,13 +168,17 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         const online = await isUserOnline(ctx.partnerId);
         if (!online) {
           const target = await User.findById(ctx.partnerId).select('+pushSubscriptions settings').lean();
-          const canWake = Boolean(
-            target && !target.settings?.dnd && (
-              (env.fcmEnabled && await hasFcmDevice(ctx.partnerId)) ||
-              (env.pushEnabled && (target.pushSubscriptions?.length ?? 0) > 0)
-            ),
-          );
-          if (!canWake) return fail(ack, 'Your pair is offline right now');
+          const eligible = Boolean(target && !target.settings?.dnd);
+          const hasAndroidOrIos = eligible && env.fcmEnabled && await hasFcmDevice(ctx.partnerId);
+          const hasWeb = eligible && env.pushEnabled && (target?.pushSubscriptions?.length ?? 0) > 0;
+          if (!(hasAndroidOrIos || hasWeb)) {
+            if (env.PAIRZEE_QA_FIREBASE_PROJECT) {
+              logger.info({
+                outcome: !target ? 'missing-recipient' : target.settings?.dnd ? 'pairzee-dnd' : 'no-registered-device',
+              }, 'QA call wakeup not attempted');
+            }
+            return fail(ack, 'Your pair is offline right now');
+          }
         }
 
         // Online/push lookups yield. Claim the pair only after checking again so a
@@ -198,7 +210,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
 
         // Acknowledge before the callee can accept; push is a best-effort wakeup.
         succeed(ack);
-        emitToUser(ctx.partnerId, 'call:incoming', { mode: call.mode, from: ctx.userId, callId: call.id });
+        emitToUser(ctx.partnerId, 'call:incoming', incomingInvite(call));
         const shouldPush = () =>
           calls.get(ctx.pairId) === call && call.state === 'ringing' && !call.ringShown
           && Date.now() < ringExpiresAt;
@@ -374,7 +386,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     clearDisconnectTimer(pairId, userId);
     const call = calls.get(pairId);
     if (call?.state === 'ringing' && call.to === userId) {
-      socket.emit('call:incoming', { mode: call.mode, from: call.from, callId: call.id });
+      socket.emit('call:incoming', incomingInvite(call));
     }
   }).catch(() => undefined);
 
