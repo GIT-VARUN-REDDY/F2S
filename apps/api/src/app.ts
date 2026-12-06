@@ -79,9 +79,11 @@ export function createApp() {
   app.use('/api', apiLimiter, originGuard);
   if (env.PAIRZEE_QA_FIREBASE_PROJECT) {
     app.use('/api/auth', (req, res, next) => {
-      if (req.method === 'POST' && ['/login', '/refresh', '/logout'].includes(req.path)) {
-        return next();
-      }
+      // The Android client reloads its session and socket token after login.
+      // Both GET routes still go through authRouter's requireAuth middleware.
+      const sessionWrite = req.method === 'POST' && ['/login', '/refresh', '/logout'].includes(req.path);
+      const sessionRead = req.method === 'GET' && ['/me', '/socket-token'].includes(req.path);
+      if (sessionWrite || sessionRead) return next();
       res.status(403).json({ error: 'Only the two test accounts can use QA.' });
     });
     app.use(['/api/uploads', '/api/browser', '/api/admin'], (_req, res) => {
