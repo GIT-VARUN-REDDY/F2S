@@ -37,6 +37,7 @@ jobs:
           flutter --no-version-check test --no-pub
           flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000 --dart-define=PAIRZEE_NATIVE_CALL_UI=true
           (cd android; ./gradlew :app:assembleDebugAndroidTest --console=plain)
+      # This checks notification lifecycle, not audible ringing or physical-device call continuity.
       - name: Post and cancel a synthetic call card on Android 15
         shell: bash
         working-directory: apps/mobile
