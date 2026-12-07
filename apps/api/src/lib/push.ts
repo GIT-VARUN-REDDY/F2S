@@ -177,8 +177,9 @@ export function fcmDeviceMessage(
 
 export function nativeCallCanaryEnabled(
   userId: string, featureFlag: boolean | undefined, allowlist: ReadonlySet<string>,
+  allowAllEnrolled = false,
 ) {
-  return featureFlag === true && allowlist.has(userId.toLowerCase());
+  return featureFlag === true && (allowAllEnrolled || allowlist.has(userId.toLowerCase()));
 }
 
 const callCanaryAccounts = new Set(
@@ -189,7 +190,10 @@ const callCanaryAccounts = new Set(
 async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => boolean) {
   const sa = serviceAccount();
   if (!sa || !shouldSend()) return;
-  const nativeEnabled = nativeCallCanaryEnabled(userId, env.ENABLE_NATIVE_ANDROID_CALL_V2, callCanaryAccounts);
+  const nativeEnabled = nativeCallCanaryEnabled(
+    userId, env.ENABLE_NATIVE_ANDROID_CALL_V2, callCanaryAccounts,
+    env.NATIVE_ANDROID_CALL_V2_ALLOW_ALL_ENROLLED === true,
+  );
   if (payload.nativeCall === 'dismiss' && !nativeEnabled) return;
   const devices = await getFcmDevices(userId);
   if (payload.nativeCall === 'ring') {

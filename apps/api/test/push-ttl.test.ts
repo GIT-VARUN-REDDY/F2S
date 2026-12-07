@@ -106,3 +106,29 @@ test('native call rollout requires explicit account inclusion as well as the glo
   assert.equal((msg.data as Record<string, string>).ringOrder, String(now));
   assert.equal('from' in msg.data, false, 'from is reserved by Firebase');
 });
+
+test('explicit stable rollout still leaves existing clients on normal alerts', async () => {
+  const { nativeCallCanaryEnabled, fcmDeviceMessage } = await import('../src/lib/push');
+  const user = '507f1f77bcf86cd799439012';
+  const accounts = new Set<string>();
+  assert.equal(nativeCallCanaryEnabled(user, false, accounts, true), false);
+  assert.equal(nativeCallCanaryEnabled(user, true, accounts), false);
+  const enabled = nativeCallCanaryEnabled(user, true, accounts, true);
+  assert.equal(enabled, true);
+  const now = 1_000_000;
+  const payload = {
+    title: 'Incoming Pairzee call', body: 'Open Pairzee to answer', url: '/pair',
+    nativeCall: 'ring' as const, channelId: 'calls' as const, expiresAt: now + 45_000,
+  };
+  for (const device of [
+    { token: 'legacy-android', platform: 'android' as const, nativeCallUi: 1 as const },
+    { token: 'unmanaged-android', platform: 'android' as const },
+    { token: 'ios', platform: 'ios' as const, nativeCallUi: 2 as const },
+  ]) {
+    const push = fcmDeviceMessage(user, device, payload, now, enabled);
+    assert.ok(push && 'notification' in push);
+    assert.equal(fcmDeviceMessage(user, device, { ...payload, nativeCall: 'dismiss' }, now, enabled), null);
+  }
+  const stable = fcmDeviceMessage(user, { token: 'stable', platform: 'android', nativeCallUi: 2 }, payload, now, enabled);
+  assert.equal(stable && 'notification' in stable, false);
+});

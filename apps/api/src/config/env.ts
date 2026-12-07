@@ -56,7 +56,9 @@ const schema = z
 
     DISABLE_WEB_PUSH: bool.optional(),
     ENABLE_NATIVE_ANDROID_CALL_V2: bool.optional(),
-    // Both the global switch and a bounded allowlist are required for rollout.
+    // The global switch and a bounded allowlist are required unless stable
+    // rollout is explicitly enabled after real-device verification.
+    NATIVE_ANDROID_CALL_V2_ALLOW_ALL_ENROLLED: bool.optional(),
     NATIVE_ANDROID_CALL_V2_ACCOUNT_IDS: z.string().trim().default('').refine(
       (value) => !value || (value.split(',').length <= 20 &&
         value.split(',').every((id) => /^[a-f0-9]{24}$/i.test(id.trim()))),
