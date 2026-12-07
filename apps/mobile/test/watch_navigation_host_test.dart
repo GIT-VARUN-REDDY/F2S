@@ -13,12 +13,12 @@ class _TestApp extends AppState {
   Stream<Map<String, dynamic>> get onWatchState => watch.stream;
 
   void syncVideo({bool playing = true, int stamp = 1000}) => watch.add({
-        'videoId': 'M7lc1UVf-VE',
-        'position': 15,
-        'updatedAt': stamp,
-        'serverTime': stamp,
-        'playing': playing,
-      });
+    'videoId': 'M7lc1UVf-VE',
+    'position': 15,
+    'updatedAt': stamp,
+    'serverTime': stamp,
+    'playing': playing,
+  });
 
   void leavePair() {
     pair = null;
@@ -39,12 +39,13 @@ class _PlayerProbeState extends State<_PlayerProbe> {
 
 void main() {
   for (final initial in ['Find Pair', 'Profile']) {
-    testWidgets('same visible Watch player through ${initial} and back', (
+    testWidgets('same visible Watch player through $initial and back', (
       tester,
     ) async {
       tester.view
-        ..physicalSize =
-            initial == 'Profile' ? const Size(360, 640) : const Size(390, 720)
+        ..physicalSize = initial == 'Profile'
+            ? const Size(360, 640)
+            : const Size(390, 720)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -71,31 +72,32 @@ void main() {
                     final tabs = ['Find Pair', 'Pair Space', 'Profile'];
                     return Center(
                       child: SingleChildScrollView(
-                          child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('Current: ${tabs[app.activeTab]}'),
-                          TextButton(
-                            onPressed: () => app.setPairSubTab(3),
-                            child: const Text('Watch'),
-                          ),
-                          TextButton(
-                            onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('Overlay'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx),
-                                    child: const Text('Close overlay'),
-                                  ),
-                                ],
-                              ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Current: ${tabs[app.activeTab]}'),
+                            TextButton(
+                              onPressed: () => app.setPairSubTab(3),
+                              child: const Text('Watch'),
                             ),
-                            child: const Text('Show overlay'),
-                          ),
-                        ],
-                      )),
+                            TextButton(
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('Overlay'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx),
+                                      child: const Text('Close overlay'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              child: const Text('Show overlay'),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -107,16 +109,20 @@ void main() {
                     for (final pair in [
                       (0, 'Find Pair'),
                       (1, 'Pair Space'),
-                      (2, 'Profile')
+                      (2, 'Profile'),
                     ])
                       Expanded(
-                          child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => app.setTab(pair.$1),
-                        child: Center(
-                            child: Text(pair.$2,
-                                style: const TextStyle(fontSize: 12))),
-                      )),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => app.setTab(pair.$1),
+                          child: Center(
+                            child: Text(
+                              pair.$2,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),

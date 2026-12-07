@@ -166,6 +166,59 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
     if (_dismissed || (!notificationsOff && fullScreen != false)) {
       return const SizedBox.shrink();
     }
+    if (!notificationsOff) {
+      return Card(
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.phone_in_talk_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Show calls on the lock screen',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  settingsFallback ??
+                      'Allow Pairzee to show incoming calls in full screen. '
+                          'You’ll confirm in Android Settings.',
+                ),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: _busy ? null : _dismiss,
+                      child: const Text('Not now'),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: _busy ? null : _open,
+                      child: const Text('Allow in Settings'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       child: Padding(
@@ -174,18 +227,11 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              notificationsOff
-                  ? 'Turn on notifications'
-                  : 'Show calls on the lock screen',
+              'Turn on notifications',
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 2),
-            Text(
-              notificationsOff
-                  ? notificationHelp
-                  : settingsFallback ??
-                        'Android requires Settings for full-screen alerts. You can skip this and still receive ringing call notifications.',
-            ),
+            Text(notificationHelp),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: Wrap(
@@ -196,16 +242,8 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
                     child: const Text('Not now'),
                   ),
                   TextButton(
-                    onPressed: _busy
-                        ? null
-                        : notificationsOff
-                        ? _requestNotifications
-                        : _open,
-                    child: Text(
-                      notificationsOff
-                          ? 'Allow notifications'
-                          : 'Open Android settings',
-                    ),
+                    onPressed: _busy ? null : _requestNotifications,
+                    child: const Text('Allow notifications'),
                   ),
                 ],
               ),
