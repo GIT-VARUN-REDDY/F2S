@@ -155,6 +155,7 @@ export const GAME_META: Record<GameType, { label: string; emoji: string; blurb: 
 export const NOTIFICATION_TYPES = [
   'pair_request',
   'pair_accepted',
+  'game_invite',
   'reaction',
   'invite_joined',
   'unpaired',
