@@ -35,6 +35,7 @@ import {
 import { logger } from '../config/logger';
 import { oid } from '../lib/ids';
 import { postSystemMessage } from '../lib/messages';
+import { notify } from '../lib/notify';
 import { serializePair } from '../lib/pairing';
 import { sendPush } from '../lib/push';
 import { Pair } from '../models/Pair';
@@ -299,7 +300,7 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
         const idx = s ? (s.players.indexOf(ctx.userId) as -1 | PlayerIdx) : -1;
         succeed(ack, {
           session: s ? snapshotFor(s, idx === 1 ? 1 : 0) : null,
-          invite: inv ? { game: inv.game, by: inv.by, at: inv.at } : null,
+          invite: inv ? { game: inv.game, by: inv.by, at: inv.at, inviteId: inv.messageId } : null,
         });
       },
       0,
@@ -338,7 +339,11 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
         invites.set(ctx.pairId, { game, by: ctx.userId, to: ctx.partnerId, at, messageId, messageDto, timer });
 
         emitToPair(ctx.pairId, 'chat:message', messageDto);
-        emitToUser(ctx.partnerId, 'game:invite', { game, by: ctx.userId, at });
+        emitToUser(ctx.partnerId, 'game:invite', { game, by: ctx.userId, at, inviteId: messageId });
+        const inviteData = {
+          game, by: ctx.userId, pairId: ctx.pairId, inviteId: messageId, expiresAt: at + INVITE_TTL_MS,
+        };
+        void notify(ctx.partnerId, 'game_invite', { actorId: ctx.userId, data: inviteData });
         succeed(ack);
         void sendPush(ctx.partnerId, {
           title: 'New Pairzee game invite',
@@ -360,11 +365,13 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
     'game:respond',
     guarded(
       'game:respond',
-      async (raw: { accept?: unknown }, ack: unknown) => {
+      async (raw: { accept?: unknown; inviteId?: unknown }, ack: unknown) => {
         const ctx = await pairCtx(socket);
         if (!ctx) return fail(ack, 'You need a pair to play');
         const inv = invites.get(ctx.pairId);
-        if (!inv) return fail(ack, 'That invite has expired');
+        if (!inv || (raw?.inviteId != null && raw.inviteId !== inv.messageId)) {
+          return fail(ack, 'That invite is no longer available');
+        }
         const accept = raw?.accept === true;
         // Only the invited person can accept; either person can decline or withdraw.
         if (accept && inv.by === ctx.userId) return fail(ack, "You can't accept your own invite");

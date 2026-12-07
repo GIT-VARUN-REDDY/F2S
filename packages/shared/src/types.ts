@@ -236,6 +236,7 @@ export interface GameInviteDTO {
   game: GameType;
   by: string;
   at: number;
+  inviteId?: string;
 }
 
 export type BoardBrush = 'pen' | 'marker' | 'neon' | 'eraser';
@@ -324,7 +325,7 @@ export interface ClientToServerEvents {
 
   'game:sync': (ack: Ack<{ session: GameSnapshot | null; invite: GameInviteDTO | null }>) => void;
   'game:invite': (p: { game: GameType }, ack: Ack) => void;
-  'game:respond': (p: { accept: boolean }, ack: Ack) => void;
+  'game:respond': (p: { accept: boolean; inviteId?: string }, ack: Ack) => void;
   'game:move': (p: { move: unknown }, ack: Ack) => void;
   'game:rematch': (ack: Ack) => void;
   'game:quit': () => void;
