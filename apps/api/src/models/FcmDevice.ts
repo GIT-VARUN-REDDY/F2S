@@ -6,6 +6,7 @@ interface Device {
   user: Types.ObjectId;
   token: string;
   platform: 'android' | 'ios';
+  nativeCallUi?: 1 | 2;
   refreshedAt: Date;
   expiresAt: Date;
 }
@@ -15,6 +16,7 @@ const schema = new Schema<Device>({
   user: { type: Schema.Types.ObjectId, required: true },
   token: { type: String, required: true, select: false },
   platform: { type: String, enum: ['android', 'ios'], required: true },
+  nativeCallUi: { type: Number, enum: [1, 2] },
   refreshedAt: { type: Date, required: true },
   expiresAt: { type: Date, required: true },
 }, { versionKey: false });
@@ -25,10 +27,14 @@ export const FcmDevice = model<Device>('FcmDevice', schema);
 const deviceId = (token: string) => createHash('sha256').update(token).digest('hex');
 const DEVICE_TTL_MS = 60 * 24 * 3600 * 1000;
 
-export async function claimFcmDevice(user: Types.ObjectId, token: string, platform: Device['platform']) {
+export async function claimFcmDevice(user: Types.ObjectId, token: string, platform: Device['platform'], nativeCallUi?: 1 | 2) {
   const filter = { _id: deviceId(token) };
   const refreshedAt = new Date();
-  const changes = { $set: { user, token, platform, refreshedAt, expiresAt: new Date(refreshedAt.getTime() + DEVICE_TTL_MS) } };
+  const enrollment = platform === 'android' && nativeCallUi === 2 ? {nativeCallUi} : {};
+  const changes = {
+    $set: { user, token, platform, refreshedAt, expiresAt: new Date(refreshedAt.getTime() + DEVICE_TTL_MS), ...enrollment },
+    ...(enrollment.nativeCallUi === undefined ? { $unset: { nativeCallUi: 1 } } : {}),
+  };
   // The token hash is unique across accounts. A claim atomically moves ownership.
   try {
     await FcmDevice.updateOne(filter, changes, { upsert: true });

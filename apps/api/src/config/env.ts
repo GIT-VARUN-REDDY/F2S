@@ -55,6 +55,13 @@ const schema = z
     GOOGLE_CLIENT_SECRET: z.string().optional(),
 
     DISABLE_WEB_PUSH: bool.optional(),
+    ENABLE_NATIVE_ANDROID_CALL_V2: bool.optional(),
+    // Both the global switch and a bounded allowlist are required for rollout.
+    NATIVE_ANDROID_CALL_V2_ACCOUNT_IDS: z.string().trim().default('').refine(
+      (value) => !value || (value.split(',').length <= 20 &&
+        value.split(',').every((id) => /^[a-f0-9]{24}$/i.test(id.trim()))),
+      'Expected up to 20 comma-separated account IDs',
+    ),
     VAPID_PUBLIC_KEY: z.string().optional(),
     VAPID_PRIVATE_KEY: z.string().optional(),
     VAPID_SUBJECT: z.string().default('mailto:hello@find2some.app'),

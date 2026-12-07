@@ -17,15 +17,18 @@ test('connected callee gets a push unless their visible client confirms this rin
     privateKeyEncoding: {type: 'pkcs8', format: 'pem'},
     publicKeyEncoding: {type: 'spki', format: 'pem'},
   });
+  const recipientId = '507f1f77bcf86cd799439011';
   Object.assign(process.env, {
     MONGODB_URI: 'mongodb://127.0.0.1:27017/fixture',
     JWT_ACCESS_SECRET: 'test-access-'.padEnd(32, '0'),
     JWT_REFRESH_SECRET: 'test-refresh-'.padEnd(32, '0'),
     WORKER_SHARED_SECRET: 'test-worker-'.padEnd(32, '0'),
     CLOUDINARY_CLOUD_NAME: 'fixture', CLOUDINARY_API_KEY: 'fixture', CLOUDINARY_API_SECRET: 'fixture',
+    ENABLE_NATIVE_ANDROID_CALL_V2: 'true',
+    NATIVE_ANDROID_CALL_V2_ACCOUNT_IDS: recipientId,
     FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({project_id:'fixture', client_email:'local@example.invalid', private_key:privateKey}),
   });
-  const outbound: Array<{data: { callId: string }, android: { ttl: string }}> = [];
+  const outbound: Array<{data: { callId: string; type?: string; ringOrder?: string }, android: { ttl: string }}> = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({access_token:'fixture'});
     assert.equal(input, 'https://fcm.googleapis.com/v1/projects/fixture/messages:send');
@@ -39,7 +42,9 @@ test('connected callee gets a push unless their visible client confirms this rin
   });
   const { Pair } = await import('../src/models/Pair');
   const { FcmDevice } = await import('../src/models/FcmDevice');
-  const device = { _id:'fixture-device', user:'recipient', token:'fake-device-only', refreshedAt:new Date() };
+  const device: { _id: string; user: string; token: string; refreshedAt: Date; platform: 'android'; nativeCallUi?: 1 | 2 } = {
+    _id:'fixture-device', user:recipientId, token:'fake-device-only', refreshedAt:new Date(), platform:'android',
+  };
   t.mock.method(FcmDevice, 'find', () => ({ select: () => ({ sort: () => ({ limit: () => ({ lean: async () => [device] }) }) }) }));
   t.mock.method(FcmDevice, 'exists', async () => ({ _id: device._id }));
   const { User } = await import('../src/models/User');
@@ -47,9 +52,9 @@ test('connected callee gets a push unless their visible client confirms this rin
   const { initCalls, registerCalls } = await import('../src/realtime/calls');
   const { userRoom, pairRoom } = await import('../src/realtime/context');
   const pairId = 'push-fixture';
-  t.mock.method(Pair, 'findOne', () => ({select: () => ({lean: async () => ({members: ['caller','recipient']})})}));
+  t.mock.method(Pair, 'findOne', () => ({select: () => ({lean: async () => ({members: ['caller',recipientId]})})}));
   t.mock.method(User, 'findById', (id: string) => ({
-    select: () => ({lean: async () => id === 'recipient'
+    select: () => ({lean: async () => id === recipientId
       ? {name:'Rec', settings:{dnd:false}}
       : {name:'Caller'}}),
   }));
@@ -84,7 +89,7 @@ test('connected callee gets a push unless their visible client confirms this rin
     return s;
   };
   const caller = await open('caller');
-  const recipient = await open('recipient');
+  const recipient = await open(recipientId);
   const end = async () => {
     const done = onceSocket(caller, 'call:ended');
     caller.emit('call:end');
@@ -93,7 +98,13 @@ test('connected callee gets a push unless their visible client confirms this rin
   const invite = async () => {
     const incoming = onceSocket(recipient, 'call:incoming');
     assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'video'})).ok, true);
-    return ((await incoming)[0] as { callId: string }).callId;
+    const ring = (await incoming)[0] as { callId: string; mode: string; expiresAt: number; ringOrder: number };
+    assert.equal(ring.mode, 'video');
+    assert.ok(Number.isSafeInteger(ring.ringOrder));
+    assert.ok(Number.isSafeInteger(ring.expiresAt));
+    assert.ok(ring.ringOrder < ring.expiresAt);
+    assert.ok(ring.expiresAt - ring.ringOrder <= 45_000);
+    return ring.callId;
   };
 
   const first = await invite();
@@ -125,5 +136,44 @@ test('connected callee gets a push unless their visible client confirms this rin
   assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
   for (let i=0; i<100 && outbound.length < 2; i++) await sleep(25);
   assert.equal(outbound.length, 2, 'an offline callee must get an FCM-valid call push');
+  await end();
+
+  device.nativeCallUi = 2;
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
+  for (let i=0; i<100 && outbound.length < 3; i++) await sleep(25);
+  const ring = outbound[2];
+  assert.equal(ring?.data.type, 'native_call_ring_v2');
+  await end();
+  for (let i=0; i<100 && outbound.length < 4; i++) await sleep(25);
+  assert.equal(outbound[3]?.data.type, 'native_call_dismiss_v2');
+  assert.equal(outbound[3]?.data.callId, ring?.data.callId, 'dismiss must target the same ring');
+  assert.match(ring?.data.ringOrder ?? '', /^\d+$/);
+  assert.equal(outbound[3]?.data.ringOrder, ring?.data.ringOrder, 'ring and dismiss must share the authoritative order');
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
+  for (let i=0; i<100 && outbound.length < 5; i++) await sleep(25);
+  assert.ok(Number(outbound[4]?.data.ringOrder) > Number(ring?.data.ringOrder), 'an immediate redial has a higher order');
+  await end();
+
+
+  const currentRecipient = await open(recipientId);
+  const nextIncoming = onceSocket(currentRecipient, 'call:incoming');
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'audio'})).ok, true);
+  const currentId = ((await nextIncoming)[0] as {callId:string}).callId;
+  assert.notEqual(currentId, ring?.data.callId);
+  const respond = (socket: Socket, callId: string, answer: boolean) =>
+    socket.timeout(2000).emitWithAck('call:respond-native', {callId, answer});
+  assert.equal((await respond(currentRecipient, ring!.data.callId, false)).ok, false, 'stale decline cannot end a new call');
+  assert.equal((await respond(caller,currentId,true)).ok,false,'caller cannot accept on behalf of callee');
+  const rejected = onceSocket(caller, 'call:ended');
+  assert.equal((await respond(currentRecipient,currentId,false)).ok,true);
+  assert.equal((await rejected as [{reason?:string}])[0].reason,'declined');
+
+  const next = onceSocket(currentRecipient, 'call:incoming');
+  assert.equal((await caller.timeout(2000).emitWithAck('call:invite', {mode:'video'})).ok, true);
+  const newestId = ((await next)[0] as {callId:string}).callId;
+  const accepted = onceSocket(caller,'call:accepted');
+  assert.equal((await respond(currentRecipient,newestId,true)).ok,true);
+  await accepted;
+  assert.equal((await respond(currentRecipient,newestId,true)).ok,false,'duplicate answer cannot change an active call');
   await end();
 });
