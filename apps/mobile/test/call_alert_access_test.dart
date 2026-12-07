@@ -1,50 +1,105 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:pairzee/features/calls/call_alert_access.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets(
-      'offers settings at opening and disappears once access is granted',
-      (tester) async {
-    var allowed = false;
-    var opens = 0;
-    await tester.pumpWidget(MaterialApp(
+  Widget mount({
+    required Future<bool?> Function() notifications,
+    Future<bool?> Function()? requestNotifications,
+    required Future<bool?> Function() fullScreen,
+    required Future<bool> Function() openSettings,
+    bool settingsEntry = false,
+  }) =>
+      MaterialApp(
         home: Scaffold(
-            body: CallAlertAccess(
-      readAccess: () async => allowed,
-      openSettings: () async {
-        opens++;
-        return true;
-      },
-    ))));
+          body: CallAlertAccess(
+            readNotifications: notifications,
+            requestNotifications: requestNotifications ?? () async => null,
+            readAccess: fullScreen,
+            openSettings: openSettings,
+            settingsEntry: settingsEntry,
+          ),
+        ),
+      );
+
+  testWidgets('offers native permission before optional full-screen Settings', (
+    tester,
+  ) async {
+    var notifications = false;
+    var fullScreen = false;
+    var requests = 0;
+    var settingsOpens = 0;
+    await tester.pumpWidget(
+      mount(
+        notifications: () async => notifications,
+        requestNotifications: () async {
+          requests++;
+          return notifications = true;
+        },
+        fullScreen: () async => fullScreen,
+        openSettings: () async {
+          settingsOpens++;
+          return true;
+        },
+      ),
+    );
     await tester.pumpAndSettle();
+    expect(find.text('Turn on notifications'), findsOneWidget);
+    expect(find.text('Open Android settings'), findsNothing);
+    expect(requests, 0);
+    await tester.tap(find.text('Allow notifications'));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(settingsOpens, 0);
     expect(find.text('Show calls on the lock screen'), findsOneWidget);
-    expect(opens, 0);
-    await tester.tap(find.text('Open settings'));
+
+    await tester.tap(find.text('Open Android settings'));
     await tester.pumpAndSettle();
-    expect(opens, 1);
-    allowed = true;
+    expect(settingsOpens, 1);
+    fullScreen = true;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.text('Show calls on the lock screen'), findsNothing);
   });
 
-  testWidgets(
-      'dismissal persists but leaves the Notifications setting available',
-      (tester) async {
-    Future<bool?> off() async => false;
-    Future<bool> open() async => false;
-    Widget page({bool entry = false}) => MaterialApp(
-            home: Scaffold(
-                body: CallAlertAccess(
-          readAccess: off,
-          openSettings: open,
+  testWidgets('denial is not reported as a grant or redirected to Settings', (
+    tester,
+  ) async {
+    var settingsOpens = 0;
+    await tester.pumpWidget(
+      mount(
+        notifications: () async => false,
+        requestNotifications: () async => false,
+        fullScreen: () async => true,
+        openSettings: () async {
+          settingsOpens++;
+          return true;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('Turn on notifications'), findsOneWidget);
+    expect(find.textContaining('Notifications are still off'), findsOneWidget);
+    expect(settingsOpens, 0);
+  });
+
+  testWidgets('defer persists without removing the Notifications entry', (
+    tester,
+  ) async {
+    Widget page({bool entry = false}) => mount(
+          notifications: () async => true,
+          fullScreen: () async => false,
+          openSettings: () async => false,
           settingsEntry: entry,
-        )));
+        );
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Not now'));
@@ -52,26 +107,89 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
-    expect(find.text('Open settings'), findsNothing);
+    expect(find.text('Open Android settings'), findsNothing);
+
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(page(entry: true));
     await tester.pumpAndSettle();
+    expect(find.text('Notifications enabled'), findsOneWidget);
     await tester.tap(find.text('Full-screen call alerts'));
     await tester.pumpAndSettle();
     expect(
-        find.text(
-            'Open Android Settings and search for Full-screen notifications.'),
-        findsOneWidget);
+      find.textContaining('search for Full-screen notifications'),
+      findsOneWidget,
+    );
   });
 
+  testWidgets(
+    'regular notifications still work without special access support',
+    (tester) async {
+      var notifications = false;
+      await tester.pumpWidget(
+        mount(
+          notifications: () async => notifications,
+          requestNotifications: () async => notifications = true,
+          fullScreen: () async => null,
+          openSettings: () async => throw StateError('must not open'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Turn on notifications'), findsOneWidget);
+      await tester.tap(find.text('Allow notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Turn on notifications'), findsNothing);
+      expect(find.text('Show calls on the lock screen'), findsNothing);
+    },
+  );
+
   testWidgets('no prompt appears on an unsupported device', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: CallAlertAccess(
-      readAccess: () async => null,
-      openSettings: () async => throw StateError('must not open'),
-    ))));
+    await tester.pumpWidget(
+      mount(
+        notifications: () async => null,
+        fullScreen: () async => null,
+        openSettings: () async => throw StateError('must not open'),
+      ),
+    );
     await tester.pumpAndSettle();
+    expect(find.text('Turn on notifications'), findsNothing);
     expect(find.text('Show calls on the lock screen'), findsNothing);
   });
+
+  testWidgets('notification consent calls the Android runtime dialog channel', (
+    tester,
+  ) async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final calls = <String>[];
+    var granted = false;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'requestNotificationsPermission') granted = true;
+      return granted;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: Scaffold(
+          body: CallAlertAccess(
+            readAccess: () async => false,
+            openSettings: () async => throw StateError('must not open'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, ['areNotificationsEnabled']);
+    await tester.tap(find.text('Allow notifications'));
+    await tester.pumpAndSettle();
+    expect(calls, [
+      'areNotificationsEnabled',
+      'areNotificationsEnabled',
+      'requestNotificationsPermission',
+      'areNotificationsEnabled',
+    ]);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 }

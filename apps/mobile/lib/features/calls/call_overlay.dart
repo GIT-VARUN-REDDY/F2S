@@ -8,10 +8,14 @@ import 'active_call_controller.dart';
 import 'call_screen.dart';
 import 'call_signal_queue.dart';
 import 'outgoing_ringback.dart';
+import 'remote_voice_ring.dart';
 
 class CallOverlay extends StatefulWidget {
-  const CallOverlay({super.key, required this.appState});
+  const CallOverlay({super.key, required this.appState, this.obscuresWatch});
   final AppState appState;
+
+  /// Owned by the app shell so embedded media can pause while concealed.
+  final ValueNotifier<bool>? obscuresWatch;
 
   @override
   State<CallOverlay> createState() => CallOverlayState();
@@ -26,6 +30,8 @@ class CallOverlayState extends State<CallOverlay> {
   int _epoch = 0;
   Timer? _phaseTimeout, _clock, _reconnectDelay;
   RTCPeerConnection? _pc;
+  RemoteAudioStats? _remoteAudioStats;
+  bool _partnerMic = true;
   MediaStream? _localStream, _remoteStream;
   RTCVideoRenderer? _localRenderer, _remoteRenderer;
   CallSignalQueue? _signals;
@@ -71,6 +77,9 @@ class CallOverlayState extends State<CallOverlay> {
       _app.onCallSignal.listen((data) => _signals?.add(data)),
       _app.onCallMedia.listen((data) {
         if (!mounted || _phase == PairzeeCallPhase.idle) return;
+        if (data['audio'] case final bool enabled) {
+          setState(() => _partnerMic = enabled);
+        }
         if (data['video'] case final bool enabled) {
           setState(() => _partnerCamera = enabled);
         }
@@ -286,7 +295,11 @@ class CallOverlayState extends State<CallOverlay> {
       }
       _pc = pc;
       pc.onTrack = (event) {
-        if (!_current(epoch) || _pc != pc || event.streams.isEmpty) return;
+        if (!_current(epoch) || _pc != pc) return;
+        if (event.track.kind == 'audio') {
+          setState(() => _remoteAudioStats = () => pc.getStats(event.track));
+        }
+        if (event.streams.isEmpty) return;
         _remoteStream = event.streams.first;
         _setRendererStream(_remoteRenderer, _remoteStream);
         if (event.track.kind == 'video') setState(() {});
@@ -547,6 +560,8 @@ class CallOverlayState extends State<CallOverlay> {
     final localRenderer = _localRenderer, remoteRenderer = _remoteRenderer;
     _localStream = _remoteStream = null;
     _pc = null;
+    _remoteAudioStats = null;
+    _partnerMic = true;
     _localRenderer = _remoteRenderer = null;
     if (pc != null) unawaited(_closePeer(pc));
     if (local != null) unawaited(_disposeStream(local, stop: true));
@@ -616,8 +631,18 @@ class CallOverlayState extends State<CallOverlay> {
     super.dispose();
   }
 
+  bool get _coversApp => !_minimized && _phase != PairzeeCallPhase.idle;
+
   @override
   Widget build(BuildContext context) {
+    final obscuresWatch = widget.obscuresWatch;
+    if (obscuresWatch != null && obscuresWatch.value != _coversApp) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.obscuresWatch == obscuresWatch) {
+          obscuresWatch.value = _coversApp;
+        }
+      });
+    }
     if (_phase == PairzeeCallPhase.idle) return const SizedBox.shrink();
     final partner = _app.pair?.partner;
     final name = partner?.name ?? 'Your pair';
@@ -650,6 +675,7 @@ class CallOverlayState extends State<CallOverlay> {
         photo: partner?.photos.firstOrNull?.thumb,
         video: _video,
         elapsed: timer,
+        remoteAudioStats: _partnerMic ? _remoteAudioStats : null,
         micOn: _mic,
         cameraOn: _camera,
         speakerOn: _speaker,

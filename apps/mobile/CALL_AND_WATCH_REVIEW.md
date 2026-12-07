@@ -43,3 +43,14 @@ Before an Android release, use two signed-in test accounts on two phones:
 3. In Watch Together, paste an embeddable YouTube link. Load, pause, seek and
    resume from both phones. Check resync after foregrounding the app and that
    videos whose owners disable embedding show an actionable error.
+
+4. Start playing the same clip on both phones. On phone A, switch from Watch
+   to Profile, then Find Pair, then back to Pair Space. Confirm the dock stays
+   visible, the same video keeps advancing on both phones, and returning does
+   not restart it. Repeat with phone B navigating. Pause and seek from each
+   phone while the other is viewing a different tab; confirm both controls and
+   timestamps match. Verify behavior on a compact phone too.
+5. Hide the dock on one phone or cover it with the full-screen call UI. Only
+   that phone should pause playback; the other should continue. Return to
+   Watch and check it follows the current shared position. Repeat by opening
+   home/Recents to ensure there is no background YouTube audio.

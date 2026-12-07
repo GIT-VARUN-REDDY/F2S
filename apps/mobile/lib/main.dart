@@ -10,6 +10,7 @@ import 'features/calls/call_alert_access.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/notifications/notifications_sheet.dart';
 import 'features/pair/pair_space_screen.dart';
+import 'features/pair/watch_tab.dart';
 import 'features/profile/profile_screen.dart';
 import 'theme/pairzee_theme.dart';
 
@@ -229,13 +230,28 @@ class _RootGateState extends State<_RootGate> {
 // Grow the released 1.05x bars by another five percent.
 const _navSize = 1.05 * 1.05;
 
-class _MainShell extends StatelessWidget {
+class _MainShell extends StatefulWidget {
   const _MainShell({required this.appState, required this.callKey});
   final AppState appState;
   final GlobalKey<CallOverlayState> callKey;
 
   @override
+  State<_MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<_MainShell> {
+  final _callObscuresWatch = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _callObscuresWatch.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final appState = widget.appState;
+    final callKey = widget.callKey;
     final c = PairzeeColors.of(context);
     final u = appState.user!;
     final tab = appState.activeTab;
@@ -359,29 +375,34 @@ class _MainShell extends StatelessWidget {
           body: Column(
             children: [
               const CallAlertAccess(),
-              Expanded(child: AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero : const Duration(milliseconds: 260),
-                reverseDuration: Duration.zero,
-                layoutBuilder: (active, _) => active ?? const SizedBox.shrink(),
-                switchInCurve: const Cubic(0.22, 1, 0.36, 1),
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
-                  child: SlideTransition(
-                    position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim),
-                    child: child,
+              Expanded(child: WatchNavigationHost(
+                appState: appState,
+                obscuresWatch: _callObscuresWatch,
+                page: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero : const Duration(milliseconds: 260),
+                  reverseDuration: Duration.zero,
+                  layoutBuilder: (active, _) => active ?? const SizedBox.shrink(),
+                  switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
+                    child: SlideTransition(
+                      position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim),
+                      child: child,
+                    ),
                   ),
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey<int>(tab),
-                  child: switch (tab) {
-                    1 => PairSpaceScreen(
-                        appState: appState,
-                        onStartCall: (mode) => callKey.currentState?.startCall(mode),
-                      ),
-                    2 => ProfileScreen(appState: appState),
-                    _ => DiscoverScreen(appState: appState),
-                  },
+                  child: KeyedSubtree(
+                    key: ValueKey<int>(tab),
+                    child: switch (tab) {
+                      1 => PairSpaceScreen(
+                          appState: appState,
+                          watchDocked: true,
+                          onStartCall: (mode) => callKey.currentState?.startCall(mode),
+                        ),
+                      2 => ProfileScreen(appState: appState),
+                      _ => DiscoverScreen(appState: appState),
+                    },
+                  ),
                 ),
               )),
             ],
@@ -427,7 +448,11 @@ class _MainShell extends StatelessWidget {
             ),
           ),
         ),
-        CallOverlay(key: callKey, appState: appState),
+        CallOverlay(
+          key: callKey,
+          appState: appState,
+          obscuresWatch: _callObscuresWatch,
+        ),
       ],
     );
   }

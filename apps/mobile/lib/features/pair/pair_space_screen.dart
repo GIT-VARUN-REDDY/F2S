@@ -18,11 +18,13 @@ class PairSpaceScreen extends StatefulWidget {
     super.key,
     required this.appState,
     required this.onStartCall,
+    this.watchDocked = false,
     this.loadGrowth = ApiClient.growthStatus,
     this.submitGrowth = ApiClient.submitGrowthAnswer,
   });
   final AppState appState;
   final void Function(String mode) onStartCall;
+  final bool watchDocked;
   final Future<GrowthStatus> Function() loadGrowth;
   final Future<GrowthStatus> Function(String, int, int) submitGrowth;
 
@@ -501,7 +503,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     ? GamesHub(appState: widget.appState)
                     : tabIdx == 2
                         ? WhiteboardTab(appState: widget.appState)
-                        : WatchTab(appState: widget.appState),
+                        : widget.watchDocked
+                            ? const SizedBox.shrink()
+                            : WatchTab(appState: widget.appState),
               ),
             ),
           ],

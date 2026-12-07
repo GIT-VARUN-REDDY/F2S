@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/pairzee_theme.dart';
+import 'remote_voice_ring.dart';
 
 enum PairzeeCallPhase {
   idle,
@@ -30,6 +31,7 @@ class PairzeeCallScreen extends StatelessWidget {
     this.micOn = true,
     this.cameraOn = true,
     this.speakerOn = true,
+    this.remoteAudioStats,
     this.remoteVideo,
     this.localVideo,
   });
@@ -48,6 +50,30 @@ class PairzeeCallScreen extends StatelessWidget {
       onMinimize;
   final bool micOn, cameraOn, speakerOn;
   final Widget? remoteVideo, localVideo;
+  final RemoteAudioStats? remoteAudioStats;
+
+  Widget _avatar(PairzeeColors colors) {
+    final avatar = Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colors.isDark
+            ? Colors.white.withValues(alpha: 0.07)
+            : colors.glassSolid,
+        border: Border.all(color: colors.isDark ? Colors.white30 : colors.edge),
+      ),
+      child: AvatarBadge(name: partnerName, photoUrl: photo, size: 96),
+    );
+    final readStats = remoteAudioStats;
+    if (phase != PairzeeCallPhase.active || readStats == null) return avatar;
+    return RemoteVoiceRing(
+      readStats: readStats,
+      colors: colors.isDark
+          ? [colors.cross, colors.ember, colors.cross]
+          : const [Color(0xFFBB69A3), Color(0xFF9167CF), Color(0xFFBB69A3)],
+      child: avatar,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -185,23 +211,7 @@ class PairzeeCallScreen extends StatelessWidget {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(9),
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: colors.isDark
-                                          ? Colors.white.withValues(alpha: 0.07)
-                                          : colors.glassSolid,
-                                      border: Border.all(
-                                          color: colors.isDark
-                                              ? Colors.white30
-                                              : colors.edge),
-                                    ),
-                                    child: AvatarBadge(
-                                        name: partnerName,
-                                        photoUrl: photo,
-                                        size: 96),
-                                  ),
+                                  _avatar(colors),
                                   const SizedBox(height: 15),
                                   Text(partnerName,
                                       textAlign: TextAlign.center,

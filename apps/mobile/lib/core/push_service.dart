@@ -4,7 +4,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'push_intent.dart';
 import 'api_client.dart';
 import 'push_registration.dart';
@@ -25,7 +24,7 @@ class PushService {
       FlutterLocalNotificationsPlugin();
   static bool _fcmReady = false;
   static Future<void>? _localInitialization;
-  static const _permissionPromptedKey = 'pairzee_notification_permission_prompted';
+  static Future<bool?>? _permissionRequest;
   static final Set<String> _recentForegroundEvents = <String>{};
   static final _registration = PushRegistration(
     initialize: _init,
@@ -109,23 +108,46 @@ class PushService {
       for (final channel in _channels) {
         await android.createNotificationChannel(channel);
       }
-      // Android has only one OS permission; do not ask again via Firebase.
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_permissionPromptedKey) != true) {
-        await prefs.setBool(_permissionPromptedKey, true);
-        unawaited(() async {
-          try {
-            await android.requestNotificationsPermission();
-          } catch (_) {
-            // A plugin failure is not a user decision; permit a later retry.
-            await prefs.remove(_permissionPromptedKey);
-          }
-        }());
-      }
     }
     final launch = await _local.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp == true) {
       _openLocalPayload(launch?.notificationResponse?.payload);
+    }
+  }
+
+  static AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _local.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+  static Future<bool?> notificationsEnabled() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      return await _android?.areNotificationsEnabled();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Android's normal runtime dialog stays over Pairzee. Only call this from a
+  // user-selected action, not while initializing push or refreshing a token.
+  static Future<bool?> requestNotificationPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    if (_permissionRequest case final inFlight?) return inFlight;
+    final request = _requestNotificationPermission();
+    _permissionRequest = request;
+    try {
+      return await request;
+    } finally {
+      _permissionRequest = null;
+    }
+  }
+
+  static Future<bool?> _requestNotificationPermission() async {
+    try {
+      if (await notificationsEnabled() == true) return true;
+      return await _android?.requestNotificationsPermission();
+    } catch (_) {
+      return null;
     }
   }
 

@@ -52,7 +52,7 @@ class MainActivity : FlutterActivity() {
                 "getAppVersion" -> {
                     val info = packageManager.getPackageInfo(packageName, 0)
                     val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
-                    result.success(mapOf("versionName" to (info.versionName ?: "1.0.0"), "versionCode" to code))
+                    result.success(mapOf("versionName" to (info.versionName ?: "1.0.0"), "versionCode" to code, "packageName" to packageName))
                 }
                 "canRequestPackageInstalls" -> {
                     val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
