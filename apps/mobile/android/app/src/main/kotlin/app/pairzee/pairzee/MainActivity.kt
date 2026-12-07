@@ -1,5 +1,6 @@
 package app.pairzee.pairzee
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -20,6 +21,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ActiveCallHost.bind(this, flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "inspectIntegrity" -> {
@@ -102,6 +104,19 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine? =
+        ActiveCallHost.engineForReturn()
+
+    override fun shouldDestroyEngineWithHost(): Boolean =
+        !ActiveCallHost.retain(flutterEngine)
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        ActiveCallHost.unbind(this, flutterEngine)
+        // Clear the old activity's handlers when reusing its Flutter engine.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler(null)
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun currentSignatureSha256(): String {

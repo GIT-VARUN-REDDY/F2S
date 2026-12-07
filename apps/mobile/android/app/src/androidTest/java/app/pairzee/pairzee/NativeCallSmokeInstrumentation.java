@@ -14,8 +14,10 @@ import android.service.notification.StatusBarNotification;
 import java.util.UUID;
 
 public final class NativeCallSmokeInstrumentation extends Instrumentation {
+    private String fullScreenMode;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        fullScreenMode = args == null ? null : args.getString("fullScreenMode");
         start();
     }
 
@@ -34,6 +36,10 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
                 .putString("pair", "fixture-pair").commit(), "test scope");
             NotificationManager manager = app.getSystemService(NotificationManager.class);
             require(manager != null && manager.areNotificationsEnabled(), "notification permission");
+            if (android.os.Build.VERSION.SDK_INT >= 34 && fullScreenMode != null) {
+                require(manager.canUseFullScreenIntent() == "allow".equals(fullScreenMode),
+                    "Android applies the test full-screen access setting");
+            }
             deliver(app, "native_call_ring_v2", ring, "wrong-account", expires, order);
             require(find(manager, ring) == null, "wrong-account ring rejected");
             deliver(app, "native_call_ring_v2", ring, "fixture-account", expires, order);
@@ -41,6 +47,11 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
             require(shown != null, "native call card posted");
             require(Notification.CATEGORY_CALL.equals(shown.getNotification().category), "call category");
             require((shown.getNotification().flags & Notification.FLAG_ONGOING_EVENT) != 0, "ongoing ring");
+            require(shown.getNotification().actions != null && shown.getNotification().actions.length >= 2,
+                "ring exposes answer and decline");
+            require(shown.getNotification().getTimeoutAfter() > 30_000, "ring uses the call deadline");
+            SystemClock.sleep(3_500);
+            require(find(manager, ring) != null, "ring notification remains past banner timeout");
             deliver(app, "native_call_ring_v2", redial, "fixture-account", expires, order + 1);
             waitFor(manager, redial, true);
             waitFor(manager, ring, false);

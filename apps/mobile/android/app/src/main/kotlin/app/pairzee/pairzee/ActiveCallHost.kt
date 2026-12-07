@@ -1,0 +1,146 @@
+package app.pairzee.pairzee
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.lifecycle.Lifecycle
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.lang.ref.WeakReference
+
+/**
+ * Keeps the actual Flutter/WebRTC engine while an authorized active-call service
+ * is running. All methods run on the Android main thread. Nothing is persisted
+ * or relaunched from a killed process.
+ */
+internal object ActiveCallHost {
+    private const val CHANNEL = "app.pairzee/active_call"
+    private val main = Handler(Looper.getMainLooper())
+    private var activity: WeakReference<MainActivity>? = null
+    private var attachedEngine: FlutterEngine? = null
+
+    private class Lease(
+        val engine: FlutterEngine,
+        val id: Int,
+        val video: Boolean,
+        val channel: MethodChannel,
+        var result: MethodChannel.Result?,
+    ) {
+        var started = false
+    }
+
+    private var lease: Lease? = null
+
+    fun engineForReturn(): FlutterEngine? = lease?.engine
+
+    fun retain(engine: FlutterEngine?): Boolean = engine != null && lease?.engine === engine
+
+    fun bind(host: MainActivity, engine: FlutterEngine) {
+        activity = WeakReference(host)
+        attachedEngine = engine
+        val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
+        val context = host.applicationContext
+        channel.setMethodCallHandler { call, result ->
+            val id = call.argument<Int>("id")
+            when (call.method) {
+                "start" -> {
+                    val current = activity?.get()
+                    val video = call.argument<Boolean>("video") == true
+                    if (id == null || current == null || attachedEngine !== engine ||
+                        !current.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                        current.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != true ||
+                        current.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
+                        (video && current.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                    ) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    val existing = lease
+                    if (existing != null) {
+                        result.success(existing.engine === engine && existing.id == id && existing.started)
+                        return@setMethodCallHandler
+                    }
+                    val next = Lease(engine, id, video, channel, result)
+                    lease = next
+                    try {
+                        val intent = Intent(context, ActiveCallService::class.java).putExtra(ActiveCallService.ID, id)
+                        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+                        else context.startService(intent)
+                        main.postDelayed({
+                            if (lease === next && !next.started) end(context, next)
+                        }, 3_000)
+                    } catch (_: RuntimeException) {
+                        end(context, next)
+                    }
+                }
+                "stop" -> {
+                    val current = lease
+                    result.success(true)
+                    if (current != null && id == current.id && current.engine === engine) {
+                        end(context, current)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    fun unbind(host: MainActivity, engine: FlutterEngine) {
+        if (activity?.get() !== host || attachedEngine !== engine) return
+        activity = null
+        attachedEngine = null
+    }
+
+    fun expectedVideo(id: Int): Boolean? = lease?.takeIf { it.id == id }?.video
+
+    fun started(id: Int) {
+        val current = lease?.takeIf { it.id == id } ?: return
+        current.started = true
+        current.result?.success(true)
+        current.result = null
+    }
+
+    fun failed(context: Context, id: Int) {
+        val current = lease?.takeIf { it.id == id } ?: return
+        end(context, current)
+    }
+
+    fun requestHangUp(id: Int) {
+        val current = lease?.takeIf { it.id == id && it.started } ?: return
+        current.channel.invokeMethod("hangUp", mapOf("id" to id))
+    }
+
+    fun serviceDestroyed(id: Int) {
+        val current = lease?.takeIf { it.id == id } ?: return
+        lease = null
+        current.result?.success(false)
+        current.result = null
+        if (current.started) current.channel.invokeMethod("serviceLost", mapOf("id" to id))
+        destroyIfDetached(current)
+    }
+
+    private fun end(context: Context, current: Lease) {
+        if (lease !== current) return
+        lease = null
+        current.result?.success(false)
+        current.result = null
+        context.stopService(Intent(context, ActiveCallService::class.java))
+        destroyIfDetached(current)
+    }
+
+    private fun destroyIfDetached(finished: Lease) {
+        if (attachedEngine === finished.engine) return
+        // Leave the platform-channel turn first. Dart also disposes the call's
+        // tracks; engine teardown independently releases WebRTC afterward.
+        main.post {
+            if (attachedEngine !== finished.engine && lease?.engine !== finished.engine) {
+                finished.engine.destroy()
+            }
+        }
+    }
+}

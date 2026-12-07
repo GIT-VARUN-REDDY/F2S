@@ -80,6 +80,25 @@ class NativeCallBridge {
     }
   }
 
+  // A null result means permission management is not supported on this device.
+  static Future<bool?> fullScreenAccess() async {
+    if (!available) return null;
+    try {
+      return await _channel.invokeMethod<bool>('fullScreenAccess');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> openFullScreenSettings() async {
+    if (!available) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openFullScreenSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> presentForeground(Map<String, String> data) async {
     if (!available) return false;
     try {

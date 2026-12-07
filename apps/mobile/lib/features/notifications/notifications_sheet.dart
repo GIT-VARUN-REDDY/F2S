@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../theme/pairzee_theme.dart';
+import '../calls/call_alert_access.dart';
 
 String _timeAgo(String iso) {
   final dt = DateTime.tryParse(iso)?.toLocal();
@@ -56,6 +57,7 @@ Future<void> showNotificationsSheet(BuildContext context, AppState appState) asy
                     ],
                   ],
                 ),
+                const CallAlertAccess(settingsEntry: true),
                 const SizedBox(height: 8),
                 Expanded(
                   child: appState.notifications.isEmpty

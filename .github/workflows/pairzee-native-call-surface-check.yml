@@ -1,7 +1,7 @@
 name: Verify Pairzee native call surface on Android
 on:
   push:
-    branches: ['dot/pairzee-call-crash-qa-dec06']
+    branches: ['dot/pairzee-call-polish-qa-dec07']
 permissions:
   contents: read
 jobs:
@@ -74,5 +74,9 @@ jobs:
           test -n "$test_apk"
           adb install --no-streaming "$test_apk"
           adb shell pm grant app.pairzee.pairzee android.permission.POST_NOTIFICATIONS
-          adb shell am instrument -w app.pairzee.pairzee.test/app.pairzee.pairzee.NativeCallSmokeInstrumentation | tee "$RUNNER_TEMP/native-call-smoke"
-          grep -q PAIRZEE_NATIVE_CALL_SMOKE_PASS "$RUNNER_TEMP/native-call-smoke"
+          for mode in deny allow; do
+            adb shell appops set app.pairzee.pairzee USE_FULL_SCREEN_INTENT "$mode"
+            adb shell appops get app.pairzee.pairzee USE_FULL_SCREEN_INTENT | grep -F "USE_FULL_SCREEN_INTENT: $mode"
+            adb shell am instrument -w -e fullScreenMode "$mode" app.pairzee.pairzee.test/app.pairzee.pairzee.NativeCallSmokeInstrumentation | tee "$RUNNER_TEMP/native-call-smoke-$mode"
+            grep -q PAIRZEE_NATIVE_CALL_SMOKE_PASS "$RUNNER_TEMP/native-call-smoke-$mode"
+          done

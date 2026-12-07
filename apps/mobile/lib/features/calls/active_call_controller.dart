@@ -1,0 +1,89 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// Requests an Android microphone/camera foreground lease for an accepted
+/// Pairzee call. The lease is process-local; it never restores a finished call.
+class ActiveCallController {
+  ActiveCallController({
+    MethodChannel channel = const MethodChannel('app.pairzee/active_call'),
+    bool? available,
+  })  : _channel = channel,
+        _available = available ??
+            (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+
+  static int _nextId = 0;
+  final MethodChannel _channel;
+  final bool _available;
+  int? _lease;
+  bool _listening = false;
+  VoidCallback? _onEnd;
+
+  Future<bool> start({required bool video, required VoidCallback onEnd}) async {
+    if (!_available) return false;
+    stop();
+    if (!_listening) {
+      _channel.setMethodCallHandler(_onNativeEvent);
+      _listening = true;
+    }
+    final id = ++_nextId;
+    _lease = id;
+    _onEnd = onEnd;
+    bool started;
+    try {
+      started = await _channel.invokeMethod<bool>('start', {
+            'id': id,
+            'video': video,
+          }) ??
+          false;
+    } on PlatformException {
+      started = false;
+    } on MissingPluginException {
+      started = false;
+    }
+    if (_lease != id) return false;
+    if (!started) {
+      _lease = null;
+      _onEnd = null;
+    }
+    return started;
+  }
+
+  Future<void> _onNativeEvent(MethodCall call) async {
+    final args = call.arguments;
+    if ((call.method == 'hangUp' || call.method == 'serviceLost') &&
+        args is Map &&
+        _lease != null &&
+        args['id'] == _lease) {
+      final onEnd = _onEnd;
+      _onEnd = null;
+      onEnd?.call();
+    }
+  }
+
+  void stop() {
+    final id = _lease;
+    _lease = null;
+    _onEnd = null;
+    if (id != null) unawaited(_stopNative(id));
+  }
+
+  Future<void> _stopNative(int id) async {
+    try {
+      await _channel.invokeMethod<bool>('stop', {'id': id});
+    } on MissingPluginException {
+      // Platform cannot host a background call.
+    } on PlatformException {
+      // An Android lifecycle shutdown may already have removed the service.
+    }
+  }
+
+  void dispose() {
+    stop();
+    if (_listening) {
+      _channel.setMethodCallHandler(null);
+      _listening = false;
+    }
+  }
+}

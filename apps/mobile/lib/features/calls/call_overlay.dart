@@ -4,8 +4,10 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/native_call_bridge.dart';
+import 'active_call_controller.dart';
 import 'call_screen.dart';
 import 'call_signal_queue.dart';
+import 'outgoing_ringback.dart';
 
 class CallOverlay extends StatefulWidget {
   const CallOverlay({super.key, required this.appState});
@@ -32,6 +34,9 @@ class CallOverlayState extends State<CallOverlay> {
   String? _incomingCallId;
   AndroidCallAction? _pendingAndroidAction;
   AppLifecycleListener? _nativeLifecycle;
+  final _activeCall = ActiveCallController();
+  final _ringback = OutgoingRingback();
+  (String?, String?)? _callScope;
 
   final List<StreamSubscription<dynamic>> _listeners = [];
   AppState get _app => widget.appState;
@@ -39,6 +44,7 @@ class CallOverlayState extends State<CallOverlay> {
   @override
   void initState() {
     super.initState();
+    _app.addListener(_checkCallScope);
     if (NativeCallBridge.available) {
       _nativeLifecycle = AppLifecycleListener(onResume: _readAndroidAction);
       NativeCallBridge.setActionListener(_readAndroidAction);
@@ -72,6 +78,17 @@ class CallOverlayState extends State<CallOverlay> {
     ]);
     if (_app.takeIncomingCall() case final pending?) {
       _incoming(pending);
+    }
+  }
+
+  void _checkCallScope() {
+    final scope = _callScope;
+    if (scope == null || _phase == PairzeeCallPhase.idle) return;
+    if (scope.$1 != _app.user?.id ||
+        (scope.$2 != null && scope.$2 != _app.user?.pairId)) {
+      // An ended pairing or cleared session may never deliver call:ended.
+      // Don't emit a hangup into what could now be a different pair.
+      _reset();
     }
   }
 
@@ -166,6 +183,7 @@ class CallOverlayState extends State<CallOverlay> {
 
   void _begin({required bool video, required bool caller}) {
     final epoch = ++_epoch;
+    _callScope = (_app.user?.id, _app.user?.pairId);
     _signals = CallSignalQueue(onError: (error, stack) {
       if (_current(epoch)) _fail('Could not establish the call. Try again.');
     });
@@ -219,9 +237,10 @@ class CallOverlayState extends State<CallOverlay> {
     final epoch = _epoch;
     unawaited(_ack('call:invite', {'mode': _video ? 'video' : 'audio'})
         .then((result) {
-      if (_current(epoch) &&
-          _phase == PairzeeCallPhase.outgoing &&
-          result['ok'] != true) {
+      if (!_current(epoch) || _phase != PairzeeCallPhase.outgoing) return;
+      if (result['ok'] == true) {
+        _ringback.start();
+      } else {
         _fail(result['error']?.toString() ?? 'Could not start the call.');
       }
     }));
@@ -247,6 +266,7 @@ class CallOverlayState extends State<CallOverlay> {
 
   Future<void> _prepare(int epoch) async {
     if (!_current(epoch)) return;
+    _ringback.stop();
     setState(() => _phase = PairzeeCallPhase.preparing);
     _armTimeout(
         const Duration(seconds: 35), 'The call did not connect. Try again.');
@@ -348,6 +368,15 @@ class CallOverlayState extends State<CallOverlay> {
       return local;
     }
     _localStream = local;
+    // _capture only runs once the peer accepted. Android 14+ requires the
+    // app to be visible when a mic/camera service starts; don't wait for ICE.
+    // A failed background lease must not block an ordinary in-app call.
+    unawaited(_activeCall.start(
+      video: _video,
+      onEnd: () {
+        if (_current(epoch)) endCall();
+      },
+    ));
     return local;
   }
 
@@ -499,6 +528,9 @@ class CallOverlayState extends State<CallOverlay> {
   }
 
   void _release() {
+    _ringback.stop();
+    _callScope = null;
+    _activeCall.stop();
     final incomingId = _incomingCallId;
     _incomingCallId = null;
     if (incomingId != null) unawaited(NativeCallBridge.dismiss(incomingId));
@@ -573,6 +605,8 @@ class CallOverlayState extends State<CallOverlay> {
 
   @override
   void dispose() {
+    _app.removeListener(_checkCallScope);
+    _activeCall.dispose();
     _nativeLifecycle?.dispose();
     NativeCallBridge.setActionListener(null);
     for (final subscription in _listeners) {

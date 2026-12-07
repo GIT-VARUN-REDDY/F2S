@@ -6,6 +6,7 @@ import 'core/app_state.dart';
 import 'core/update_service.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/calls/call_overlay.dart';
+import 'features/calls/call_alert_access.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/notifications/notifications_sheet.dart';
 import 'features/pair/pair_space_screen.dart';
@@ -355,30 +356,35 @@ class _MainShell extends StatelessWidget {
               ),
             ),
           ),
-          body: AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero : const Duration(milliseconds: 260),
-            reverseDuration: Duration.zero,
-            layoutBuilder: (active, _) => active ?? const SizedBox.shrink(),
-            switchInCurve: const Cubic(0.22, 1, 0.36, 1),
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
-              child: SlideTransition(
-                position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim),
-                child: child,
-              ),
-            ),
-            child: KeyedSubtree(
-              key: ValueKey<int>(tab),
-              child: switch (tab) {
-                1 => PairSpaceScreen(
-                    appState: appState,
-                    onStartCall: (mode) => callKey.currentState?.startCall(mode),
+          body: Column(
+            children: [
+              const CallAlertAccess(),
+              Expanded(child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero : const Duration(milliseconds: 260),
+                reverseDuration: Duration.zero,
+                layoutBuilder: (active, _) => active ?? const SizedBox.shrink(),
+                switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
+                  child: SlideTransition(
+                    position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim),
+                    child: child,
                   ),
-                2 => ProfileScreen(appState: appState),
-                _ => DiscoverScreen(appState: appState),
-              },
-            ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey<int>(tab),
+                  child: switch (tab) {
+                    1 => PairSpaceScreen(
+                        appState: appState,
+                        onStartCall: (mode) => callKey.currentState?.startCall(mode),
+                      ),
+                    2 => ProfileScreen(appState: appState),
+                    _ => DiscoverScreen(appState: appState),
+                  },
+                ),
+              )),
+            ],
           ),
           bottomNavigationBar: SafeArea(
             top: false,

@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -35,6 +36,7 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
     private static final long TOMBSTONE_MS = 65_000;
     private static final String RING_ORDER = "ring_order";
     private static final String ORDER_UNTIL = "ring_order_until";
+    private final OutgoingRingbackTone ringback = new OutgoingRingbackTone();
     private Context context;
     private MethodChannel channel;
     private ActivityPluginBinding binding;
@@ -46,6 +48,7 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
     }
 
     @Override public void onDetachedFromEngine(FlutterPluginBinding b) {
+        ringback.stop();
         if (channel != null) channel.setMethodCallHandler(null);
         channel = null;
     }
@@ -95,6 +98,29 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
             case "scope":
                 if (binding == null) { result.success(false); return; }
                 result.success(scope(call.argument("accountId"), call.argument("pairId")));
+                break;
+            case "fullScreenAccess":
+                NotificationManager nm = context.getSystemService(NotificationManager.class);
+                result.success(Build.VERSION.SDK_INT >= 34 && nm != null ? nm.canUseFullScreenIntent() : null);
+                break;
+            case "openFullScreenSettings":
+                if (Build.VERSION.SDK_INT < 34 || binding == null) { result.success(false); return; }
+                try {
+                    binding.getActivity().startActivity(new Intent(
+                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.fromParts("package", context.getPackageName(), null)));
+                    result.success(true);
+                } catch (android.content.ActivityNotFoundException | SecurityException blocked) {
+                    result.success(false);
+                }
+                break;
+            case "ringback":
+                if (Boolean.TRUE.equals(call.arguments)) {
+                    if (binding != null) ringback.start();
+                } else {
+                    ringback.stop();
+                }
+                result.success(null);
                 break;
             case "push":
                 result.success(push(call.arguments, true));
