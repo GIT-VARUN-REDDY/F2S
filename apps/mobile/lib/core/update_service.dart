@@ -35,11 +35,20 @@ class UpdateService {
   static const _releaseApi = 'https://api.github.com/repos/GIT-VARUN-REDDY/pairzee-app/releases/latest';
 
   static final _stableVersion = RegExp(r'^[vV]?\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$');
+  static final _installedPrerelease = RegExp(
+    r'^([vV]?\d+\.\d+\.\d+)-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*(?:\+[0-9A-Za-z.-]+)?$',
+  );
+
+  static List<int>? _parseInstalled(String value) {
+    final base = _installedPrerelease.firstMatch(value.trim())?.group(1);
+    return _parseSemver(base ?? value);
+  }
+
 
   static Future<String> _installedVersion() async {
     final res = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
     final value = res?['versionName'];
-    if (value is! String || !_stableVersion.hasMatch(value.trim())) {
+    if (value is! String || _parseInstalled(value) == null) {
       throw const FormatException('Unknown installed version');
     }
     return value;
@@ -64,13 +73,13 @@ class UpdateService {
 
   static bool isNewerVersion(String remoteTag, String installedVersion) {
     final r = _parseSemver(remoteTag);
-    final c = _parseSemver(installedVersion);
+    final c = _parseInstalled(installedVersion);
     if (r == null || c == null) return false;
     for (int i = 0; i < 3; i++) {
       if (r[i] > c[i]) return true;
       if (r[i] < c[i]) return false;
     }
-    return false;
+    return _installedPrerelease.hasMatch(installedVersion.trim());
   }
 
   static Future<Map<String, dynamic>> _loadRelease() async {
@@ -138,7 +147,7 @@ class UpdateService {
     final String current;
     try {
       current = await (loadInstalledVersion ?? _installedVersion)();
-      if (_parseSemver(current) == null) throw const FormatException('Unknown version');
+      if (_parseInstalled(current) == null) throw const FormatException('Unknown version');
     } catch (_) {
       return const UpdateCheckResult(UpdateCheckStatus.unavailable,
         message: 'Couldn’t read your installed version. Try reopening Pairzee.');

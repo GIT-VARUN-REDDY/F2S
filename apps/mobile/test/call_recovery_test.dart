@@ -149,7 +149,12 @@ void main() {
           ),
         ),
       ));
-      await tester.pumpAndSettle();
+      if (phase == PairzeeCallPhase.outgoing ||
+          phase == PairzeeCallPhase.incoming) {
+        await tester.pump(const Duration(milliseconds: 350));
+      } else {
+        await tester.pumpAndSettle();
+      }
       expect(find.text(status), findsOneWidget);
       expect(find.text('Nila'), findsOneWidget);
       final output = Platform.environment['PAIRZEE_CALL_SCREENSHOTS'];

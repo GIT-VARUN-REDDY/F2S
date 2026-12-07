@@ -27,6 +27,17 @@ void main() {
     expect(result.status, UpdateCheckStatus.upToDate);
   });
 
+  test('offers a stable version over its beta but never a downgrade', () async {
+    final upgrades = await UpdateService.checkForUpdate(
+      loadRelease: () async => release('v1.0.2'),
+      loadInstalledVersion: () async => '1.0.2-beta.6+8',
+      loadDismissedVersion: () async => null,
+    );
+    expect(upgrades.status, UpdateCheckStatus.updateAvailable);
+    expect(UpdateService.isNewerVersion('v1.0.1', '1.0.2-beta.6'), isFalse);
+    expect(UpdateService.isNewerVersion('v1.0.2-beta.7', '1.0.2-beta.6'), isFalse);
+  });
+
   test('network failure is not up to date', () async {
     final result = await UpdateService.checkForUpdate(
       loadRelease: () async => throw StateError('offline'),
