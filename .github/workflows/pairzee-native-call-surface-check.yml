@@ -1,7 +1,7 @@
 name: Verify Pairzee native call surface on Android
 on:
   push:
-    branches: ['dot/pairzee-call-polish-qa-dec07', 'dot/pairzee-android-experience-dec07', 'dot/pairzee-final-android-dec07']
+    branches: ['dot/pairzee-call-polish-qa-dec07', 'dot/pairzee-android-experience-dec07', 'dot/pairzee-final-android-dec07', 'dot/pairzee-android-fixes-dec07']
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,9 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter --no-version-check pub get --enforce-lockfile
+          flutter --no-version-check analyze --no-pub
           flutter --no-version-check test --no-pub
+          flutter --no-version-check test --no-pub --dart-define=PAIRZEE_NATIVE_CALL_UI=true test/native_call_bridge_test.dart
           flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000 --dart-define=PAIRZEE_NATIVE_CALL_UI=true
           (cd android; ./gradlew :app:assembleDebugAndroidTest --console=plain)
       # This checks notification lifecycle, not audible ringing or physical-device call continuity.

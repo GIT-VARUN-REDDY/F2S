@@ -3,7 +3,12 @@ import 'package:flutter/services.dart';
 
 class AndroidCallAction {
   const AndroidCallAction(
-      this.callId, this.answer, this.expiresAt, this.accountId, this.pairId);
+    this.callId,
+    this.answer,
+    this.expiresAt,
+    this.accountId,
+    this.pairId,
+  );
   final String callId;
   final bool answer;
   final DateTime expiresAt;
@@ -18,8 +23,9 @@ class AndroidCallAction {
     final account = fields['accountId'];
     final pair = fields['pairId'];
     if (id is! String ||
-        !RegExp(r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
-            .hasMatch(id) ||
+        !RegExp(
+          r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
+        ).hasMatch(id) ||
         (verb != 'answer' && verb != 'decline') ||
         expiry is! int ||
         expiry < 1 ||
@@ -30,15 +36,21 @@ class AndroidCallAction {
         pair.isEmpty) {
       return null;
     }
-    return AndroidCallAction(id, verb == 'answer',
-        DateTime.fromMillisecondsSinceEpoch(expiry), account, pair);
+    return AndroidCallAction(
+      id,
+      verb == 'answer',
+      DateTime.fromMillisecondsSinceEpoch(expiry),
+      account,
+      pair,
+    );
   }
 
-  bool appliesTo(
-          {required String id,
-          required String? account,
-          required String? pair,
-          required DateTime now}) =>
+  bool appliesTo({
+    required String id,
+    required String? account,
+    required String? pair,
+    required DateTime now,
+  }) =>
       callId == id &&
       accountId == account &&
       pairId == pair &&
@@ -53,17 +65,19 @@ class NativeCallBridge {
       defaultTargetPlatform == TargetPlatform.android;
   static const _channel = MethodChannel('app.pairzee/native_calls');
   static bool enrolled = false;
+  static int _scopeRevision = 0;
 
   static Future<void> syncScope(String? accountId, String? pairId) async {
     if (!available) return;
+    final revision = ++_scopeRevision;
     try {
-      enrolled = await _channel.invokeMethod<bool>('scope', {
-            'accountId': accountId,
-            'pairId': pairId,
-          }) ??
-          false;
+      final allowed = await _channel.invokeMethod<bool>('scope', {
+        'accountId': accountId,
+        'pairId': pairId,
+      });
+      if (revision == _scopeRevision) enrolled = allowed == true;
     } catch (_) {
-      enrolled = false;
+      if (revision == _scopeRevision) enrolled = false;
     }
   }
 
@@ -93,7 +107,8 @@ class NativeCallBridge {
   static Future<bool> openFullScreenSettings() async {
     if (!available) return false;
     try {
-      return await _channel.invokeMethod<bool>('openFullScreenSettings') ?? false;
+      return await _channel.invokeMethod<bool>('openFullScreenSettings') ??
+          false;
     } catch (_) {
       return false;
     }
@@ -110,11 +125,13 @@ class NativeCallBridge {
 
   static void setActionListener(VoidCallback? listener) {
     if (!available) return;
-    _channel.setMethodCallHandler(listener == null
-        ? null
-        : (method) async {
-            if (method.method == 'actionReady') listener();
-          });
+    _channel.setMethodCallHandler(
+      listener == null
+          ? null
+          : (method) async {
+              if (method.method == 'actionReady') listener();
+            },
+    );
   }
 
   static Future<AndroidCallAction?> consumeAction() async {

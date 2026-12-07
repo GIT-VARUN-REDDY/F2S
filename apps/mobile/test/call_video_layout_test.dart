@@ -5,23 +5,33 @@ import 'package:pairzee/features/calls/call_screen.dart';
 const _local = ValueKey('test-local-texture');
 const _remote = ValueKey('test-remote-texture');
 
-Widget _call({bool cameraOn = true, bool reduceMotion = false}) => MaterialApp(
-  builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
-    child: child!,
-  ),
-  home: PairzeeCallScreen(
-    phase: PairzeeCallPhase.active,
-    partnerName: 'QA Two',
-    video: true,
-    elapsed: '0:30',
-    cameraOn: cameraOn,
-    localVideo: const ColoredBox(key: _local, color: Colors.red),
-    remoteVideo: const ColoredBox(key: _remote, color: Colors.blue),
-    onEnd: () {},
-    onMinimize: () {},
-  ),
-);
+Widget _call({
+  bool cameraOn = true,
+  bool reduceMotion = false,
+  VoidCallback? onEnd,
+  EdgeInsets safeInsets = EdgeInsets.zero,
+}) =>
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: reduceMotion,
+          padding: safeInsets,
+          viewPadding: safeInsets,
+        ),
+        child: child!,
+      ),
+      home: PairzeeCallScreen(
+        phase: PairzeeCallPhase.active,
+        partnerName: 'QA Two',
+        video: true,
+        elapsed: '0:30',
+        cameraOn: cameraOn,
+        localVideo: const ColoredBox(key: _local, color: Colors.red),
+        remoteVideo: const ColoredBox(key: _remote, color: Colors.blue),
+        onEnd: onEnd ?? () {},
+        onMinimize: () {},
+      ),
+    );
 
 void _view(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -80,6 +90,158 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'fullscreen preview follows touch and snaps to four safe corners',
+    (tester) async {
+      _view(tester, const Size(390, 720));
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _call(safeInsets: const EdgeInsets.fromLTRB(5, 28, 12, 19)),
+      );
+      final drag = find.byKey(const ValueKey('call-video-preview-drag'));
+      final start = tester.getRect(drag);
+      final local = tester.element(find.byKey(_local));
+      final remote = tester.element(find.byKey(_remote));
+
+      // Drop between corners. The preview tracks the drag immediately, then
+      // animates the rest of the way when the finger lifts.
+      final gesture = await tester.startGesture(start.center);
+      await gesture.moveBy(const Offset(-175, 195));
+      await tester.pump();
+      final underFinger = tester.getRect(drag);
+      expect(underFinger.topLeft, start.topLeft + const Offset(-175, 195));
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(drag).left, lessThan(underFinger.left));
+      expect(tester.getRect(drag).left, greaterThan(21));
+      await tester.pumpAndSettle();
+
+      final bottomLeft = tester.getRect(drag);
+      expect(bottomLeft.left, 21);
+      expect(bottomLeft.bottom, lessThan(701));
+      expect(bottomLeft.top, greaterThan(start.top));
+      expect(tester.getSize(find.byKey(_remote)), const Size(390, 720));
+
+      await tester.drag(drag, const Offset(200, -15));
+      await tester.pumpAndSettle();
+      final bottomRight = tester.getRect(drag);
+      expect(bottomRight.right, start.right);
+      expect(bottomRight.top, bottomLeft.top);
+
+      await tester.drag(drag, const Offset(-30, -225));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(drag), start);
+
+      await tester.drag(drag, const Offset(-195, 15));
+      await tester.pumpAndSettle();
+      final topLeft = tester.getRect(drag);
+      expect(topLeft.left, bottomLeft.left);
+      expect(topLeft.top, start.top);
+      await tester.tap(drag);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(drag), topLeft);
+      expect(tester.getSize(find.byKey(_local)), const Size(390, 720));
+      expect(tester.element(find.byKey(_local)), same(local));
+      expect(tester.element(find.byKey(_remote)), same(remote));
+
+      _view(tester, const Size(640, 360));
+      await tester.pumpAndSettle();
+      final rotated = tester.getRect(drag);
+      expect(rotated.left, topLeft.left);
+      expect(rotated.top, greaterThanOrEqualTo(28));
+      expect(rotated.bottom, lessThanOrEqualTo(341));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('tap fades video controls without disturbing feeds or preview', (
+    tester,
+  ) async {
+    _view(tester, const Size(390, 720));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var ended = 0;
+    await tester.pumpWidget(_call(onEnd: () => ended++));
+    final chrome = find.byKey(const ValueKey('call-control-chrome'));
+    final fade = find.descendant(
+      of: chrome,
+      matching: find.byType(FadeTransition),
+    );
+    double opacity() => tester.widget<FadeTransition>(fade.first).opacity.value;
+    final end = find.byTooltip('End call');
+    final endPosition = tester.getCenter(end);
+    final local = tester.element(find.byKey(_local));
+    final remote = tester.element(find.byKey(_remote));
+    final preview = tester.getRect(find.byKey(_local));
+
+    await tester.tapAt(const Offset(194, 360));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(opacity(), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(opacity(), 0);
+    expect(find.bySemanticsLabel('Show video call controls'), findsOneWidget);
+    expect(tester.getRect(find.byKey(_local)), preview);
+    expect(tester.element(find.byKey(_local)), same(local));
+    expect(tester.element(find.byKey(_remote)), same(remote));
+
+    await tester.tap(find.byKey(const ValueKey('call-video-preview-drag')));
+    await tester.pumpAndSettle();
+    expect(opacity(), 0);
+    expect(tester.getSize(find.byKey(_local)), const Size(390, 720));
+
+    await tester.tapAt(endPosition);
+    await tester.pumpAndSettle();
+    expect(ended, 0);
+    expect(opacity(), 1);
+    expect(find.bySemanticsLabel('Hide video call controls'), findsOneWidget);
+
+    await tester.tap(end);
+    expect(ended, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('short landscape video still has distinct top and bottom',
+      (tester) async {
+    _view(tester, const Size(568, 320));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_call(reduceMotion: true));
+    final drag = find.byKey(const ValueKey('call-video-preview-drag'));
+    final topRight = tester.getRect(drag);
+    await tester.drag(drag, const Offset(0, 92));
+    await tester.pump();
+    final bottomRight = tester.getRect(drag);
+    expect(bottomRight.top, greaterThan(topRight.top + 10));
+    expect(bottomRight.right, topRight.right);
+    expect(bottomRight.bottom, lessThan(320));
+    await tester.drag(drag, const Offset(0, -92));
+    await tester.pump();
+    expect(tester.getRect(drag), topRight);
+  });
+
+  testWidgets('reduced motion applies chrome changes immediately', (
+    tester,
+  ) async {
+    _view(tester, const Size(390, 720));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_call(reduceMotion: true));
+    final chrome = find.byKey(const ValueKey('call-control-chrome'));
+    final fade = find.descendant(
+      of: chrome,
+      matching: find.byType(FadeTransition),
+    );
+    await tester.tapAt(const Offset(194, 360));
+    await tester.pump();
+    expect(tester.widget<FadeTransition>(fade.first).opacity.value, 0);
+    await tester.tapAt(const Offset(194, 360));
+    await tester.pump();
+    expect(tester.widget<FadeTransition>(fade.first).opacity.value, 1);
+  });
+
   testWidgets('minimized video is draggable, clamped, and tap restores it', (
     tester,
   ) async {
@@ -88,27 +250,29 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     var restored = 0;
     var underlying = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Stack(
-        fit: StackFit.expand,
-        children: [
-          Align(
-            alignment: Alignment.center,
-            child: TextButton(
-              onPressed: () => underlying++,
-              child: const Text('Background control'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Stack(
+          fit: StackFit.expand,
+          children: [
+            Align(
+              alignment: Alignment.center,
+              child: TextButton(
+                onPressed: () => underlying++,
+                child: const Text('Background control'),
+              ),
             ),
-          ),
-          PairzeeMinimizedCall(
-            partnerName: 'QA Two',
-            status: '0:30',
-            video: true,
-            preview: const ColoredBox(color: Colors.blue),
-            onRestore: () => restored++,
-          ),
-        ],
+            PairzeeMinimizedCall(
+              partnerName: 'QA Two',
+              status: '0:30',
+              video: true,
+              preview: const ColoredBox(color: Colors.blue),
+              onRestore: () => restored++,
+            ),
+          ],
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     final drag = find.byKey(const ValueKey('minimized-call-drag'));
     final first = tester.getRect(drag);

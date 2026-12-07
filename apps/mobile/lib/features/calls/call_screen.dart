@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import '../../theme/pairzee_theme.dart';
 import 'remote_voice_ring.dart';
 import 'ringing_avatar_waves.dart';
@@ -10,11 +12,11 @@ enum PairzeeCallPhase {
   preparing,
   connecting,
   active,
-  reconnecting
+  reconnecting,
 }
 
 /// The same foreground screen is used for voice and video calls.
-class PairzeeCallScreen extends StatelessWidget {
+class PairzeeCallScreen extends StatefulWidget {
   const PairzeeCallScreen({
     super.key,
     required this.phase,
@@ -53,7 +55,28 @@ class PairzeeCallScreen extends StatelessWidget {
   final Widget? remoteVideo, localVideo;
   final RemoteAudioStats? remoteAudioStats;
 
+  @override
+  State<PairzeeCallScreen> createState() => _PairzeeCallScreenState();
+}
+
+class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
+  bool _controlsHidden = false;
+
+  bool get _canHideControls =>
+      widget.video &&
+      widget.remoteVideo != null &&
+      (widget.phase == PairzeeCallPhase.active ||
+          widget.phase == PairzeeCallPhase.reconnecting);
+
+  @override
+  void didUpdateWidget(covariant PairzeeCallScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_canHideControls) _controlsHidden = false;
+  }
+
   Widget _avatar(PairzeeColors colors, {double size = 96}) {
+    final PairzeeCallScreen(:partnerName, :photo, :phase, :remoteAudioStats) =
+        widget;
     final avatar = Container(
       padding: EdgeInsets.all(size > 32 ? 9 : 3),
       decoration: BoxDecoration(
@@ -83,6 +106,26 @@ class PairzeeCallScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final PairzeeCallScreen(
+      :video,
+      :phase,
+      :elapsed,
+      :remoteVideo,
+      :localVideo,
+      :partnerName,
+      :cameraOn,
+      :micOn,
+      :speakerOn,
+      :onMinimize,
+      :onEnd,
+      :onAccept,
+      :onMute,
+      :onCamera,
+      :onSwitchCamera,
+      :onSpeaker,
+    ) = widget;
+    final controlsVisible = !_controlsHidden;
+    void toggleControls() => setState(() => _controlsHidden = !_controlsHidden);
     final colors = PairzeeColors.of(context);
     final type = video ? 'Video' : 'Voice';
     final live = phase == PairzeeCallPhase.active ||
@@ -125,9 +168,23 @@ class PairzeeCallScreen extends StatelessWidget {
                   colors: [
                     Color(0xFF332445),
                     Color(0xFF171328),
-                    Color(0xFF0D0B1A)
+                    Color(0xFF0D0B1A),
                   ],
                 ),
+              ),
+            ),
+          if (_canHideControls)
+            Semantics(
+              key: const ValueKey('call-video-canvas'),
+              label: controlsVisible
+                  ? 'Hide video call controls'
+                  : 'Show video call controls',
+              button: true,
+              onTap: toggleControls,
+              child: GestureDetector(
+                excludeFromSemantics: true,
+                behavior: HitTestBehavior.opaque,
+                onTap: toggleControls,
               ),
             ),
           if (showRemote || (cameraOn && video && localVideo != null))
@@ -136,70 +193,86 @@ class PairzeeCallScreen extends StatelessWidget {
               remote: showRemote ? remoteVideo : null,
               partnerName: partnerName,
               dark: colors.isDark,
+              controlsVisible: controlsVisible,
             ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  hud(Row(
-                    children: [
-                      Icon(
-                          video ? Icons.videocam_outlined : Icons.call_outlined,
-                          size: 18,
-                          color: colors.isDark
-                              ? colors.tide
-                              : colors.activePillInk),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Pairzee  /  $type call',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: ink, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      if (live && onMinimize != null)
-                        IconButton(
-                          tooltip: 'Minimize call',
-                          onPressed: onMinimize,
-                          icon: Icon(Icons.keyboard_arrow_down_rounded,
-                              color: ink),
-                        ),
-                    ],
-                  )),
-                  if (showRemote)
-                    hud(Row(
-                      children: [
-                        _avatar(colors, size: 24),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            partnerName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ink,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 22,
+          _CallHudFade(
+            key: const ValueKey('call-control-chrome'),
+            visible: controlsVisible,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    hud(
+                      Row(
+                        children: [
+                          Icon(
+                            video
+                                ? Icons.videocam_outlined
+                                : Icons.call_outlined,
+                            size: 18,
+                            color: colors.isDark
+                                ? colors.tide
+                                : colors.activePillInk,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Pairzee  /  $type call',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ink,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
+                          if (live && onMinimize != null)
+                            IconButton(
+                              tooltip: 'Minimize call',
+                              onPressed: onMinimize,
+                              icon: Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: ink,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (showRemote)
+                      hud(
+                        Row(
+                          children: [
+                            _avatar(colors, size: 24),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                partnerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ink,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 22,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    )),
-                  Expanded(
-                    child: showRemote
-                        ? const SizedBox.shrink()
-                        : Center(
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _avatar(colors),
-                                  const SizedBox(height: 15),
-                                  Text(partnerName,
+                      ),
+                    Expanded(
+                      child: showRemote
+                          ? const SizedBox.shrink()
+                          : Center(
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _avatar(colors),
+                                    const SizedBox(height: 15),
+                                    Text(
+                                      partnerName,
                                       textAlign: TextAlign.center,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
@@ -207,89 +280,103 @@ class PairzeeCallScreen extends StatelessWidget {
                                         color: ink,
                                         fontSize: 27,
                                         fontWeight: FontWeight.w800,
-                                      )),
-                                ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                  ),
-                  Center(
-                    child: hud(Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        phase == PairzeeCallPhase.connecting && !video
-                            ? 'Connecting audio…'
-                            : status,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color:
-                              phase == PairzeeCallPhase.active && colors.isDark
+                    ),
+                    Center(
+                      child: hud(
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            phase == PairzeeCallPhase.connecting && !video
+                                ? 'Connecting audio…'
+                                : status,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: phase == PairzeeCallPhase.active &&
+                                      colors.isDark
                                   ? colors.tide
                                   : ink,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 17,
+                            ),
+                          ),
                         ),
                       ),
-                    )),
-                  ),
-                  const SizedBox(height: 18),
-                  Center(
-                    child: hud(Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        if (phase == PairzeeCallPhase.incoming) ...[
-                          _CallAction(
-                              label: 'Decline',
-                              icon: Icons.call_end_rounded,
-                              color: colors.danger,
-                              onPressed: onEnd),
-                          _CallAction(
-                              label: 'Accept',
-                              icon: video
-                                  ? Icons.videocam_rounded
-                                  : Icons.call_rounded,
-                              color: colors.ok,
-                              foreground: const Color(0xFF112422),
-                              onPressed: onAccept),
-                        ] else ...[
-                          if (live) ...[
-                            _CallAction(
-                                label: micOn ? 'Mute' : 'Unmute',
-                                icon: micOn
-                                    ? Icons.mic_rounded
-                                    : Icons.mic_off_rounded,
-                                onPressed: onMute),
-                            if (video)
+                    ),
+                    const SizedBox(height: 18),
+                    Center(
+                      child: hud(
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            if (phase == PairzeeCallPhase.incoming) ...[
                               _CallAction(
-                                  label: cameraOn ? 'Camera off' : 'Camera on',
-                                  icon: cameraOn
-                                      ? Icons.videocam_rounded
-                                      : Icons.videocam_off_rounded,
-                                  onPressed: onCamera),
-                            if (video && cameraOn)
+                                label: 'Decline',
+                                icon: Icons.call_end_rounded,
+                                color: colors.danger,
+                                onPressed: onEnd,
+                              ),
                               _CallAction(
-                                  label: 'Flip camera',
-                                  icon: Icons.flip_camera_android_rounded,
-                                  onPressed: onSwitchCamera),
-                            _CallAction(
-                                label: speakerOn ? 'Earpiece' : 'Speaker',
-                                icon: speakerOn
-                                    ? Icons.hearing_rounded
-                                    : Icons.volume_up_rounded,
-                                onPressed: onSpeaker),
+                                label: 'Accept',
+                                icon: video
+                                    ? Icons.videocam_rounded
+                                    : Icons.call_rounded,
+                                color: colors.ok,
+                                foreground: const Color(0xFF112422),
+                                onPressed: onAccept,
+                              ),
+                            ] else ...[
+                              if (live) ...[
+                                _CallAction(
+                                  label: micOn ? 'Mute' : 'Unmute',
+                                  icon: micOn
+                                      ? Icons.mic_rounded
+                                      : Icons.mic_off_rounded,
+                                  onPressed: onMute,
+                                ),
+                                if (video)
+                                  _CallAction(
+                                    label:
+                                        cameraOn ? 'Camera off' : 'Camera on',
+                                    icon: cameraOn
+                                        ? Icons.videocam_rounded
+                                        : Icons.videocam_off_rounded,
+                                    onPressed: onCamera,
+                                  ),
+                                if (video && cameraOn)
+                                  _CallAction(
+                                    label: 'Flip camera',
+                                    icon: Icons.flip_camera_android_rounded,
+                                    onPressed: onSwitchCamera,
+                                  ),
+                                _CallAction(
+                                  label: speakerOn ? 'Earpiece' : 'Speaker',
+                                  icon: speakerOn
+                                      ? Icons.hearing_rounded
+                                      : Icons.volume_up_rounded,
+                                  onPressed: onSpeaker,
+                                ),
+                              ],
+                              _CallAction(
+                                label: live ? 'End call' : 'Cancel call',
+                                icon: Icons.call_end_rounded,
+                                color: colors.danger,
+                                onPressed: onEnd,
+                              ),
+                            ],
                           ],
-                          _CallAction(
-                              label: live ? 'End call' : 'Cancel call',
-                              icon: Icons.call_end_rounded,
-                              color: colors.danger,
-                              onPressed: onEnd),
-                        ],
-                      ],
-                    )),
-                  ),
-                ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -299,10 +386,36 @@ class PairzeeCallScreen extends StatelessWidget {
   }
 }
 
-
 bool _reduceCallMotion(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context) ||
     MediaQuery.accessibleNavigationOf(context);
+
+class _CallHudFade extends StatelessWidget {
+  const _CallHudFade({super.key, required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: _reduceCallMotion(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        child: TickerMode(
+          enabled: visible,
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: ExcludeSemantics(
+              excluding: !visible,
+              child: IgnorePointer(ignoring: !visible, child: child),
+            ),
+          ),
+        ),
+      );
+}
+
+enum _PreviewCorner { topLeft, topRight, bottomLeft, bottomRight }
 
 /// Moves the two live textures between the same two rectangles. Stable keys
 /// keep each renderer mounted once even while the video sizes are changing.
@@ -312,12 +425,14 @@ class _CallVideoStage extends StatefulWidget {
     required this.remote,
     required this.partnerName,
     required this.dark,
+    required this.controlsVisible,
   });
 
   final Widget? local;
   final Widget? remote;
   final String partnerName;
   final bool dark;
+  final bool controlsVisible;
 
   @override
   State<_CallVideoStage> createState() => _CallVideoStageState();
@@ -325,11 +440,18 @@ class _CallVideoStage extends StatefulWidget {
 
 class _CallVideoStageState extends State<_CallVideoStage> {
   bool _selfFocused = false;
+  _PreviewCorner _corner = _PreviewCorner.topRight;
+  Offset? _dragPosition;
+  Offset? _lastPointer;
 
   @override
   void didUpdateWidget(covariant _CallVideoStage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.local == null || widget.remote == null) _selfFocused = false;
+    if (widget.local == null || widget.remote == null) {
+      _selfFocused = false;
+      _dragPosition = null;
+      _lastPointer = null;
+    }
   }
 
   @override
@@ -343,47 +465,109 @@ class _CallVideoStageState extends State<_CallVideoStage> {
     return LayoutBuilder(
       builder: (context, limits) {
         final full = Offset.zero & limits.biggest;
-        final previewH = (full.height - safe.vertical - 170)
-            .clamp(48.0, 128.0).toDouble();
-        final previewW = (previewH * .75).clamp(48.0, 96.0).toDouble();
         final localOnly = widget.remote == null;
-        final preview = Rect.fromLTWH(
-          (full.width - safe.right - 20 - previewW)
-              .clamp(0.0, full.width).toDouble(),
-          (safe.top + (localOnly ? 68 : 109))
-              .clamp(0.0, (full.height - previewH).clamp(0.0, full.height))
-              .toDouble(),
-          previewW,
-          previewH,
+        final usableHeight =
+            (full.height - safe.vertical).clamp(0.0, full.height).toDouble();
+        final usableWidth =
+            (full.width - safe.horizontal).clamp(0.0, full.width).toDouble();
+        // Keep clear of the top controls and bottom action row(s), including
+        // when hidden, so tapping the canvas never moves the preview.
+        final topGap =
+            (localOnly ? 68.0 : 109.0).clamp(0.0, usableHeight / 3).toDouble();
+        final bottomGap = (usableWidth >= 420 ? 130.0 : 200.0)
+            .clamp(0.0, usableHeight * .42)
+            .toDouble();
+        final hMargin = (usableWidth * .15).clamp(0.0, 16.0).toDouble();
+        final spaceH = usableHeight - topGap - bottomGap;
+        // Reserve some vertical travel even in landscape when the top and
+        // bottom control bars take up most of the screen.
+        final previewH = (spaceH * .72).clamp(0.0, 128.0).toDouble();
+        final previewW =
+            (previewH * .75).clamp(0.0, usableWidth - 2 * hMargin).toDouble();
+        final left = safe.left + hMargin;
+        final right = full.width - safe.right - hMargin - previewW;
+        final top = safe.top + topGap;
+        final bottom = top + spaceH - previewH;
+        final corners = <_PreviewCorner, Offset>{
+          _PreviewCorner.topLeft: Offset(left, top),
+          _PreviewCorner.topRight: Offset(right, top),
+          _PreviewCorner.bottomLeft: Offset(left, bottom),
+          _PreviewCorner.bottomRight: Offset(right, bottom),
+        };
+
+        Offset clampPosition(Offset p) => Offset(
+              p.dx.clamp(left, right < left ? left : right).toDouble(),
+              p.dy.clamp(top, bottom < top ? top : bottom).toDouble(),
+            );
+        final previewPosition = clampPosition(
+          _dragPosition ?? corners[_corner]!,
         );
+        final preview = previewPosition & Size(previewW, previewH);
+
+        void selectCorner(_PreviewCorner corner) => setState(() {
+              _corner = corner;
+              _dragPosition = null;
+              _lastPointer = null;
+            });
+
+        void settlePreview() {
+          final position = _dragPosition;
+          if (position == null) return;
+          final nearest = Offset(
+            position.dx < (left + right) / 2 ? left : right,
+            position.dy < (top + bottom) / 2 ? top : bottom,
+          );
+          // In a degenerate layout preserve the side selected by the user.
+          final onLeft = left == right
+              ? _corner == _PreviewCorner.topLeft ||
+                  _corner == _PreviewCorner.bottomLeft
+              : nearest.dx == left;
+          final onTop = top == bottom
+              ? _corner == _PreviewCorner.topLeft ||
+                  _corner == _PreviewCorner.topRight
+              : nearest.dy == top;
+          selectCorner(
+            onLeft
+                ? (onTop ? _PreviewCorner.topLeft : _PreviewCorner.bottomLeft)
+                : (onTop
+                    ? _PreviewCorner.topRight
+                    : _PreviewCorner.bottomRight),
+          );
+        }
 
         Widget feed({required bool self, required Widget texture}) {
           final large = self ? selfFocused : !selfFocused;
           final rect = large ? full : preview;
           final radius = BorderRadius.circular(large ? 0 : 18);
-          final label = self ? 'Show yourself full screen'
+          final label = self
+              ? 'Show yourself full screen'
               : 'Show ${widget.partnerName} full screen';
-          final swap = !large && both ? () {
-            setState(() => _selfFocused = !_selfFocused);
-          } : null;
+          final swap = !large && both
+              ? () {
+                  setState(() => _selfFocused = !_selfFocused);
+                }
+              : null;
           final contents = Stack(
             fit: StackFit.expand,
             children: [
               IgnorePointer(child: texture),
               if (large && widget.dark)
-                const IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black54,
-                          Colors.transparent,
-                          Colors.transparent,
-                          Colors.black87,
-                        ],
-                        stops: [0, .24, .62, 1],
+                IgnorePointer(
+                  child: _CallHudFade(
+                    visible: widget.controlsVisible,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black54,
+                            Colors.transparent,
+                            Colors.transparent,
+                            Colors.black87,
+                          ],
+                          stops: [0, .24, .62, 1],
+                        ),
                       ),
                     ),
                   ),
@@ -393,38 +577,44 @@ class _CallVideoStageState extends State<_CallVideoStage> {
                   left: 4,
                   right: 4,
                   bottom: 4,
-                  child: Align(
-                    alignment: AlignmentDirectional.bottomStart,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .72),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 2,
+                  child: _CallHudFade(
+                    visible: widget.controlsVisible,
+                    child: Align(
+                      alignment: AlignmentDirectional.bottomStart,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: .72),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                self ? 'You' : widget.partnerName,
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  color: Colors.white, fontSize: 10,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  self ? 'You' : widget.partnerName,
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (swap != null) ...[
-                              const SizedBox(width: 3),
-                              const Icon(
-                                Icons.open_in_full_rounded,
-                                color: Colors.white, size: 10,
-                              ),
+                              if (swap != null) ...[
+                                const SizedBox(width: 3),
+                                const Icon(
+                                  Icons.open_in_full_rounded,
+                                  color: Colors.white,
+                                  size: 10,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -432,10 +622,14 @@ class _CallVideoStageState extends State<_CallVideoStage> {
                 ),
               Positioned.fill(
                 child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      border: large ? null : Border.all(color: Colors.white54),
+                  child: _CallHudFade(
+                    visible: widget.controlsVisible,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        border:
+                            large ? null : Border.all(color: Colors.white54),
+                      ),
                     ),
                   ),
                 ),
@@ -444,13 +638,65 @@ class _CallVideoStageState extends State<_CallVideoStage> {
               // layouts; the tap surface alone is activated for the preview.
               if (swap != null)
                 Positioned.fill(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Tooltip(
-                      message: label,
-                      child: InkWell(
-                        onTap: swap,
-                        child: Semantics(label: label),
+                  child: Builder(
+                    builder: (gestureContext) => Semantics(
+                      button: true,
+                      label: label,
+                      onTap: swap,
+                      customSemanticsActions: {
+                        const CustomSemanticsAction(
+                          label: 'Move to top left',
+                        ): () => selectCorner(_PreviewCorner.topLeft),
+                        const CustomSemanticsAction(
+                          label: 'Move to top right',
+                        ): () => selectCorner(_PreviewCorner.topRight),
+                        const CustomSemanticsAction(
+                          label: 'Move to bottom left',
+                        ): () => selectCorner(_PreviewCorner.bottomLeft),
+                        const CustomSemanticsAction(
+                          label: 'Move to bottom right',
+                        ): () => selectCorner(_PreviewCorner.bottomRight),
+                      },
+                      child: Tooltip(
+                        message: label,
+                        excludeFromSemantics: true,
+                        child: GestureDetector(
+                          key: const ValueKey('call-video-preview-drag'),
+                          excludeFromSemantics: true,
+                          behavior: HitTestBehavior.opaque,
+                          dragStartBehavior: DragStartBehavior.down,
+                          onTap: swap,
+                          onPanStart: (details) {
+                            // Start from the visible position if the previous
+                            // snap or focus swap is still animating.
+                            final stage = context.findRenderObject();
+                            final handle = gestureContext.findRenderObject();
+                            final actual =
+                                stage is RenderBox && handle is RenderBox
+                                    ? handle.localToGlobal(
+                                        Offset.zero,
+                                        ancestor: stage,
+                                      )
+                                    : preview.topLeft;
+                            setState(() {
+                              _dragPosition = clampPosition(actual);
+                              _lastPointer = details.globalPosition;
+                            });
+                          },
+                          onPanUpdate: (details) {
+                            final last = _lastPointer;
+                            final position = _dragPosition;
+                            if (last == null || position == null) return;
+                            setState(() {
+                              _dragPosition = clampPosition(
+                                position + details.globalPosition - last,
+                              );
+                              _lastPointer = details.globalPosition;
+                            });
+                          },
+                          onPanEnd: (_) => settlePreview(),
+                          onPanCancel: settlePreview,
+                        ),
                       ),
                     ),
                   ),
@@ -463,12 +709,10 @@ class _CallVideoStageState extends State<_CallVideoStage> {
             top: rect.top,
             width: rect.width,
             height: rect.height,
-            duration: duration,
+            duration:
+                !large && _dragPosition != null ? Duration.zero : duration,
             curve: Curves.easeInOutCubic,
-            child: ClipRRect(
-              borderRadius: radius,
-              child: contents,
-            ),
+            child: ClipRRect(borderRadius: radius, child: contents),
           );
         }
 
@@ -544,14 +788,15 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
           return const SizedBox.shrink();
         }
         final renderVideo = video && availableHeight >= 96;
-        final width = (renderVideo ? 160.0 : 206.0)
-            .clamp(0.0, availableWidth).toDouble();
-        final height = (renderVideo ? 112.0 : 58.0)
-            .clamp(0.0, availableHeight).toDouble();
+        final width =
+            (renderVideo ? 160.0 : 206.0).clamp(0.0, availableWidth).toDouble();
+        final height =
+            (renderVideo ? 112.0 : 58.0).clamp(0.0, availableHeight).toDouble();
         final rangeX = availableWidth - width;
         final rangeY = availableHeight - height;
         final shape = BorderRadius.circular(renderVideo ? 20 : 29);
-        final openLabel = widget.video ? 'Return to video call' : 'Return to call';
+        final openLabel =
+            widget.video ? 'Return to video call' : 'Return to call';
         final info = Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -586,7 +831,8 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
               width: width,
               height: height,
               duration: _dragging || reduceMotion
-                  ? Duration.zero : const Duration(milliseconds: 200),
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               child: GestureDetector(
                 key: const ValueKey('minimized-call-drag'),
@@ -597,25 +843,28 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                   // Recover the gesture delta consumed while the pan wins
                   // the arena and continue moving in safe normalized bounds.
                   _anchor = Offset(
-                    rangeX <= 0 ? _anchor.dx :
-                        (_anchor.dx + step.delta.dx / rangeX)
-                            .clamp(0.0, 1.0).toDouble(),
-                    rangeY <= 0 ? _anchor.dy :
-                        (_anchor.dy + step.delta.dy / rangeY)
-                            .clamp(0.0, 1.0).toDouble(),
+                    rangeX <= 0
+                        ? _anchor.dx
+                        : (_anchor.dx + step.delta.dx / rangeX)
+                            .clamp(0.0, 1.0)
+                            .toDouble(),
+                    rangeY <= 0
+                        ? _anchor.dy
+                        : (_anchor.dy + step.delta.dy / rangeY)
+                            .clamp(0.0, 1.0)
+                            .toDouble(),
                   );
                 }),
                 onPanEnd: (_) => _settle(),
                 onPanCancel: _settle,
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(begin: reduceMotion ? 1.0 : .88, end: 1.0),
-                  duration: reduceMotion ? Duration.zero
+                  duration: reduceMotion
+                      ? Duration.zero
                       : const Duration(milliseconds: 200),
                   curve: Curves.easeOutCubic,
-                  builder: (context, scale, child) => Transform.scale(
-                    scale: scale,
-                    child: child,
-                  ),
+                  builder: (context, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
                   child: Material(
                     color: c.glassSolid,
                     elevation: 6,
@@ -624,22 +873,25 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (renderVideo)
-                          IgnorePointer(child: widget.preview!),
+                        if (renderVideo) IgnorePointer(child: widget.preview!),
                         Positioned.fill(
                           child: Align(
                             alignment: Alignment.bottomCenter,
                             child: Container(
                               height: renderVideo ? 38 : height,
-                              color: renderVideo ? Colors.black.withValues(alpha: .74)
+                              color: renderVideo
+                                  ? Colors.black.withValues(alpha: .74)
                                   : null,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
                               child: Row(
                                 children: [
                                   if (!renderVideo && width >= 114) ...[
                                     AvatarBadge(
                                       name: widget.partnerName,
-                                      photoUrl: widget.photo, size: 34,
+                                      photoUrl: widget.photo,
+                                      size: 34,
                                     ),
                                     const SizedBox(width: 8),
                                   ],
@@ -647,7 +899,8 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                                   if (width >= 100)
                                     Icon(
                                       Icons.drag_indicator_rounded,
-                                      color: renderVideo ? Colors.white70 : c.ink2,
+                                      color:
+                                          renderVideo ? Colors.white70 : c.ink2,
                                     ),
                                 ],
                               ),
@@ -685,12 +938,13 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
 }
 
 class _CallAction extends StatelessWidget {
-  const _CallAction(
-      {required this.label,
-      required this.icon,
-      this.color,
-      this.foreground,
-      this.onPressed});
+  const _CallAction({
+    required this.label,
+    required this.icon,
+    this.color,
+    this.foreground,
+    this.onPressed,
+  });
   final String label;
   final IconData icon;
   final Color? color, foreground;
@@ -738,10 +992,14 @@ class _CallAction extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 4),
-          Text(label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 10, color: c.isDark ? Colors.white70 : c.ink2)),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 10,
+              color: c.isDark ? Colors.white70 : c.ink2,
+            ),
+          ),
         ],
       ),
     );

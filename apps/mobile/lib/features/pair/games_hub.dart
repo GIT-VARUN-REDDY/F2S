@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
+import '../../core/push_intent.dart';
 import '../../theme/pairzee_theme.dart';
 import 'chess_piece.dart';
 import 'game_score_panel.dart';
@@ -23,12 +24,14 @@ class _GamesHubState extends State<GamesHub> {
   bool _online = false;
   int _eventRevision = 0;
   String? _syncError;
+  String? _targetInviteId;
   StreamSubscription? _s1, _s2, _s3, _s4;
 
   @override
   void initState() {
     super.initState();
     _online = widget.appState.socketConnected;
+    _targetInviteId = widget.appState.focusedGameInviteId;
     widget.appState.addListener(_connectionChanged);
     _s1 = widget.appState.onGameState.listen((value) {
       if (!mounted) return;
@@ -48,19 +51,34 @@ class _GamesHubState extends State<GamesHub> {
     _s3 = widget.appState.onGameInvite.listen((value) {
       if (!mounted) return;
       _eventRevision++;
-      setState(() => _invite = value);
+      setState(() {
+        _loaded = true;
+        _syncError = null;
+        _session = null;
+        _invite = value;
+      });
     });
     _s4 = widget.appState.onGameInviteResolved.listen((_) {
       if (!mounted) return;
       _eventRevision++;
-      setState(() => _invite = null);
+      setState(() {
+        _loaded = true;
+        _syncError = null;
+        _invite = null;
+      });
     });
     unawaited(_sync());
   }
 
   void _connectionChanged() {
     final online = widget.appState.socketConnected;
-    if (!mounted || online == _online) return;
+    if (!mounted) return;
+    final targetInviteId = widget.appState.focusedGameInviteId;
+    if (targetInviteId != _targetInviteId) {
+      setState(() => _targetInviteId = targetInviteId);
+      if (online && _online && targetInviteId != null) unawaited(_sync());
+    }
+    if (online == _online) return;
     _eventRevision++;
     setState(() {
       _online = online;
@@ -134,7 +152,20 @@ class _GamesHubState extends State<GamesHub> {
   }
 
   void _sendInvite(String gameId) => unawaited(_action('game:invite', {'game': gameId}));
-  void _respondInvite(bool accept) => unawaited(_action('game:respond', {'accept': accept}));
+  void _respondInvite(bool accept) {
+    final inviteId = _invite?['inviteId'];
+    final focus = _targetInviteId;
+    if (focus != null &&
+        !PushIntent.isActiveGameInvite(focus, _invite, widget.appState.user!.id)) {
+      return;
+    }
+    // Old servers without an ID remain compatible for manually opened games.
+    widget.appState.setPairSubTab(0);
+    unawaited(_action('game:respond', {
+      'accept': accept,
+      if (inviteId is String) 'inviteId': inviteId,
+    }));
+  }
   void _move(Map<String, dynamic> move) => unawaited(_action('game:move', {'move': move}));
 
   @override
@@ -170,6 +201,22 @@ class _GamesHubState extends State<GamesHub> {
     }
     if (!_loaded) {
       return const Center(child: Padding(padding: EdgeInsets.all(32), child: PairzeeDotLoader(label: 'Loading games')));
+    }
+
+    if (_targetInviteId case final target?) {
+      if (!PushIntent.isActiveGameInvite(target, _invite, meId)) {
+        return LiquidGlassCard(
+          child: Column(
+            children: [
+              const Text('This game invite is no longer available.'),
+              TextButton(
+                onPressed: () => widget.appState.setPairSubTab(0),
+                child: const Text('Back to Games'),
+              ),
+            ],
+          ),
+        );
+      }
     }
 
     if (_session != null) {

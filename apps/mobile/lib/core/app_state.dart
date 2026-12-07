@@ -52,6 +52,9 @@ class AppState extends ChangeNotifier {
   PushIntent? _pendingPush;
   bool _pushChatRequested = false;
   bool _pushNotificationsRequested = false;
+  bool notificationsSheetOpen = false;
+  String? focusedPairRequestId;
+  String? focusedGameInviteId;
 
   bool get pushChatRequested => _pushChatRequested;
   bool get pushNotificationsRequested => _pushNotificationsRequested;
@@ -316,11 +319,16 @@ class AppState extends ChangeNotifier {
     final accountId = account?.id;
     if (accountId == null || !ApiClient.hasSession) return;
     final generation = _socketGeneration;
-    await NativeCallBridge.syncScope(accountId, account?.pairId);
-    if (user?.id != accountId || generation != _socketGeneration) return;
+    final pairId = account?.pairId;
+    bool stillCurrent() =>
+        user?.id == accountId &&
+        user?.pairId == pairId &&
+        _socketGeneration == generation;
+    await NativeCallBridge.syncScope(accountId, pairId);
+    if (!stillCurrent()) return;
     await PushService.syncTokenWithApi(
-      scope: '$accountId:$generation',
-      stillCurrent: () => user?.id == accountId && _socketGeneration == generation,
+      scope: '$accountId:$generation:${pairId ?? ""}',
+      stillCurrent: stillCurrent,
     );
   }
 
@@ -332,6 +340,8 @@ class AppState extends ChangeNotifier {
     _pendingPush = null;
     _pushChatRequested = false;
     _pushNotificationsRequested = false;
+    focusedPairRequestId = null;
+    focusedGameInviteId = null;
   }
 
   Future<void> _discardExpiredSession() async {
@@ -378,7 +388,8 @@ class AppState extends ChangeNotifier {
   void _applyPair(PairDto? next, {bool openPair = false}) {
     final current = user;
     if (current == null) return;
-    final changed = current.pairId != next?.id || pair?.id != next?.id;
+    final pushScopeChanged = current.pairId != next?.id;
+    final changed = pushScopeChanged || pair?.id != next?.id;
     if (changed) {
       _resetChatCache();
       unreadChat = 0;
@@ -389,6 +400,8 @@ class AppState extends ChangeNotifier {
     }
     pair = next;
     user = current.withPairId(next?.id);
+    // A newly paired phone must be reachable without reopening the app.
+    if (pushScopeChanged) unawaited(_syncPushForCurrentAccount());
     if (openPair) activeTab = next == null ? 0 : 1;
     _applyPendingPush();
     pairRefreshing = false;
@@ -496,6 +509,7 @@ class AppState extends ChangeNotifier {
   void setTab(int idx) {
     final changed = activeTab != idx;
     activeTab = idx;
+    if (idx != 1) focusedGameInviteId = null;
     notifyListeners();
     if (changed && user != null) {
       unawaited(ApiClient.recordActivity(currentRouteLabel).catchError((_) {}));
@@ -504,6 +518,7 @@ class AppState extends ChangeNotifier {
 
   void setPairSubTab(int idx) {
     pairSubTab = idx;
+    focusedGameInviteId = null;
     notifyListeners();
   }
 
@@ -604,7 +619,8 @@ class AppState extends ChangeNotifier {
       _pendingPush = null;
       return false;
     }
-    if (intent.destination == PushDestination.chat && account.pairId != null &&
+    if ((intent.destination == PushDestination.chat ||
+         intent.destination == PushDestination.games) && account.pairId != null &&
         pair?.id != account.pairId) {
       return false;
     }
@@ -620,12 +636,15 @@ class AppState extends ChangeNotifier {
         activeTab = 1;
         _pushChatRequested = pair != null && !chatSheetOpen;
       case PushDestination.games:
+        focusedGameInviteId = intent.gameInviteId;
         activeTab = 1;
         pairSubTab = 0;
       case PushDestination.profile:
         activeTab = 2;
       case PushDestination.notifications:
-        _pushNotificationsRequested = true;
+        focusedPairRequestId = intent.requestId;
+        _pushNotificationsRequested = !notificationsSheetOpen;
+        if (notificationsSheetOpen) unawaited(loadNotifications());
     }
     return true;
   }
@@ -782,10 +801,13 @@ class AppState extends ChangeNotifier {
 
       s.on('notification:new', (raw) {
         if (socket == s && raw is Map<String, dynamic>) {
-          _notificationRevision++;
           final n = NotificationDto.fromJson(raw);
+          if (notifications.any((row) => row.id == n.id)) return;
+          _notificationRevision++;
+          notificationsLoading = false;
+          notificationsLoadFailed = false;
           notifications = [n, ...notifications];
-          unreadNotifs += 1;
+          if (n.isUnread) unreadNotifs += 1;
           notifyListeners();
 
           // In Firebase builds the same event arrives through FCM.
@@ -796,7 +818,12 @@ class AppState extends ChangeNotifier {
                 title: '$actorName wants to pair with you',
                 body: (n.data['message'] as String?) ?? 'Tap to respond.',
                 channelId: 'pair_requests',
-                payload: const {'url': '/discover'},
+                payload: {
+                  'url': '/discover',
+                  'type': 'pair_request',
+                  'requestId': n.data['requestId'],
+                  'recipientId': user?.id,
+                },
               ));
             } else if (n.type == 'reaction') {
               final isHeart = n.data['reaction'] == 'heart';

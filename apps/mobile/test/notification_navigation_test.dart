@@ -1,0 +1,117 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pairzee/core/app_state.dart';
+import 'package:pairzee/core/models.dart';
+import 'package:pairzee/features/notifications/notifications_sheet.dart';
+import 'package:pairzee/theme/pairzee_theme.dart';
+
+class _Routes extends NavigatorObserver {
+  int openedSheets = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute<dynamic>) openedSheets++;
+  }
+}
+
+void main() {
+  testWidgets('notification sheet opens once and taps route the exact invite', (
+    tester,
+  ) async {
+    final createdAt = DateTime.now().toIso8601String();
+    final items = [
+      NotificationDto(
+        id: 'later',
+        type: 'reaction',
+        readAt: null,
+        createdAt: createdAt,
+        actor: const {'name': 'Kai'},
+        data: const {'reaction': 'heart'},
+      ),
+      NotificationDto(
+        id: 'pair-notice',
+        type: 'pair_request',
+        readAt: null,
+        createdAt: createdAt,
+        actor: const {'name': 'Asha'},
+        data: const {'requestId': 'request-a', 'message': 'Evening games?'},
+      ),
+      NotificationDto(
+        id: 'game-notice',
+        type: 'game_invite',
+        readAt: null,
+        createdAt: createdAt,
+        actor: const {'name': 'Zoya'},
+        data: {
+          'inviteId': 'invite-b',
+          'game': 'chess',
+          'pairId': 'pair-1',
+          'expiresAt': DateTime.now()
+              .add(const Duration(minutes: 2))
+              .millisecondsSinceEpoch,
+        },
+      ),
+    ];
+    final app =
+        AppState(
+            loadCurrentNotifications: () async =>
+                (items: items, unread: items.length),
+          )
+          ..booted = true
+          ..user = UserMe.fromJson({
+            'id': 'me',
+            'onboarded': true,
+            'pairId': 'pair-1',
+          })
+          ..pair = PairDto.fromJson({
+            'id': 'pair-1',
+            'partner': {'id': 'z', 'name': 'Zoya'},
+          }, 'me');
+    addTearDown(app.dispose);
+    final observer = _Routes();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildPairzeeTheme(Brightness.light),
+        navigatorObservers: [observer],
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () {
+                app.handleNotificationRoute('/discover', const {
+                  'type': 'pair_request',
+                  'requestId': 'request-a',
+                  'recipientId': 'me',
+                });
+                expect(app.takePushNotificationsRequest(), isTrue);
+                for (var i = 0; i < 4; i++) {
+                  unawaited(showNotificationsSheet(context, app));
+                }
+              },
+              child: const Text('Open notices'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open notices'));
+    await tester.pumpAndSettle();
+    expect(observer.openedSheets, 1);
+    expect(find.text('Asha asked to pair with you'), findsOneWidget);
+    expect(find.text('“Evening games?”'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Asha asked to pair with you')).dy,
+      lessThan(tester.getTopLeft(find.text('Kai sent you a heart ❤️')).dy),
+    );
+    final inviteTitle = find.text('Zoya invited you to Chess');
+    await tester.scrollUntilVisible(inviteTitle, 110);
+    await tester.tap(inviteTitle);
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications'), findsNothing);
+    expect(observer.openedSheets, 1);
+    expect(app.activeTab, 1);
+    expect(app.pairSubTab, 0);
+    expect(app.focusedGameInviteId, 'invite-b');
+  });
+}
