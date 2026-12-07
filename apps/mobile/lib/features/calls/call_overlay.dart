@@ -651,20 +651,27 @@ class CallOverlayState extends State<CallOverlay> {
         : DateTime.now().difference(_connectedAt!).inSeconds;
     final timer =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final partnerPhoto = partner?.photos.firstOrNull?.thumb;
+    final remoteVideo = _video &&
+            _partnerCamera &&
+            _remoteStream != null &&
+            _remoteRenderer != null
+        ? RTCVideoView(
+            _remoteRenderer!,
+            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+          )
+        : null;
     if (_minimized) {
-      return Positioned(
-        top: MediaQuery.paddingOf(context).top + 8,
-        right: 12,
-        left: 12,
-        child: Align(
-          alignment: Alignment.topRight,
-          child: FilledButton.icon(
-            onPressed: () => setState(() => _minimized = false),
-            icon: const Icon(Icons.call_rounded),
-            label: Text(_phase == PairzeeCallPhase.reconnecting
-                ? 'Reconnecting…'
-                : 'Return to call  $timer'),
-          ),
+      return Positioned.fill(
+        child: PairzeeMinimizedCall(
+          partnerName: name,
+          photo: partnerPhoto,
+          video: _video,
+          status: _phase == PairzeeCallPhase.reconnecting
+              ? 'Reconnecting…'
+              : timer,
+          preview: remoteVideo,
+          onRestore: () => setState(() => _minimized = false),
         ),
       );
     }
@@ -672,20 +679,14 @@ class CallOverlayState extends State<CallOverlay> {
       child: PairzeeCallScreen(
         phase: _phase,
         partnerName: name,
-        photo: partner?.photos.firstOrNull?.thumb,
+        photo: partnerPhoto,
         video: _video,
         elapsed: timer,
         remoteAudioStats: _partnerMic ? _remoteAudioStats : null,
         micOn: _mic,
         cameraOn: _camera,
         speakerOn: _speaker,
-        remoteVideo: _video &&
-                _partnerCamera &&
-                _remoteStream != null &&
-                _remoteRenderer != null
-            ? RTCVideoView(_remoteRenderer!,
-                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
-            : null,
+        remoteVideo: remoteVideo,
         localVideo: _localRenderer == null
             ? null
             : RTCVideoView(_localRenderer!,
