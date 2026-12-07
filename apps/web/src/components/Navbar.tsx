@@ -22,7 +22,7 @@ export function Navbar() {
         <span className="nav__spacer" />
         <div className="nav__actions">
           <ThemeToggle />
-          <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--primary btn--sm">Android beta</a>
+          <a href={APK_URL} download="pairzee.apk" className="btn btn--primary btn--sm">Android app</a>
         </div>
       </div>
     </header>

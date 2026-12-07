@@ -25,8 +25,8 @@ export function Footer() {
                 <Link to="/#faq">FAQ</Link>
               </li>
               <li>
-                <a href={APK_URL} target="_blank" rel="noopener noreferrer">
-                  Android beta (.apk)
+                <a href={APK_URL} download="pairzee.apk">
+                  Android app (.apk)
                 </a>
               </li>
             </ul>

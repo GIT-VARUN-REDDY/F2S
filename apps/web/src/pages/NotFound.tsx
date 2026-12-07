@@ -11,7 +11,7 @@ export default function NotFound({ androidOnly = false }: { androidOnly?: boolea
         <h1 style={{ fontSize: 'var(--fs-2xl)' }}>{androidOnly ? 'Pairzee is now Android only' : 'This thread goes nowhere'}</h1>
         <p>{androidOnly ? 'Sign in, verify your email with the code from your inbox, or use your existing account in the Android app.' : 'The page you are looking for does not exist or has moved.'}</p>
         {androidOnly
-          ? <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--primary btn--lg">Download Android beta (.apk)</a>
+          ? <a href={APK_URL} download="pairzee.apk" className="btn btn--primary btn--lg">Download Android app (.apk)</a>
           : <Link to="/" className="btn btn--primary btn--lg">Back to Pairzee</Link>}
       </div>
     </div>

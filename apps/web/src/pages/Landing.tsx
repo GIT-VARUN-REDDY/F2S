@@ -65,7 +65,7 @@ const GROUPS: FeatureGroup[] = [
       { icon: 'moon', title: 'Do Not Disturb', text: 'Silence sounds and notifications without leaving.' },
       { icon: 'lock', title: 'Private by default', text: 'Only the two of you can open your Pair Space.' },
       { icon: 'sun', title: 'Light and dark themes', text: 'Pick whichever is easier on your eyes.' },
-      { icon: 'external', title: 'Install it, get pinged', text: 'Install the Android beta and choose which notifications you allow in Android settings.' },
+      { icon: 'external', title: 'Install it, get pinged', text: 'Install the Android app and choose which notifications you allow in Android settings.' },
       { icon: 'trash', title: 'Delete any time', text: 'Remove your account and profile from Settings whenever you like.' },
     ],
   },
@@ -101,7 +101,7 @@ const FAQ = [
   },
   {
     q: 'Do calls and games work on my phone?',
-    a: 'Pairzee is available as an Android beta. Download the APK to find your pair, play games and call in the app. This site hosts the download and help pages.',
+    a: 'Pairzee is available as an Android app. Download the APK to find your pair, play games and call in the app. This site hosts the download and help pages.',
   },
 ];
 
@@ -137,12 +137,11 @@ export default function Landing() {
             <div className="hero__cta">
               <a
                 href={APK_URL}
-                target="_blank"
-                rel="noopener noreferrer"
+                download="pairzee.apk"
                 className="btn btn--primary btn--lg"
               >
                 <Icon name="download" />
-                Download Android beta (.apk)
+                Download Android app (.apk)
               </a>
             </div>
             <p className="hero__note">Android only. Free to join in the app. Ages 18+.</p>
@@ -224,9 +223,9 @@ export default function Landing() {
             <h2 id="cta-title">Your pair is out there.</h2>
             <p>Download Pairzee for Android to create your profile and meet someone ready to pair.</p>
             <div className="cta__actions">
-              <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--primary btn--lg">
+              <a href={APK_URL} download="pairzee.apk" className="btn btn--primary btn--lg">
                 <Icon name="download" />
-                Get the Android beta
+                Get the Android app
               </a>
             </div>
           </div>

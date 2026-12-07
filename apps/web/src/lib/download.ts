@@ -1,2 +1,3 @@
+// Stable website release. Verify the official APK asset before deploying this link.
 export const APK_URL =
-  import.meta.env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.4';
+  'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/v1.0.2/pairzee.apk';
