@@ -197,6 +197,41 @@ test('production queue and push: closed recipient, stale socket, retries, encryp
     assert.doesNotMatch(JSON.stringify(preview.data), /Connected fixture|Private quoted text/);
     assert.doesNotMatch(JSON.stringify(preview), /Private quoted text/);
     assert.equal(outbound.some((entry) => entry.data.eventId === connected.message.id && entry.token === otherToken), false);
+    const nextId = connected.message.id;
+    const startTyping = event(a, 'chat:typing');
+    b.emit('chat:typing', {typing: true});
+    assert.deepEqual(await startTyping, {userId: ids[1], pairId: pairA.id, typing: true});
+    const stopTyping = event(a, 'chat:typing');
+    b.emit('chat:typing', {typing: false});
+    assert.equal((await stopTyping).typing, false);
+
+    const invalidReceipts: unknown[] = [];
+    const invalid = (receipt: unknown) => invalidReceipts.push(receipt);
+    b.on('chat:read', invalid);
+    a.emit('chat:read', {upTo: nextId}); // Cannot mark one's own message seen.
+    await sleep(40);
+    b.off('chat:read', invalid);
+    assert.deepEqual(invalidReceipts, []);
+    assert.equal((await request(0, '/chat/messages')).items[0].readAt, null);
+    const read = event(a, 'chat:read', (payload) => payload.upTo === nextId);
+    b.emit('chat:read', {upTo: nextId});
+    const receipt = await read;
+    assert.equal(receipt.userId, ids[1]);
+    assert.equal(receipt.pairId, pairA.id);
+    const readPage = await request(0, '/chat/messages');
+    assert.equal(readPage.items.length, 2);
+    assert.ok(readPage.items.every((item: any) => item.readAt === receipt.at));
+    const repeated = event(a, 'chat:read');
+    b.emit('chat:read', {upTo: nextId});
+    assert.equal((await repeated).at, receipt.at);
+
+    for (const [emoji, reaction] of [['👍', '👍'], ['🔥', '🔥'], ['🔥', null]]) {
+      const echo = event(a, 'chat:message:react', (payload) => payload.id === nextId);
+      b.emit('chat:react', {id: nextId, emoji});
+      assert.deepEqual(await echo, {id: nextId, userId: ids[1], pairId: pairA.id, emoji, reaction});
+      const updated = (await request(0, '/chat/messages')).items.find((row: any) => row.id === nextId);
+      assert.deepEqual(updated.reactions, reaction ? {[reaction]: [ids[1]]} : {});
+    }
     a.emit('chat:delete',{id:connected.message.id});
     for (let i=0; i<80 && (await request(1,'/chat/messages')).items.length !== 1; i++) await sleep(25);
     const id = accepted.data.id;

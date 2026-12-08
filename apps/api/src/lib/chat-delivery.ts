@@ -19,6 +19,9 @@ interface Delivery {
   message?: MessageDTO;
   sealed?: string;
   removed: boolean;
+  readAt?: Date;
+  /** Account IDs only; the bounded reaction set contains no message text. */
+  reactionBy?: Record<string, string>;
 }
 
 const queue = new Schema<Delivery>({
@@ -29,6 +32,8 @@ const queue = new Schema<Delivery>({
   message: {type: Schema.Types.Mixed},
   sealed: {type: String},
   removed: {type: Boolean, default: false},
+  readAt: {type: Date},
+  reactionBy: {type: Schema.Types.Mixed},
 }, { collection: 'chat_delivery_preview' });
 queue.index({expiresAt: 1}, {expireAfterSeconds: 0});
 queue.index({pairId: 1, senderId: 1, clientId: 1}, {unique: true});
@@ -51,7 +56,7 @@ function seal(dto: MessageDTO) {
   return { sealed: Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64') };
 }
 
-function open(row: Pick<Delivery, '_id' | 'pairId' | 'sealed' | 'message'>): MessageDTO | undefined {
+function openPayload(row: Pick<Delivery, '_id' | 'pairId' | 'sealed' | 'message'>): MessageDTO | undefined {
   if (!env.CHAT_OFFLINE_DELIVERY) return row.message;
   if (!row.sealed) return;
   try {
@@ -67,6 +72,82 @@ function open(row: Pick<Delivery, '_id' | 'pairId' | 'sealed' | 'message'>): Mes
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Live-only mode does not create a mailbox or store content. Keep a small,
+// bounded record of recent IDs so those events can still be authorized.
+const liveActions = new Map<string, {
+  pairId: string;
+  senderId: string;
+  expiresAt: number;
+  reactionBy: Record<string, string>;
+  readAt?: string;
+}>();
+function rememberLive(dto: MessageDTO, senderId: string) {
+  if (liveActions.size >= 4096) {
+    const oldest = liveActions.keys().next().value;
+    if (oldest) liveActions.delete(oldest);
+  }
+  liveActions.set(dto.id, {
+    pairId: dto.pairId, senderId, expiresAt: Date.now() + DAY_MS, reactionBy: {},
+  });
+}
+function liveRow(pairId: string, id: string) {
+  const row = liveActions.get(id);
+  if (!row || row.pairId !== pairId || row.expiresAt <= Date.now()) return;
+  return row;
+}
+
+function open(row: Pick<Delivery, '_id' | 'pairId' | 'sealed' | 'message' | 'readAt' | 'reactionBy'>): MessageDTO | undefined {
+  const dto = openPayload(row);
+  if (!dto) return;
+  const reactions: Record<string, string[]> = {};
+  for (const [userId, reaction] of Object.entries(row.reactionBy ?? {})) {
+    (reactions[reaction] ??= []).push(userId);
+  }
+  return {...dto, readAt: row.readAt?.toISOString() ?? dto.readAt, reactions};
+}
+
+const objectId = /^[a-f0-9]{24}$/i;
+export const chatReactions = new Set(['❤️', '👍', '😂', '😮', '😢', '🔥', '👏', '🎉', '😍', '💯', '👎', '🙏']);
+
+export async function markChatRead(pairId: string, senderId: string, id: string) {
+  if (!objectId.test(id)) return;
+  const now = new Date();
+  const live = liveRow(pairId, id);
+  if (live?.senderId === senderId) {
+    live.readAt ??= now.toISOString();
+    return live.readAt;
+  }
+  if (!offlineEnabled) return;
+  const filter = {pairId, senderId, removed: false, expiresAt: {$gt: now}};
+  const message = await ChatDelivery.findOne({...filter, _id: id}).select('readAt').lean();
+  if (!message) return;
+  // A receipt is cumulative, but only for this partner's active, earlier messages.
+  await ChatDelivery.updateMany({...filter, _id: {$lte: message._id}, readAt: null}, {$set: {readAt: now}});
+  return (message.readAt ?? now).toISOString();
+}
+
+export async function reactToChat(pairId: string, userId: string, id: string, emoji: string) {
+  if (!objectId.test(id) || !objectId.test(userId) || !chatReactions.has(emoji)) return;
+  const live = liveRow(pairId, id);
+  if (live) {
+    if (live.reactionBy[userId] === emoji) {
+      delete live.reactionBy[userId];
+      return {reaction: null};
+    }
+    live.reactionBy[userId] = emoji;
+    return {reaction: emoji};
+  }
+  if (!offlineEnabled) return;
+  const key = `reactionBy.${userId}`;
+  const after = await ChatDelivery.findOneAndUpdate(
+    {_id: id, pairId, removed: false, expiresAt: {$gt: new Date()}},
+    [{$set: {[key]: {$cond: [{$eq: [`$${key}`, emoji]}, '$$REMOVE', emoji]}}}],
+    {new: true, projection: {reactionBy: 1}},
+  ).lean();
+  if (!after) return;
+  return {reaction: after.reactionBy?.[userId] ?? null};
+}
 
 let offlineIndexes: Promise<unknown> | undefined;
 export async function ensureOfflineChatIndexes() {
@@ -89,7 +170,9 @@ export async function activeChatPartner(pairId: string, senderId: string): Promi
 export async function prepareChat(pairId: string, senderId: string, partnerId: string, payload: ChatSendPayload) {
   if (!env.CHAT_OFFLINE_DELIVERY && (!env.CHAT_DELIVERY_PREVIEW || payload.kind !== 'text')) {
     if (!(await isUserOnline(partnerId))) throw conflict('Your partner is offline. This message was not sent.', 'PARTNER_OFFLINE');
-    return { dto: buildChatMessageDTO(pairId, senderId, payload), fresh: true };
+    const dto = buildChatMessageDTO(pairId, senderId, payload);
+    rememberLive(dto, senderId);
+    return { dto, fresh: true };
   }
 
   if (!payload.clientId && env.CHAT_DELIVERY_PREVIEW) {
@@ -152,6 +235,9 @@ export async function previewChatPage(pairId: string, limit: number, before?: st
 
 /** Stored messages can only be changed by their sender. Other messages are live-only. */
 export async function mutateQueuedText(pairId: string, senderId: string, id: string, text?: string, editedAt?: string) {
+  const live = liveRow(pairId, id);
+  if (live && live.senderId !== senderId) return false;
+  if (live && text === undefined) liveActions.delete(id);
   if (!offlineEnabled || !Types.ObjectId.isValid(id)) return true;
   const row = await ChatDelivery.findOne({_id: id, pairId}).lean();
   if (!row) return true;
@@ -161,13 +247,14 @@ export async function mutateQueuedText(pairId: string, senderId: string, id: str
     const result = await ChatDelivery.updateOne(filter, {$unset: {message: 1, sealed: 1}, $set: {removed: true}});
     return result.matchedCount === 1;
   }
-  const message = open(row);
+  const message = openPayload(row);
   if (!message || message.kind !== 'text') return false;
   const result = await ChatDelivery.updateOne(filter, {$set: seal({...message, text, editedAt})});
   return result.matchedCount === 1;
 }
 
 export async function clearPreviewChat(pairId: string) {
+  for (const [id, row] of liveActions) if (row.pairId === pairId) liveActions.delete(id);
   // Clear former production rows even when the flag has since been disabled.
   await OfflineChatDelivery.deleteMany({pairId});
   if (env.CHAT_DELIVERY_PREVIEW) await PreviewChatDelivery.deleteMany({pairId});

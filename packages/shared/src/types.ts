@@ -281,9 +281,9 @@ export interface ServerToClientEvents {
   'chat:message:update': (m: MessageDTO) => void;
   'chat:message:patch': (p: { id: string; senderId: string; text: string; editedAt: string }) => void;
   'chat:message:delete': (p: { id: string; senderId: string }) => void;
-  'chat:message:react': (p: { id: string; userId: string; emoji: string }) => void;
-  'chat:typing': (p: { userId: string; typing: boolean }) => void;
-  'chat:read': (p: { userId: string; upTo: string; at: string }) => void;
+  'chat:message:react': (p: { id: string; userId: string; emoji: string; reaction?: string | null; pairId?: string }) => void;
+  'chat:typing': (p: { userId: string; typing: boolean; pairId?: string }) => void;
+  'chat:read': (p: { userId: string; upTo: string; at: string; pairId?: string }) => void;
 
   'call:incoming': (p: { mode: CallMode; from: string; callId?: string }) => void;
   'call:accepted': () => void;

@@ -1,6 +1,6 @@
 import { chatSendSchema } from '@f2s/shared';
 import { isObjectId } from '../lib/ids';
-import { alertQueuedChat, prepareChat, mutateQueuedText } from '../lib/chat-delivery';
+import { alertQueuedChat, prepareChat, markChatRead, mutateQueuedText, reactToChat } from '../lib/chat-delivery';
 import { AppError } from '../lib/errors';
 import { ownsPublicId } from '../lib/uploads';
 import { emitToPair } from './bus';
@@ -10,11 +10,15 @@ import { fail, guarded, succeed } from './util';
 
 const sendLimiter = createLimiter(3, 10);
 const actionLimiter = createLimiter(10, 20);
+const typingLimiter = createLimiter(4, 8);
+const readLimiter = createLimiter(8, 12);
 
 export function registerChat(socket: PairzeeSocket) {
   socket.on('disconnect', () => {
     sendLimiter.drop(socket.id);
     actionLimiter.drop(socket.id);
+    typingLimiter.drop(socket.id);
+    readLimiter.drop(socket.id);
   });
 
   socket.on(
@@ -53,18 +57,22 @@ export function registerChat(socket: PairzeeSocket) {
   socket.on(
     'chat:typing',
     guarded('chat:typing', async (p: { typing?: unknown }) => {
+      if (typeof p?.typing !== 'boolean' || !typingLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
-      if (!ctx || typeof p?.typing !== 'boolean') return;
-      socket.to(pairRoom(ctx.pairId)).emit('chat:typing', { userId: ctx.userId, typing: p.typing });
+      if (!ctx) return;
+      socket.to(pairRoom(ctx.pairId)).emit('chat:typing', { userId: ctx.userId, pairId: ctx.pairId, typing: p.typing });
     }),
   );
 
   socket.on(
     'chat:read',
     guarded('chat:read', async (p: { upTo?: unknown }) => {
+      if (!isObjectId(p?.upTo) || !readLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
-      if (!ctx || !isObjectId(p?.upTo)) return;
-      socket.to(pairRoom(ctx.pairId)).emit('chat:read', { userId: ctx.userId, upTo: p.upTo, at: new Date().toISOString() });
+      if (!ctx) return;
+      const at = await markChatRead(ctx.pairId, ctx.partnerId, p.upTo);
+      if (!at) return;
+      socket.to(pairRoom(ctx.pairId)).emit('chat:read', { userId: ctx.userId, pairId: ctx.pairId, upTo: p.upTo, at });
     }),
   );
 
@@ -105,8 +113,11 @@ export function registerChat(socket: PairzeeSocket) {
       const ctx = await pairCtx(socket);
       if (!ctx || typeof p?.id !== 'string' || typeof p?.emoji !== 'string') return;
       const emoji = p.emoji.trim();
-      if (!emoji || emoji.length > 16) return;
-      emitToPair(ctx.pairId, 'chat:message:react', { id: p.id, userId: ctx.userId, emoji });
+      const result = await reactToChat(ctx.pairId, ctx.userId, p.id, emoji);
+      if (!result) return;
+      emitToPair(ctx.pairId, 'chat:message:react', {
+        id: p.id, userId: ctx.userId, pairId: ctx.pairId, emoji, ...result,
+      });
     }),
   );
 }
