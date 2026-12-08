@@ -156,6 +156,7 @@ test('chat text is normalized and included only on enrolled Android notification
   const rendered = fcmDeviceMessage('intended-user', capable, payload, now, false, body);
   assert.ok(rendered && 'notification' in rendered);
   assert.equal(rendered.notification.body, payload.body);
+  assert.ok('body' in rendered.android.notification);
   assert.equal(rendered.android.notification.body, body);
   assert.equal(rendered.android.notification.visibility, 'PRIVATE');
   assert.equal(rendered.android.notification.tag, 'chat:xyz');
