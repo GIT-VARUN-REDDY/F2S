@@ -68,10 +68,7 @@ class ActiveCallService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
-        val end = PendingIntent.getService(
-            this, id, Intent(this, ActiveCallService::class.java).setAction(END).putExtra(ID, id),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val end = endIntent(this, id)
         builder.setSmallIcon(R.drawable.ic_pairzee_notification)
             .setContentTitle(if (video) "Pairzee video call in progress" else "Pairzee voice call in progress")
             .setContentText("Tap to return to the call")
@@ -104,6 +101,11 @@ class ActiveCallService : Service() {
     }
 
     companion object {
+        internal fun endIntent(context: android.content.Context, id: Int): PendingIntent =
+            PendingIntent.getService(
+                context, id, Intent(context, ActiveCallService::class.java).setAction(END).putExtra(ID, id),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
         const val ID = "active_call_id"
         private const val END = "app.pairzee.pairzee.ACTIVE_CALL_END"
         private const val NOTIFICATION_ID = 402

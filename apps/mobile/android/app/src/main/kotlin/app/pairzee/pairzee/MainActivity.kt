@@ -1,13 +1,18 @@
 package app.pairzee.pairzee
 
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Debug
 import android.provider.Settings
+import android.util.Rational
 import android.view.WindowManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -18,6 +23,7 @@ import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     private val channelName = "app.pairzee/security"
+    private var pipCallId: Int? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -46,6 +52,7 @@ class MainActivity : FlutterActivity() {
                         } else {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         }
+                        updateCallPictureInPicture(ActiveCallHost.startedId(this))
                     }
                     result.success(true)
                 }
@@ -104,6 +111,68 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun supportsCallPictureInPicture(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    // Eligibility is granted by the running call service, not by a UI tap or
+    // incoming ring. A secure screen must not appear above other apps.
+    internal fun updateCallPictureInPicture(id: Int?) {
+        if (!supportsCallPictureInPicture()) return
+        val secure = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        pipCallId = id?.takeUnless { secure }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                setPictureInPictureParams(callPictureInPictureParams())
+            } catch (_: RuntimeException) {
+                // The OS or user's settings may disallow PiP.
+            }
+        }
+        if (pipCallId == null && isInPictureInPictureMode) {
+            // Android has no exit-PiP API. Close this floating activity rather
+            // than display Pair Space or another private screen after hangup.
+            finish()
+        }
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.O)
+    private fun callPictureInPictureParams(): PictureInPictureParams {
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(3, 4))
+        pipCallId?.let { id ->
+            val icon = Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel)
+            params.setActions(listOf(
+                RemoteAction(icon, "End call", "End Pairzee call", ActiveCallService.endIntent(this, id)),
+            ))
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            params.setAutoEnterEnabled(pipCallId != null)
+        }
+        return params.build()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in 26..30 && supportsCallPictureInPicture() &&
+            pipCallId != null && !isInPictureInPictureMode && !isFinishing
+        ) {
+            try {
+                enterPictureInPictureMode(callPictureInPictureParams())
+            } catch (_: RuntimeException) {
+                // Leave the existing ongoing call notification as fallback.
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(inPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig)
+        if (inPictureInPictureMode && pipCallId == null) {
+            finish()
+            return
+        }
+        ActiveCallHost.pictureInPictureChanged(this, inPictureInPictureMode)
     }
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? =

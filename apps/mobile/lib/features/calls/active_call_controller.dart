@@ -19,6 +19,8 @@ class ActiveCallController {
   int? _lease;
   bool _listening = false;
   VoidCallback? _onEnd;
+  final _pictureInPicture = ValueNotifier(false);
+  ValueListenable<bool> get pictureInPicture => _pictureInPicture;
 
   Future<bool> start({required bool video, required VoidCallback onEnd}) async {
     if (!_available) return false;
@@ -46,12 +48,19 @@ class ActiveCallController {
     if (!started) {
       _lease = null;
       _onEnd = null;
+      _pictureInPicture.value = false;
     }
     return started;
   }
 
   Future<void> _onNativeEvent(MethodCall call) async {
     final args = call.arguments;
+    if (call.method == 'pictureInPictureChanged') {
+      if (args is Map && _lease != null && args['id'] == _lease) {
+        _pictureInPicture.value = args['active'] == true;
+      }
+      return;
+    }
     if ((call.method == 'hangUp' || call.method == 'serviceLost') &&
         args is Map &&
         _lease != null &&
@@ -66,6 +75,7 @@ class ActiveCallController {
     final id = _lease;
     _lease = null;
     _onEnd = null;
+    _pictureInPicture.value = false;
     if (id != null) unawaited(_stopNative(id));
   }
 
@@ -85,5 +95,6 @@ class ActiveCallController {
       _channel.setMethodCallHandler(null);
       _listening = false;
     }
+    _pictureInPicture.dispose();
   }
 }
