@@ -17,6 +17,7 @@ class ActiveCallController {
   final MethodChannel _channel;
   final bool _available;
   int? _lease;
+  bool _disposed = false;
   bool _listening = false;
   VoidCallback? _onEnd;
   final _pictureInPicture = ValueNotifier(false);
@@ -25,6 +26,7 @@ class ActiveCallController {
   Future<bool> start({required bool video, required VoidCallback onEnd}) async {
     if (!_available) return false;
     stop();
+    _pictureInPicture.value = false;
     if (!_listening) {
       _channel.setMethodCallHandler(_onNativeEvent);
       _listening = true;
@@ -75,8 +77,11 @@ class ActiveCallController {
     final id = _lease;
     _lease = null;
     _onEnd = null;
-    _pictureInPicture.value = false;
-    if (id != null) unawaited(_stopNative(id));
+    if (id != null) {
+      unawaited(_stopNative(id).whenComplete(() {
+        if (!_disposed && _lease == null) _pictureInPicture.value = false;
+      }));
+    }
   }
 
   Future<void> _stopNative(int id) async {
@@ -90,6 +95,7 @@ class ActiveCallController {
   }
 
   void dispose() {
+    _disposed = true;
     stop();
     if (_listening) {
       _channel.setMethodCallHandler(null);

@@ -731,19 +731,19 @@ class CallOverlayState extends State<CallOverlay> {
   void dispose() {
     _app.removeListener(_checkCallScope);
     _activeCall.pictureInPicture.removeListener(_pictureInPictureChanged);
-    _activeCall.dispose();
     _nativeLifecycle?.dispose();
     NativeCallBridge.setActionListener(null);
     for (final subscription in _listeners) {
       unawaited(subscription.cancel());
     }
     _release();
+    _activeCall.dispose();
     super.dispose();
   }
 
   bool get _coversApp =>
-      (_activeCall.pictureInPicture.value || !_minimized) &&
-      _phase != PairzeeCallPhase.idle;
+      _activeCall.pictureInPicture.value ||
+      (!_minimized && _phase != PairzeeCallPhase.idle);
 
   @override
   Widget build(BuildContext context) {
@@ -755,7 +755,12 @@ class CallOverlayState extends State<CallOverlay> {
         }
       });
     }
-    if (_phase == PairzeeCallPhase.idle) return const SizedBox.shrink();
+    if (_phase == PairzeeCallPhase.idle) {
+      // Keep the surface private while Android is processing stop/exit PiP.
+      return _activeCall.pictureInPicture.value
+          ? const Positioned.fill(child: ColoredBox(color: Colors.black))
+          : const SizedBox.shrink();
+    }
     final partner = _app.pair?.partner;
     final name = partner?.name ?? 'Your pair';
     final seconds = _connectedAt == null

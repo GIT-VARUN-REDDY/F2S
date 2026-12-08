@@ -5,12 +5,17 @@ import android.app.Instrumentation;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Icon;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
+import android.util.Rational;
 import java.util.UUID;
 
 public final class NativeCallSmokeInstrumentation extends Instrumentation {
@@ -71,6 +76,19 @@ public final class NativeCallSmokeInstrumentation extends Instrumentation {
             Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
             require(launch != null && icon != 0, "fallback fixture");
             PendingIntent action = PendingIntent.getActivity(app, 0, launch, PendingIntent.FLAG_IMMUTABLE);
+            if (Build.VERSION.SDK_INT >= 35) {
+                // Exercise the same parameters the real Activity uses without
+                // giving the instrumentation a way to create a live call.
+                PictureInPictureParams inactive = CallPipParams.build(null);
+                require(!inactive.isAutoEnterEnabled(), "no PiP without an active call");
+                require(inactive.getActions().isEmpty(), "no stale PiP actions");
+                RemoteAction hangup = new RemoteAction(Icon.createWithResource(app, icon), "End call",
+                    "End Pairzee call", action);
+                PictureInPictureParams active = CallPipParams.build(hangup);
+                require(active.isAutoEnterEnabled(), "active call follows Home into PiP");
+                require(new Rational(3, 4).equals(active.getAspectRatio()), "portrait call PiP");
+                require(active.getActions().size() == 1, "PiP has a single End call action");
+            }
             Class<?> surface = app.getClassLoader().loadClass("app.pairzee.pairzee.IncomingCallSurface");
             java.lang.reflect.Method show = surface.getDeclaredMethod("show", Context.class, UUID.class, long.class, boolean.class,
                 int.class, PendingIntent.class, PendingIntent.class, PendingIntent.class, PendingIntent.class);

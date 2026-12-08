@@ -81,10 +81,10 @@ internal object ActiveCallHost {
                 }
                 "stop" -> {
                     val current = lease
-                    result.success(true)
                     if (current != null && id == current.id && current.engine === engine) {
                         end(context, current)
                     }
+                    result.success(true)
                 }
                 else -> result.notImplemented()
             }
