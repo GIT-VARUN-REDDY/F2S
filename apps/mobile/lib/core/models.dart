@@ -513,13 +513,47 @@ class ChatMessageDto {
   final Map<String, dynamic>? replyTo;
   final String? replyToId;
 
+  ChatMessageDto copyWithReactions(Map<String, String> next) => ChatMessageDto(
+        id: id,
+        pairId: pairId,
+        senderId: senderId,
+        kind: kind,
+        text: text,
+        createdAt: createdAt,
+        clientId: clientId,
+        readAt: readAt,
+        editedAt: editedAt,
+        media: media,
+        game: game,
+        reactions: next,
+        replyTo: replyTo,
+        replyToId: replyToId,
+      );
+
   String? get quotedMessageId {
     final id = replyToId ?? replyTo?['id'];
     return id is String && id.isNotEmpty ? id : null;
   }
 
   factory ChatMessageDto.fromJson(Map<String, dynamic> j) {
-    final rawReact = (j['reactions'] as Map?) ?? {};
+    final rawReact = j['reactions'];
+    final reactions = <String, String>{};
+    if (rawReact is Map) {
+      for (final entry in rawReact.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || key.isEmpty) continue;
+        if (value is List) {
+          // Shared DTO stores emoji -> reacting user IDs.
+          for (final userId in value.whereType<String>()) {
+            if (userId.isNotEmpty) reactions[userId] = key;
+          }
+        } else if (value is String && value.isNotEmpty) {
+          // Legacy Android/session shape: reacting user ID -> emoji.
+          reactions[key] = value;
+        }
+      }
+    }
     return ChatMessageDto(
       id: (j['id'] as String?) ?? '',
       pairId: (j['pairId'] as String?) ?? '',
@@ -532,7 +566,7 @@ class ChatMessageDto {
       editedAt: j['editedAt'] as String?,
       media: j['media'] as Map<String, dynamic>?,
       game: j['game'] as Map<String, dynamic>?,
-      reactions: rawReact.map((k, v) => MapEntry('$k', '$v')),
+      reactions: reactions,
       replyTo: j['replyTo'] as Map<String, dynamic>?,
       replyToId: j['replyToId'] is String ? j['replyToId'] as String : null,
     );
