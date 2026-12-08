@@ -54,6 +54,97 @@ class ChatMessageBubble extends StatelessWidget {
   }
 }
 
+String _quoteLabel(ChatMessageDto message) => switch (message.kind) {
+      'image' => 'Photo',
+      'voice' => 'Voice note',
+      'game_invite' => 'Game invite',
+      _ => message.text.trim().isEmpty ? 'Message' : message.text.trim(),
+    };
+
+/// Displays the loaded original, never the stored copy of its text.
+class ChatQuotePreview extends StatelessWidget {
+  const ChatQuotePreview({
+    super.key,
+    required this.original,
+    required this.mine,
+    this.onJump,
+  });
+
+  final ChatMessageDto? original;
+  final bool mine;
+  final VoidCallback? onJump;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PairzeeColors.of(context);
+    final color = mine ? colors.onAccent : colors.ink;
+    final message = original;
+    final action = message == null ? null : onJump;
+    final radius = BorderRadius.circular(10);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Semantics(
+        button: action != null,
+        hint: action == null ? null : 'Jump to original message',
+        child: Material(
+          color: mine ? const Color(0x18000000) : colors.glass,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: action,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.reply_rounded, size: 14, color: color),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      message == null ? 'Original message unavailable' : _quoteLabel(message),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: color, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ChatHistoryUnavailable extends StatelessWidget {
+  const ChatHistoryUnavailable({
+    super.key,
+    required this.hasCachedMessages,
+    required this.onRetry,
+  });
+
+  final bool hasCachedMessages;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.center,
+            children: [
+              Text(hasCachedMessages
+                  ? 'Chat couldn’t refresh. Showing saved messages.'
+                  : 'Couldn’t load chat.'),
+              TextButton(onPressed: onRetry, child: const Text('Retry loading chat')),
+            ],
+          ),
+        ),
+      );
+}
+
 class _ChatSheetState extends State<ChatSheet> {
   final List<ChatMessageDto> _messages = [];
   final _ctrl = TextEditingController();
@@ -62,6 +153,11 @@ class _ChatSheetState extends State<ChatSheet> {
   final AudioPlayer _player = AudioPlayer();
 
   bool _loading = true;
+  bool _loadInFlight = false;
+  bool _loadFailed = false;
+  bool _quoteJumping = false;
+  int _quoteJumpTicket = 0;
+  final _messageAnchors = <String, GlobalKey>{};
   bool _loadingMore = false;
   String? _nextCursor;
   bool _recording = false;
@@ -142,13 +238,21 @@ class _ChatSheetState extends State<ChatSheet> {
             media: m.media,
             reactions: m.reactions,
             replyTo: m.replyTo,
+            replyToId: m.replyToId,
           );
           widget.appState.rememberChat(_messages[idx]);
         }
       });
     });
     _s3 = widget.appState.onChatDelete.listen((raw) {
-      if (mounted) setState(() => _messages.removeWhere((m) => m.id == raw['id']));
+      final id = raw['id'];
+      if (!mounted || !_samePair || id is! String) return;
+      setState(() {
+        _messages.removeWhere((m) => m.id == id);
+        _messageAnchors.remove(id);
+        if (_replyTo?.id == id) _replyTo = null;
+      });
+      widget.appState.forgetChat(id);
     });
     _s4 = widget.appState.onChatReact.listen((raw) {
       if (!mounted) return;
@@ -176,6 +280,7 @@ class _ChatSheetState extends State<ChatSheet> {
             media: m.media,
             reactions: nextReact,
             replyTo: m.replyTo,
+            replyToId: m.replyToId,
           );
           widget.appState.rememberChat(_messages[idx]);
         }
@@ -209,6 +314,14 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 
   Future<void> _load() async {
+    if (_loadInFlight || !_samePair) return;
+    _loadInFlight = true;
+    if (_loadFailed) {
+      setState(() {
+        _loadFailed = false;
+        _loading = _messages.isEmpty;
+      });
+    }
     final knownText = _messages.where((m) => m.kind == 'text').map((m) => m.id).toSet();
     try {
       final res = await ApiClient.chatMessages();
@@ -218,7 +331,11 @@ class _ChatSheetState extends State<ChatSheet> {
           final savedIds = res.items.map((m) => m.id).toSet();
           _messages.removeWhere((m) {
             final gone = knownText.contains(m.id) && !savedIds.contains(m.id);
-            if (gone) widget.appState.forgetChat(m.id);
+            if (gone) {
+              widget.appState.forgetChat(m.id);
+              _messageAnchors.remove(m.id);
+              if (_replyTo?.id == m.id) _replyTo = null;
+            }
             return gone;
           });
         }
@@ -235,7 +352,14 @@ class _ChatSheetState extends State<ChatSheet> {
       _markRead();
       _scrollBottom();
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && _samePair) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
+    } finally {
+      _loadInFlight = false;
     }
   }
 
@@ -270,10 +394,56 @@ class _ChatSheetState extends State<ChatSheet> {
 
   void _scrollBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
+      if (mounted && !_quoteJumping && _scroll.hasClients) {
         _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
       }
     });
+  }
+
+  Future<void> _jumpToQuote(String id) async {
+    final ticket = ++_quoteJumpTicket;
+    _quoteJumping = true;
+    try {
+      // The list builds only nearby messages. Walk overlapping viewports until
+      // the exact target is laid out; never assume message heights are equal.
+      final visited = <int>{};
+      for (var attempt = 0; attempt < 60; attempt++) {
+        if (!mounted || !_samePair || ticket != _quoteJumpTicket || !_scroll.hasClients) return;
+        final target = _messageAnchors[id]?.currentContext;
+        if (target != null) {
+          await Scrollable.ensureVisible(
+            target,
+            alignment: 0.25,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            curve: Curves.easeOut,
+          );
+          return;
+        }
+        final targetIndex = _messages.indexWhere((message) => message.id == id);
+        if (targetIndex < 0) break;
+        final firstMounted = _messages.indexWhere(
+          (message) => _messageAnchors[message.id]?.currentContext != null,
+        );
+        if (firstMounted < 0) break;
+        final position = _scroll.position;
+        final direction = targetIndex < firstMounted ? -1 : 1;
+        final next = (position.pixels + direction * position.viewportDimension * 0.8)
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble();
+        if ((next - position.pixels).abs() < 1 || !visited.add(next.round())) break;
+        position.jumpTo(next);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (mounted && _samePair && ticket == _quoteJumpTicket) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Couldn’t open the original message.')),
+        );
+      }
+    } finally {
+      if (ticket == _quoteJumpTicket) _quoteJumping = false;
+    }
   }
 
   void _sendPayload(Map<String, dynamic> payload) {
@@ -443,6 +613,7 @@ class _ChatSheetState extends State<ChatSheet> {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final meId = widget.appState.user!.id;
+    final messagesById = {for (final message in _messages) message.id: message};
     final partnerName = widget.appState.pair?.partner.name ?? 'Partner';
 
     return Padding(
@@ -491,10 +662,14 @@ class _ChatSheetState extends State<ChatSheet> {
                       icon: const Icon(Icons.close)),
                   ]),
                 ),
+              if (_loadFailed && _messages.isNotEmpty)
+                ChatHistoryUnavailable(hasCachedMessages: true, onRetry: _load),
               Expanded(
-                child: _loading
+                child: _loading && _messages.isEmpty
                     ? const Center(child: PairzeeDotLoader(label: 'Loading chat'))
-                    : _messages.isEmpty
+                    : _loadFailed && _messages.isEmpty
+                        ? ChatHistoryUnavailable(hasCachedMessages: false, onRetry: _load)
+                        : _messages.isEmpty
                         ? Center(
                             child: Padding(
                               padding: const EdgeInsets.all(16),
@@ -527,6 +702,11 @@ class _ChatSheetState extends State<ChatSheet> {
                         : ListView.builder(
                             controller: _scroll,
                             itemCount: _messages.length + (_nextCursor != null ? 1 : 0),
+                            findChildIndexCallback: (key) {
+                              if (key is! ValueKey<String>) return null;
+                              final index = _messages.indexWhere((message) => message.id == key.value);
+                              return index < 0 ? null : index + (_nextCursor == null ? 0 : 1);
+                            },
                             itemBuilder: (_, i) {
                               if (_nextCursor != null && i == 0) {
                                 return Center(
@@ -551,7 +731,12 @@ class _ChatSheetState extends State<ChatSheet> {
                             );
                           }
                           final mediaUrl = m.media?['url'] as String?;
+                          final replyId = m.quotedMessageId;
+                          final original = replyId == null || replyId == m.id
+                              ? null
+                              : messagesById[replyId];
                           final bubble = GestureDetector(
+                            key: _messageAnchors.putIfAbsent(m.id, GlobalKey.new),
                             onLongPress: () => showModalBottomSheet<void>(
                               context: context,
                               backgroundColor: Colors.transparent,
@@ -610,6 +795,12 @@ class _ChatSheetState extends State<ChatSheet> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    if (replyId != null && replyId != m.id)
+                                      ChatQuotePreview(
+                                        original: original,
+                                        mine: mine,
+                                        onJump: original == null ? null : () => _jumpToQuote(replyId),
+                                      ),
                                     if (m.kind == 'image' && mediaUrl != null)
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(12),
@@ -657,8 +848,11 @@ class _ChatSheetState extends State<ChatSheet> {
                               ),
                             ),
                           );
-                          if (!showDay) return bubble;
+                          if (!showDay) {
+                            return KeyedSubtree(key: ValueKey(m.id), child: bubble);
+                          }
                           return Column(
+                            key: ValueKey(m.id),
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Padding(
@@ -681,7 +875,7 @@ class _ChatSheetState extends State<ChatSheet> {
                   color: c.glass,
                   child: Row(
                     children: [
-                      Expanded(child: Text('Replying to: ${_replyTo!.text}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+                      Expanded(child: Text('Replying to: ${_quoteLabel(_replyTo!)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
                       IconButton(icon: const Icon(Icons.close, size: 16), onPressed: () => setState(() => _replyTo = null)),
                     ],
                   ),

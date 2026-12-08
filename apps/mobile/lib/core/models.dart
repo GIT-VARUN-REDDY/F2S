@@ -495,6 +495,7 @@ class ChatMessageDto {
     this.game,
     this.reactions = const {},
     this.replyTo,
+    this.replyToId,
   });
 
   final String id;
@@ -510,6 +511,12 @@ class ChatMessageDto {
   final Map<String, dynamic>? game;
   final Map<String, String> reactions;
   final Map<String, dynamic>? replyTo;
+  final String? replyToId;
+
+  String? get quotedMessageId {
+    final id = replyToId ?? replyTo?['id'];
+    return id is String && id.isNotEmpty ? id : null;
+  }
 
   factory ChatMessageDto.fromJson(Map<String, dynamic> j) {
     final rawReact = (j['reactions'] as Map?) ?? {};
@@ -527,6 +534,7 @@ class ChatMessageDto {
       game: j['game'] as Map<String, dynamic>?,
       reactions: rawReact.map((k, v) => MapEntry('$k', '$v')),
       replyTo: j['replyTo'] as Map<String, dynamic>?,
+      replyToId: j['replyToId'] is String ? j['replyToId'] as String : null,
     );
   }
 }
