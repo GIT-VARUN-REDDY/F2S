@@ -10,6 +10,7 @@ import '../notifications/notifications_sheet.dart';
 import '../profile/mood_orb.dart';
 import 'chat_sheet.dart';
 import 'games_hub.dart';
+import 'resume_chess_card.dart';
 import 'watch_tab.dart';
 import 'whiteboard_tab.dart';
 
@@ -35,6 +36,24 @@ class PairSpaceScreen extends StatefulWidget {
 class _PairSpaceScreenState extends State<PairSpaceScreen> {
   final List<({String id, String emoji})> _bursts = [];
   StreamSubscription? _burstSub;
+  final GlobalKey _gamesAnchor = GlobalKey();
+
+  void _resumeChess() {
+    widget.appState.setPairSubTab(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.appState.pairSubTab != 0) return;
+      final anchor = _gamesAnchor.currentContext;
+      if (anchor != null) {
+        unawaited(Scrollable.ensureVisible(
+          anchor,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ));
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -258,6 +277,14 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           children: [
+            ResumeChessCard(
+              key: ValueKey((me.id, pair.id, partner.id)),
+              appState: widget.appState,
+              pairId: pair.id,
+              playerId: me.id,
+              partnerId: partner.id,
+              onResume: _resumeChess,
+            ),
             LiquidGlassCard(
               strong: true,
               radius: 26,
@@ -486,6 +513,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             ),
             const SizedBox(height: 12),
 
+            SizedBox(key: _gamesAnchor),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 260),
               reverseDuration: Duration.zero,
