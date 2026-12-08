@@ -270,6 +270,12 @@ Future<void> showNotificationsSheet(
                                               appState.user?.pairId,
                                             ));
 
+                                final hangoutNotice = n.type == 'system' &&
+                                    n.data['event'] == 'pair_hangout';
+                                final hangoutUnavailable = hangoutNotice &&
+                                    (_nonEmptyString(n.data['pairId']) == null ||
+                                        n.data['pairId'] != appState.user?.pairId);
+
                                 String title;
                                 if (n.type == 'pair_request') {
                                   title = '$actorName asked to pair with you';
@@ -307,12 +313,13 @@ Future<void> showNotificationsSheet(
                                   shape: shape,
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
-                                    onTap: gameUnavailable ||
+                                    onTap: hangoutUnavailable ||
+                                            gameUnavailable ||
                                             n.type == 'pair_request'
                                         ? null
                                         : () {
                                             if (!close()) return;
-                                            final route = switch (n.type) {
+                                            final route = hangoutNotice ? '/pair' : switch (n.type) {
                                               'pair_accepted' => '/pair',
                                               'game_invite' => '/pair/games',
                                               'chat' => '/pair/chat',

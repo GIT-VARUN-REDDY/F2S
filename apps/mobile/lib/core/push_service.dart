@@ -30,7 +30,11 @@ class PushService {
     initialize: _init,
     hasSession: () => ApiClient.hasSession,
     loadToken: () => FirebaseMessaging.instance.getToken(),
-    register: (token) => ApiClient.registerFcmToken(token, nativeCallUi: NativeCallBridge.enrolled),
+    register: (token) => ApiClient.registerFcmToken(
+      token,
+      nativeCallUi: NativeCallBridge.enrolled,
+      privateChatPreview: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+    ),
   );
   static void Function(String url, Map<String, dynamic> data)? onTapRoute;
   static bool Function(Map<String, dynamic> data)? canShowForeground;
@@ -229,6 +233,23 @@ class PushService {
     }
   }
 
+  @visibleForTesting
+  static AndroidNotificationDetails androidDetailsFor(String channelId) {
+    final channel = _channels.firstWhere(
+      (value) => value.id == channelId,
+      orElse: () => _channels.last,
+    );
+    return AndroidNotificationDetails(
+      channel.id,
+      channel.name,
+      channelDescription: channel.description,
+      importance: channel.importance,
+      priority: Priority.high,
+      // The OS respects the user's lock-screen notification settings.
+      visibility: channel.id == 'messages' ? NotificationVisibility.private : null,
+    );
+  }
+
   static Future<void> showLocal({
     required String title,
     required String body,
@@ -237,17 +258,7 @@ class PushService {
     String? eventId,
   }) async {
     try {
-      final channel = _channels.firstWhere(
-        (value) => value.id == channelId,
-        orElse: () => _channels.last,
-      );
-      final details = AndroidNotificationDetails(
-        channel.id,
-        channel.name,
-        channelDescription: channel.description,
-        importance: channel.importance,
-        priority: Priority.high,
-      );
+      final details = androidDetailsFor(channelId);
       await _local.show(
         eventId == null
             ? DateTime.now().microsecondsSinceEpoch.remainder(0x7fffffff)
