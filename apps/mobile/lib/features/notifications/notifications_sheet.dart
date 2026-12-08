@@ -137,7 +137,9 @@ Future<void> showNotificationsSheet(
             if (updatingInbox ||
                 closing ||
                 accountId == null ||
-                appState.user?.id != accountId) return;
+                appState.user?.id != accountId) {
+              return;
+            }
             updatingInbox = true;
             try {
               switch (action) {
