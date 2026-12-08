@@ -410,7 +410,7 @@ class _ChatSheetState extends State<ChatSheet> {
       for (var attempt = 0; attempt < 60; attempt++) {
         if (!mounted || !_samePair || ticket != _quoteJumpTicket || !_scroll.hasClients) return;
         final target = _messageAnchors[id]?.currentContext;
-        if (target != null) {
+        if (target != null && target.mounted) {
           await Scrollable.ensureVisible(
             target,
             alignment: 0.25,
