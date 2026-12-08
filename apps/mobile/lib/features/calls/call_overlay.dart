@@ -9,6 +9,7 @@ import 'call_recovery.dart';
 import 'call_screen.dart';
 import 'call_signal_queue.dart';
 import 'outgoing_ringback.dart';
+import 'reconnecting_tone.dart';
 import 'remote_voice_ring.dart';
 
 class CallOverlay extends StatefulWidget {
@@ -47,6 +48,7 @@ class CallOverlayState extends State<CallOverlay> {
   AppLifecycleListener? _nativeLifecycle;
   final _activeCall = ActiveCallController();
   final _ringback = OutgoingRingback();
+  final _reconnectingTone = ReconnectingTone();
   (String?, String?)? _callScope;
 
   final List<StreamSubscription<dynamic>> _listeners = [];
@@ -540,6 +542,7 @@ class CallOverlayState extends State<CallOverlay> {
     // Don't abandon a pending offer. Its answer can be lost while the old
     // media path briefly recovers; keep replaying until negotiation is stable.
     if (_restartOfferSdp != null) return;
+    _reconnectingTone.stop();
     _phaseTimeout?.cancel();
     _recovery.stop();
     _connectedAt ??= DateTime.now();
@@ -560,6 +563,7 @@ class CallOverlayState extends State<CallOverlay> {
   void _recover(int epoch, RTCPeerConnection pc) {
     if (_recovery.active) return;
     setState(() => _phase = PairzeeCallPhase.reconnecting);
+    _reconnectingTone.start();
     _recovery.start(
       attempt: (isCurrent) async {
         bool current() => isCurrent() && _current(epoch) && _pc == pc;
@@ -641,6 +645,7 @@ class CallOverlayState extends State<CallOverlay> {
 
   void _release() {
     _ringback.stop();
+    _reconnectingTone.stop();
     _callScope = null;
     _activeCall.stop();
     final incomingId = _incomingCallId;

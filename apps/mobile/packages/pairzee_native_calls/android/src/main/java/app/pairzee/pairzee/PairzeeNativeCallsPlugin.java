@@ -37,6 +37,7 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
     private static final String RING_ORDER = "ring_order";
     private static final String ORDER_UNTIL = "ring_order_until";
     private final OutgoingRingbackTone ringback = new OutgoingRingbackTone();
+    private final ReconnectingTone reconnecting = new ReconnectingTone();
     private Context context;
     private MethodChannel channel;
     private ActivityPluginBinding binding;
@@ -49,6 +50,7 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
 
     @Override public void onDetachedFromEngine(FlutterPluginBinding b) {
         ringback.stop();
+        reconnecting.stop();
         if (channel != null) channel.setMethodCallHandler(null);
         channel = null;
     }
@@ -119,6 +121,14 @@ public final class PairzeeNativeCallsPlugin implements FlutterPlugin, ActivityAw
                     if (binding != null) ringback.start();
                 } else {
                     ringback.stop();
+                }
+                result.success(null);
+                break;
+            case "reconnectingTone":
+                if (Boolean.TRUE.equals(call.arguments)) {
+                    reconnecting.start();
+                } else {
+                    reconnecting.stop();
                 }
                 result.success(null);
                 break;
