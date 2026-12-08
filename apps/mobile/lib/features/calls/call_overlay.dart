@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/native_call_bridge.dart';
 import 'active_call_controller.dart';
+import 'call_recovery.dart';
 import 'call_screen.dart';
 import 'call_signal_queue.dart';
 import 'outgoing_ringback.dart';
@@ -25,10 +26,14 @@ class CallOverlayState extends State<CallOverlay> {
   PairzeeCallPhase _phase = PairzeeCallPhase.idle;
   bool _video = false, _mic = true, _camera = false, _speaker = false;
   bool _partnerCamera = true, _minimized = false, _caller = false;
-  bool _restartUsed = false;
+  final _recovery = CallRecovery();
+  String? _restartOfferSdp, _lastRemoteOfferSdp, _lastRemoteAnswerSdp;
+  String? _lastLocalAnswerSdp;
+  DateTime? _lastIceOfferAt;
+  final _restartCandidates = <Map<String, dynamic>>[];
   DateTime? _connectedAt;
   int _epoch = 0;
-  Timer? _phaseTimeout, _clock, _reconnectDelay;
+  Timer? _phaseTimeout, _clock;
   RTCPeerConnection? _pc;
   RemoteAudioStats? _remoteAudioStats;
   bool _partnerMic = true;
@@ -205,7 +210,6 @@ class CallOverlayState extends State<CallOverlay> {
       _speaker = video;
       _partnerCamera = true;
       _minimized = false;
-      _restartUsed = false;
       _connectedAt = null;
     });
   }
@@ -310,14 +314,20 @@ class CallOverlayState extends State<CallOverlay> {
             (candidate.candidate?.isEmpty ?? true)) {
           return;
         }
-        _sendSignal({
+        final signal = <String, dynamic>{
           'kind': 'candidate',
           'candidate': {
             'candidate': candidate.candidate,
             'sdpMid': candidate.sdpMid,
             'sdpMLineIndex': candidate.sdpMLineIndex,
           },
-        });
+        };
+        // The socket can drop after ICE began gathering. Replay the bounded
+        // current-generation candidates when re-sending an offer or answer.
+        if (_recovery.active && _restartCandidates.length < 64) {
+          _restartCandidates.add(signal);
+        }
+        _sendSignal(signal);
       };
       pc.onIceConnectionState = (state) {
         if (!_current(epoch) || _pc != pc) return;
@@ -427,9 +437,8 @@ class CallOverlayState extends State<CallOverlay> {
     if (socket?.connected == true) socket!.emit('call:signal', signal);
   }
 
-  Future<void> _offer(RTCPeerConnection pc, int epoch,
-      {bool restart = false}) async {
-    final offer = await pc.createOffer(restart ? {'iceRestart': true} : {});
+  Future<void> _offer(RTCPeerConnection pc, int epoch) async {
+    final offer = await pc.createOffer();
     if (!_current(epoch) || _pc != pc) return;
     await pc.setLocalDescription(offer);
     if (_current(epoch) && _pc == pc) {
@@ -444,22 +453,56 @@ class CallOverlayState extends State<CallOverlay> {
     if (kind == 'offer' || kind == 'answer') {
       final sdp = signal['sdp'];
       if (sdp is! String || sdp.isEmpty) return;
-      await pc.setRemoteDescription(RTCSessionDescription(sdp, kind as String));
-      if (!_current(epoch) || _pc != pc) return;
-      _remoteDescription = true;
-      final pending = List<RTCIceCandidate>.of(_candidates);
-      _candidates.clear();
-      for (final candidate in pending) {
-        if (!_current(epoch) || _pc != pc) return;
-        await pc.addCandidate(candidate);
-      }
-      if (kind == 'offer') {
-        final answer = await pc.createAnswer();
-        if (!_current(epoch) || _pc != pc) return;
-        await pc.setLocalDescription(answer);
-        if (_current(epoch) && _pc == pc) {
-          _sendSignal({'kind': 'answer', 'sdp': answer.sdp});
+      // Only the original caller offers, including during recovery. Ignore
+      // duplicate answers; replay the identical answer to a retried offer.
+      if (kind == 'offer' && _caller || kind == 'answer' && !_caller) return;
+      if (kind == 'answer' && sdp == _lastRemoteAnswerSdp) return;
+      if (kind == 'offer' && sdp == _lastRemoteOfferSdp) {
+        if (_lastLocalAnswerSdp case final answer?) {
+          _sendSignal({'kind': 'answer', 'sdp': answer});
+          _resendRecoveryCandidates();
+          return;
         }
+      }
+      final established = _connectedAt != null;
+      if (kind == 'offer' && established) {
+        _recover(epoch, pc);
+        _restartCandidates.clear();
+        _lastRemoteOfferSdp = sdp;
+        _lastLocalAnswerSdp = null;
+        _lastIceOfferAt = DateTime.now();
+      }
+      try {
+        await pc.setRemoteDescription(RTCSessionDescription(sdp, kind as String));
+        if (!_current(epoch) || _pc != pc) return;
+        _remoteDescription = true;
+        final pending = List<RTCIceCandidate>.of(_candidates);
+        _candidates.clear();
+        for (final candidate in pending) {
+          if (!_current(epoch) || _pc != pc) return;
+          await _addCandidate(pc, candidate, established);
+        }
+        if (kind == 'offer') {
+          final answer = await pc.createAnswer();
+          if (!_current(epoch) || _pc != pc) return;
+          await pc.setLocalDescription(answer);
+          if (!_current(epoch) || _pc != pc) return;
+          _lastRemoteOfferSdp = sdp;
+          _lastLocalAnswerSdp = answer.sdp;
+          _sendSignal({'kind': 'answer', 'sdp': answer.sdp});
+          if (established) _resendRecoveryCandidates();
+        } else {
+          _lastRemoteAnswerSdp = sdp;
+          final hadPendingRestart = _restartOfferSdp != null;
+          _restartOfferSdp = null;
+          if (hadPendingRestart && _iceConnected(pc.iceConnectionState)) {
+            _markConnected();
+          }
+        }
+      } catch (_) {
+        if (!established) rethrow;
+        // A stale or out-of-order recovery packet is not an instruction to end
+        // the call. Continue recovery within the existing deadline.
       }
     } else if (kind == 'candidate') {
       final raw = signal['candidate'];
@@ -467,7 +510,7 @@ class CallOverlayState extends State<CallOverlay> {
       final candidate = RTCIceCandidate(raw['candidate'] as String,
           raw['sdpMid'] as String?, (raw['sdpMLineIndex'] as num?)?.toInt());
       if (_remoteDescription) {
-        await pc.addCandidate(candidate);
+        await _addCandidate(pc, candidate, _connectedAt != null);
       } else if (_candidates.length < 128) {
         _candidates.add(candidate);
       }
@@ -476,9 +519,29 @@ class CallOverlayState extends State<CallOverlay> {
     }
   }
 
+  Future<void> _addCandidate(
+    RTCPeerConnection pc,
+    RTCIceCandidate candidate,
+    bool established,
+  ) async {
+    try {
+      await pc.addCandidate(candidate);
+    } catch (_) {
+      // A delayed candidate can belong to the pre-handoff ICE generation.
+      if (!established) rethrow;
+    }
+  }
+
+  bool _iceConnected(RTCIceConnectionState? state) =>
+      state == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+      state == RTCIceConnectionState.RTCIceConnectionStateCompleted;
+
   void _markConnected() {
+    // Don't abandon a pending offer. Its answer can be lost while the old
+    // media path briefly recovers; keep replaying until negotiation is stable.
+    if (_restartOfferSdp != null) return;
     _phaseTimeout?.cancel();
-    _reconnectDelay?.cancel();
+    _recovery.stop();
     _connectedAt ??= DateTime.now();
     if (_phase != PairzeeCallPhase.active) {
       setState(() => _phase = PairzeeCallPhase.active);
@@ -488,29 +551,65 @@ class CallOverlayState extends State<CallOverlay> {
     });
   }
 
-  void _recover(int epoch, RTCPeerConnection pc) {
-    if (_phase == PairzeeCallPhase.reconnecting) return;
-    setState(() => _phase = PairzeeCallPhase.reconnecting);
-    _armTimeout(const Duration(seconds: 12),
-        'The connection dropped. Call again when ready.');
-    if (_restartUsed) return;
-    _restartUsed = true;
-    if (!_caller) {
-      _sendSignal({'kind': 'restart'});
-      return;
+  void _resendRecoveryCandidates() {
+    for (final candidate in _restartCandidates) {
+      _sendSignal(candidate);
     }
-    _reconnectDelay = Timer(const Duration(seconds: 2), () async {
-      if (!_current(epoch) ||
-          _phase != PairzeeCallPhase.reconnecting ||
-          _pc != pc) {
-        return;
-      }
-      try {
-        await _offer(pc, epoch, restart: true);
-      } catch (_) {
-        if (_current(epoch)) _fail('Could not reconnect the call.');
-      }
-    });
+  }
+
+  void _recover(int epoch, RTCPeerConnection pc) {
+    if (_recovery.active) return;
+    setState(() => _phase = PairzeeCallPhase.reconnecting);
+    _recovery.start(
+      attempt: (isCurrent) async {
+        bool current() => isCurrent() && _current(epoch) && _pc == pc;
+        if (!current() || _app.socket?.connected != true) return;
+        if (_caller && _restartOfferSdp != null) {
+          _sendSignal({'kind': 'offer', 'sdp': _restartOfferSdp});
+          _resendRecoveryCandidates();
+          return;
+        }
+        final last = _lastIceOfferAt;
+        // Give each answered negotiation time to establish media before
+        // asking for another offer, including on the receiver.
+        if (last != null &&
+            DateTime.now().difference(last) < const Duration(seconds: 8)) {
+          return;
+        }
+        if (!_caller) {
+          _sendSignal({'kind': 'restart'});
+          return;
+        }
+        if (await pc.getSignalingState() !=
+                RTCSignalingState.RTCSignalingStateStable ||
+            !current() ||
+            _app.socket?.connected != true) {
+          return;
+        }
+        _restartCandidates.clear();
+        final offer = await pc.createOffer({'iceRestart': true});
+        final sdp = offer.sdp;
+        if (!current() || sdp == null || sdp.isEmpty) return;
+        // Keep the SDP while setLocalDescription is in flight. An ICE event
+        // must not cancel retries between setting and sending the offer.
+        _restartOfferSdp = sdp;
+        try {
+          await pc.setLocalDescription(offer);
+        } catch (_) {
+          if (current()) _restartOfferSdp = null;
+          rethrow;
+        }
+        if (!current()) return;
+        _lastIceOfferAt = DateTime.now();
+        _sendSignal({'kind': 'offer', 'sdp': sdp});
+        _resendRecoveryCandidates();
+      },
+      expired: () {
+        if (_current(epoch) && _pc == pc) {
+          _fail('The connection dropped. Call again when ready.');
+        }
+      },
+    );
   }
 
   void _armTimeout(Duration duration, String message) {
@@ -551,7 +650,11 @@ class CallOverlayState extends State<CallOverlay> {
     _signals?.close();
     _signals = null;
     _phaseTimeout?.cancel();
-    _reconnectDelay?.cancel();
+    _recovery.stop();
+    _restartOfferSdp = _lastRemoteOfferSdp = _lastRemoteAnswerSdp = null;
+    _lastLocalAnswerSdp = null;
+    _lastIceOfferAt = null;
+    _restartCandidates.clear();
     _clock?.cancel();
     _clock = null;
     _remoteDescription = false;
