@@ -61,6 +61,28 @@ class _WatchNavigationHostState extends State<WatchNavigationHost> {
       );
 }
 
+/// Places Watch controls in Pair Space's scroll content without mounting
+/// another player or creating another socket subscription.
+class WatchControlsSlot extends StatelessWidget {
+  const WatchControlsSlot({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_WatchControlsScope>()
+          ?.controls ??
+      const SizedBox.shrink();
+}
+
+class _WatchControlsScope extends InheritedWidget {
+  const _WatchControlsScope({required this.controls, required super.child});
+
+  final Widget? controls;
+
+  @override
+  bool updateShouldNotify(_WatchControlsScope oldWidget) =>
+      controls != oldWidget.controls;
+}
+
 class WatchTab extends StatefulWidget {
   const WatchTab({
     super.key,
@@ -538,6 +560,53 @@ function syncPlayer(playing,position) {
         ],
       );
 
+  Widget _watchControls(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final idle = _video == null;
+    return LiquidGlassCard(
+      key: const ValueKey('watch-controls-card'),
+      strong: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.play_circle_outline_rounded, color: c.ember),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Watch Together',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          if (idle) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Paste a YouTube link to watch and control playback together.',
+              style: TextStyle(color: c.ink3),
+            ),
+          ],
+          const SizedBox(height: 12),
+          _loadControls(_connected && !_sending),
+          if (idle && _error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            if (_connected)
+              TextButton(onPressed: _sync, child: const Text('Resync')),
+          ] else if (idle && !_connected) ...[
+            const SizedBox(height: 8),
+            Text('Connecting to your pair…', style: TextStyle(color: c.ink3)),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _playerFrame(BuildContext context) {
     final c = PairzeeColors.of(context);
     final id = _video;
@@ -584,19 +653,18 @@ function syncPlayer(playing,position) {
             .clamp(minimumPlayer, (height - 220).clamp(minimumPlayer, 280.0))
             .toDouble();
         final statusError = _playerError ?? _error;
-        final showDock = visibleRoute && (full || visiblePlayer);
+        final showDock =
+            visibleRoute && (visiblePlayer || (full && _video != null));
         return Column(
           children: [
-            Expanded(child: page),
+            Expanded(
+              child: _WatchControlsScope(
+                controls: full ? _watchControls(context) : null,
+                child: page,
+              ),
+            ),
             // Keep one player element in this exact slot on every tab, even
             // when a modal, call or constrained window hides its surface.
-            if (showDock && full && height >= 148)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                child: _loadControls(enabled),
-              )
-            else
-              const SizedBox.shrink(),
             Offstage(
               key: const ValueKey('docked-youtube-slot'),
               offstage: !visiblePlayer,

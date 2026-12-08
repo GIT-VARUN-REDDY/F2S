@@ -539,7 +539,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     : tabIdx == 2
                         ? WhiteboardTab(appState: widget.appState)
                         : widget.watchDocked
-                            ? const SizedBox.shrink()
+                            ? const WatchControlsSlot()
                             : WatchTab(appState: widget.appState),
               ),
             ),

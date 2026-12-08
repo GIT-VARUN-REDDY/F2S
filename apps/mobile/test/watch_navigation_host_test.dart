@@ -76,6 +76,7 @@ void main() {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text('Current: ${tabs[app.activeTab]}'),
+                            const WatchControlsSlot(),
                             TextButton(
                               onPressed: () => app.setPairSubTab(3),
                               child: const Text('Watch'),
@@ -141,7 +142,16 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Watch'));
       await tester.pump();
-      expect(find.text('Paste a YouTube link'), findsOneWidget);
+      final card = find.byKey(const ValueKey('watch-controls-card'));
+      final input = find.text('Paste a YouTube link');
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: input), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Load')), findsOneWidget);
+      expect(
+        tester.getRect(card).bottom,
+        lessThan(tester.getTopLeft(find.text('Show overlay')).dy),
+      );
+      expect(find.byType(_PlayerProbe), findsNothing);
       app.syncVideo();
       await tester.pump();
       final player = find.byType(_PlayerProbe);

@@ -2,14 +2,16 @@ import 'dart:async';
 import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:record/record.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/media_decode.dart';
 import '../../core/models.dart';
-import '../../core/temporary_media.dart';
 import '../../theme/pairzee_theme.dart';
+import 'chat_message_row.dart';
+import 'chat_typing_indicator.dart';
+import 'chat_voice_recorder.dart';
 
 class ChatSheet extends StatefulWidget {
   const ChatSheet({super.key, required this.appState});
@@ -145,11 +147,11 @@ class ChatHistoryUnavailable extends StatelessWidget {
       );
 }
 
-class _ChatSheetState extends State<ChatSheet> {
+class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
   final List<ChatMessageDto> _messages = [];
   final _ctrl = TextEditingController();
   final _scroll = ScrollController();
-  final AudioRecorder _rec = AudioRecorder();
+  late final ChatVoiceRecorder _voice;
   final AudioPlayer _player = AudioPlayer();
 
   bool _loading = true;
@@ -160,15 +162,47 @@ class _ChatSheetState extends State<ChatSheet> {
   final _messageAnchors = <String, GlobalKey>{};
   bool _loadingMore = false;
   String? _nextCursor;
-  bool _recording = false;
-  DateTime? _recStart;
-  File? _recordingScratch;
-  bool _changingRecording = false;
   bool _partnerTyping = false;
   String? _playingId;
   ChatMessageDto? _replyTo;
   StreamSubscription? _s1, _s2, _s3, _s4, _s5;
-  Timer? _typingTimer;
+  StreamSubscription<Map<String, dynamic>>? _readSubscription;
+  Timer? _readTimer;
+  String? _lastVisibleRead;
+  static const _readableKinds = {'text', 'sticker', 'gif', 'image', 'voice'};
+  late final ChatTypingActivity _typing = ChatTypingActivity(
+    send: (typing) {
+      final socket = widget.appState.socket;
+      if (_samePair && socket?.connected == true) {
+        socket!.emit('chat:typing', {'typing': typing});
+      }
+    },
+    onPartnerChanged: (typing) {
+      if (mounted) setState(() => _partnerTyping = typing);
+    },
+  );
+  final _composerFocus = FocusNode();
+  bool _appForeground = true;
+
+  void _stopLocalTyping() => _typing.stopLocal();
+
+  void _composerFocusChanged() {
+    if (!_composerFocus.hasFocus) _stopLocalTyping();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appForeground = state == AppLifecycleState.resumed;
+    if (_appForeground) {
+      _markRead();
+    } else {
+      _typing.reset();
+      _readTimer?.cancel();
+    }
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _voice.interrupt();
+    }
+  }
   bool _sending = false;
   Map<String, dynamic>? _failedSend;
   String? _sendError;
@@ -180,10 +214,16 @@ class _ChatSheetState extends State<ChatSheet> {
       widget.appState.user?.pairId == _pairAtOpen && _pairAtOpen != null;
 
   void _connectionChanged() {
-    final connected = widget.appState.socketConnected;
+    if (!_samePair) _voice.interrupt();
+    final connected = widget.appState.socketConnected && _samePair;
     if (connected == _connected) return;
     _connected = connected;
-    if (connected && _samePair) unawaited(_load());
+    if (!connected) _typing.reset();
+    if (connected && _samePair) {
+      _lastVisibleRead = null;
+      _markRead();
+      unawaited(_load());
+    }
   }
 
   void _putMessage(ChatMessageDto m) {
@@ -202,12 +242,25 @@ class _ChatSheetState extends State<ChatSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _composerFocus.addListener(_composerFocusChanged);
+    _appForeground = WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _pairAtOpen = widget.appState.user?.pairId;
     _userAtOpen = widget.appState.user?.id;
     _connected = widget.appState.socketConnected;
     _messages.addAll(widget.appState.recentChat);
+    _voice = ChatVoiceRecorder(
+      canUse: () => mounted && _samePair && !_sending && _failedSend == null,
+      send: _sendVoice,
+    )..addListener(_voiceChanged);
+    _scroll.addListener(_markRead);
+    _readSubscription = widget.appState.onRead.listen((_) {
+      if (mounted && _samePair) setState(() {});
+    });
     widget.appState.addListener(_connectionChanged);
     _load();
+    _markRead();
     _s1 = widget.appState.onChatMessage.listen((m) {
       if (!mounted || !_samePair) return;
       setState(() {
@@ -236,6 +289,8 @@ class _ChatSheetState extends State<ChatSheet> {
             createdAt: m.createdAt,
             editedAt: raw['editedAt'] as String?,
             media: m.media,
+            game: m.game,
+            readAt: m.readAt,
             reactions: m.reactions,
             replyTo: m.replyTo,
             replyToId: m.replyToId,
@@ -255,42 +310,22 @@ class _ChatSheetState extends State<ChatSheet> {
       widget.appState.forgetChat(id);
     });
     _s4 = widget.appState.onChatReact.listen((raw) {
-      if (!mounted) return;
-      setState(() {
-        final idx = _messages.indexWhere((m) => m.id == raw['id']);
-        if (idx >= 0) {
-          final m = _messages[idx];
-          final nextReact = Map<String, String>.from(m.reactions);
-          final uid = '${raw['userId']}';
-          final em = '${raw['emoji']}';
-          if (nextReact[uid] == em) {
-            nextReact.remove(uid);
-          } else {
-            nextReact[uid] = em;
-          }
-          _messages[idx] = ChatMessageDto(
-            id: m.id,
-            clientId: m.clientId,
-            pairId: m.pairId,
-            senderId: m.senderId,
-            kind: m.kind,
-            text: m.text,
-            createdAt: m.createdAt,
-            editedAt: m.editedAt,
-            media: m.media,
-            reactions: nextReact,
-            replyTo: m.replyTo,
-            replyToId: m.replyToId,
-          );
-          widget.appState.rememberChat(_messages[idx]);
-        }
-      });
+      if (!mounted || !_samePair) return;
+      final index = _messages.indexWhere((message) => message.id == raw['id']);
+      if (index < 0) return;
+      final message = _messages[index];
+      final next = AppState.chatReactionsAfter(message.reactions, raw);
+      if (next != null) setState(() => _messages[index] = message.copyWithReactions(next));
     });
     _s5 = widget.appState.onTyping.listen((raw) {
-      if (!mounted) return;
-      if (raw['userId'] != widget.appState.user?.id) {
-        setState(() => _partnerTyping = raw['typing'] == true);
+      final partner = widget.appState.pair?.partner.id;
+      if (!mounted || !_samePair || !_appForeground ||
+          partner == null || raw['userId'] != partner ||
+          (raw['pairId'] != null && raw['pairId'] != _pairAtOpen) ||
+          raw['typing'] is! bool) {
+        return;
       }
+      _typing.receive(raw['typing'] as bool);
     });
     _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playingId = null);
@@ -299,16 +334,22 @@ class _ChatSheetState extends State<ChatSheet> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scroll.removeListener(_markRead);
+    _readTimer?.cancel();
+    _readSubscription?.cancel();
     widget.appState.removeListener(_connectionChanged);
     _s1?.cancel();
     _s2?.cancel();
     _s3?.cancel();
     _s4?.cancel();
     _s5?.cancel();
-    _typingTimer?.cancel();
+    _typing.dispose();
+    _composerFocus.dispose();
     _ctrl.dispose();
     _scroll.dispose();
-    _rec.dispose();
+    _voice.removeListener(_voiceChanged);
+    _voice.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -381,14 +422,39 @@ class _ChatSheetState extends State<ChatSheet> {
     }
   }
 
+
   void _markRead() {
-    final last = _messages.where((m) => m.senderId != null && m.senderId != widget.appState.user?.id).lastOrNull;
-    if (last == null) return;
-    final sock = widget.appState.socket;
-    if (sock != null && widget.appState.socketConnected) {
-      sock.emit('chat:read', {'upTo': last.id});
-    } else {
-      unawaited(ApiClient.markChatReadRest().catchError((_) {}));
+    _readTimer?.cancel();
+    _readTimer = Timer(const Duration(milliseconds: 180), _markVisibleIncomingRead);
+  }
+
+  void _markVisibleIncomingRead() {
+    if (!mounted || !_samePair || !_scroll.hasClients ||
+        (WidgetsBinding.instance.lifecycleState != null &&
+            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final socket = widget.appState.socket;
+    if (socket?.connected != true) return;
+    for (final message in _messages.reversed) {
+      if (message.senderId == null || message.senderId == _userAtOpen ||
+          !_readableKinds.contains(message.kind) ||
+          (_lastVisibleRead != null && message.id.compareTo(_lastVisibleRead!) <= 0)) {
+        continue;
+      }
+      final box = _messageAnchors[message.id]?.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final RenderObject? viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport is! RenderBox || !viewport.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final extent = box.size.height;
+      final visible = (top + extent).clamp(0.0, viewport.size.height) -
+          top.clamp(0.0, viewport.size.height);
+      if (visible < (extent * .5).clamp(1.0, 28.0)) continue;
+      socket!.emit('chat:read', {'upTo': message.id});
+      _lastVisibleRead = message.id;
+      return;
     }
   }
 
@@ -527,55 +593,37 @@ class _ChatSheetState extends State<ChatSheet> {
     }
   }
 
-  Future<void> _toggleRecord() async {
-    if (_changingRecording ||
-        (!_recording && (_sending || _failedSend != null || !_samePair))) {
-      return;
+  void _voiceChanged() {
+    if (_voice.hasVoice) _stopLocalTyping();
+    if (mounted) setState(() {});
+  }
+
+
+  Future<void> _sendVoice(File file, double duration) async {
+    if (!mounted || !_samePair) throw StateError('Chat no longer available');
+    final dto = await ApiClient.uploadMedia(file, 'chat_voice');
+    if (!mounted || !_samePair || _sending || _failedSend != null ||
+        dto.publicId.isEmpty) {
+      throw StateError('Could not send the voice note');
     }
-    _changingRecording = true;
-    try {
-      if (_recording) {
-        final scratch = _recordingScratch;
-        final path = await _rec.stop();
-        _recordingScratch = null;
-        final dur = _recStart == null
-            ? 1.0
-            : (DateTime.now().difference(_recStart!).inMilliseconds / 1000)
-                .clamp(0.5, 299.0);
-        if (!mounted) return;
-        setState(() => _recording = false);
-        if (!_samePair) return;
-        if (path != null && path.isNotEmpty) {
-          final dto = await ApiClient.uploadMedia(File(path), 'chat_voice');
-          if (scratch != null && path == scratch.path) {
-            unawaited(TemporaryMedia.shared.discard(scratch, TemporaryMediaKind.voice));
-          }
-          if (!mounted || !_samePair) return;
-          _sendPayload({
-            'kind': 'voice',
-            'media': {'publicId': dto.publicId, 'duration': dur},
-          });
-        }
-      } else {
-        if (!await _rec.hasPermission() || !mounted || !_samePair) return;
-        final scratch = await TemporaryMedia.shared.create(TemporaryMediaKind.voice);
-        if (!mounted || !_samePair) return;
-        await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: scratch.path);
-        if (!mounted || !_samePair) return;
-        _recordingScratch = scratch;
-        setState(() {
-          _recording = true;
-          _recStart = DateTime.now();
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _recording = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-      }
-    } finally {
-      _changingRecording = false;
-    }
+    _sendPayload({
+      'kind': 'voice',
+      'media': {'publicId': dto.publicId, 'duration': duration},
+    });
+  }
+
+  String get _voiceStatus {
+    final elapsed = _voice.elapsed.inSeconds;
+    final minutes = elapsed ~/ 60;
+    final seconds = (elapsed % 60).toString().padLeft(2, '0');
+    return switch (_voice.phase) {
+      ChatVoicePhase.idle => '',
+      ChatVoicePhase.starting => 'Starting microphone…',
+      ChatVoicePhase.recording => 'Recording $minutes:$seconds',
+      ChatVoicePhase.stopping => 'Saving recording…',
+      ChatVoicePhase.ready => 'Voice note ready',
+      ChatVoicePhase.uploading => 'Uploading voice note…',
+    };
   }
 
   Future<void> _editMessage(ChatMessageDto m) async {
@@ -595,6 +643,97 @@ class _ChatSheetState extends State<ChatSheet> {
     if (nextText != null && nextText.isNotEmpty && nextText != m.text) {
       widget.appState.socket?.emit('chat:edit', {'id': m.id, 'text': nextText});
     }
+  }
+
+  void _selectReply(ChatMessageDto message) {
+    if (_samePair && _messages.any((item) => item.id == message.id)) {
+      setState(() => _replyTo = message);
+    }
+  }
+
+  void _showMessageActions(ChatMessageDto message, {required bool mine}) {
+    if (!_samePair) return;
+    final selected = message.reactions[_userAtOpen];
+    final connected = widget.appState.socket?.connected == true;
+    unawaited(showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => LiquidGlassCard(
+        solid: true,
+        margin: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 4,
+              children: [
+                for (final (emoji, label) in [
+                  ('❤️', 'Heart'),
+                  ('😂', 'Laugh'),
+                  ('🔥', 'Fire'),
+                  ('👍', 'Thumbs up'),
+                  ('🎉', 'Celebrate'),
+                ])
+                  Semantics(
+                    selected: selected == emoji,
+                    child: IconButton(
+                      tooltip: selected == emoji
+                          ? 'Remove $label reaction'
+                          : '$label reaction',
+                      isSelected: selected == emoji,
+                      style: selected == emoji
+                          ? IconButton.styleFrom(
+                              backgroundColor: Theme.of(sheetContext).colorScheme.secondaryContainer,
+                            )
+                          : null,
+                      icon: Text(emoji, style: const TextStyle(fontSize: 22)),
+                      onPressed: !connected ? null : () {
+                        final socket = widget.appState.socket;
+                        if (!_samePair || socket?.connected != true) return;
+                        socket!.emit('chat:react', {'id': message.id, 'emoji': emoji});
+                        Navigator.pop(sheetContext);
+                      },
+                    ),
+                  ),
+              ],
+            ),
+            if (!connected)
+              const Text('Reconnect to react to messages.'),
+            ListTile(
+              leading: const Icon(Icons.reply_rounded),
+              title: const Text('Reply'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _selectReply(message);
+              },
+            ),
+            if (mine && message.kind == 'text')
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Edit'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _editMessage(message);
+                },
+              ),
+            if (mine)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: const Text('Delete'),
+                onTap: () {
+                  if (_samePair) {
+                    widget.appState.socket?.emit('chat:delete', {'id': message.id});
+                  }
+                  Navigator.pop(sheetContext);
+                },
+              ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      if (mounted) _markRead();
+    }));
   }
 
   String _dayHeader(String iso) {
@@ -642,7 +781,14 @@ class _ChatSheetState extends State<ChatSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(partnerName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                        Text(_partnerTyping ? 'typing...' : ((widget.appState.pair?.partner.isOnline ?? false) ? 'Online' : 'Offline'), style: TextStyle(fontSize: 12, color: c.ink3)),
+                        if (_partnerTyping)
+                          ChatTypingIndicator(color: c.ink3)
+                        else
+                          Text(
+                            (widget.appState.pair?.partner.isOnline ?? false)
+                                ? 'Online' : 'Offline',
+                            style: TextStyle(fontSize: 12, color: c.ink3),
+                          ),
                       ],
                     ),
                   ),
@@ -735,61 +881,12 @@ class _ChatSheetState extends State<ChatSheet> {
                           final original = replyId == null || replyId == m.id
                               ? null
                               : messagesById[replyId];
-                          final bubble = GestureDetector(
+                          final bubble = Align(
                             key: _messageAnchors.putIfAbsent(m.id, GlobalKey.new),
-                            onLongPress: () => showModalBottomSheet<void>(
-                              context: context,
-                              backgroundColor: Colors.transparent,
-                              builder: (ctx) => LiquidGlassCard(
-                                solid: true,
-                                margin: const EdgeInsets.all(12),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                      children: ['❤️', '😂', '🔥', '👍', '🎉']
-                                          .map((e) => TextButton(
-                                                onPressed: () {
-                                                  widget.appState.socket?.emit('chat:react', {'id': m.id, 'emoji': e});
-                                                  Navigator.pop(ctx);
-                                                },
-                                                child: Text(e, style: const TextStyle(fontSize: 22)),
-                                              ))
-                                          .toList(),
-                                    ),
-                                    ListTile(
-                                      leading: const Icon(Icons.reply_rounded),
-                                      title: const Text('Reply'),
-                                      onTap: () {
-                                        Navigator.pop(ctx);
-                                        setState(() => _replyTo = m);
-                                      },
-                                    ),
-                                    if (mine && m.kind == 'text')
-                                      ListTile(
-                                        leading: const Icon(Icons.edit_outlined),
-                                        title: const Text('Edit'),
-                                        onTap: () {
-                                          Navigator.pop(ctx);
-                                          _editMessage(m);
-                                        },
-                                      ),
-                                    if (mine)
-                                      ListTile(
-                                        leading: const Icon(Icons.delete_outline_rounded),
-                                        title: const Text('Delete'),
-                                        onTap: () {
-                                          widget.appState.socket?.emit('chat:delete', {'id': m.id});
-                                          Navigator.pop(ctx);
-                                        },
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            child: Align(
-                              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                            child: ChatMessageGestures(
+                              onReply: () => _selectReply(m),
+                              onLongPress: () => _showMessageActions(m, mine: mine),
                               child: ChatMessageBubble(
                                 mine: mine,
                                 child: Column(
@@ -838,6 +935,12 @@ class _ChatSheetState extends State<ChatSheet> {
                                         m.kind == 'game_invite' ? 'Game invite (${m.game?['type'] ?? 'game'})' : m.text,
                                         style: TextStyle(color: mine ? c.onAccent : c.ink, fontWeight: mine ? FontWeight.w600 : FontWeight.w400),
                                       ),
+                                    ChatMessageMeta(
+                                      createdAt: m.createdAt,
+                                      mine: mine && m.kind != 'game_invite',
+                                      seen: mine && widget.appState.isChatMessageSeen(m),
+                                      color: mine ? c.onAccent : c.ink2,
+                                    ),
                                     if (m.reactions.isNotEmpty)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 4),
@@ -880,24 +983,67 @@ class _ChatSheetState extends State<ChatSheet> {
                     ],
                   ),
                 ),
+              if (_voice.hasVoice)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(_voiceStatus, style: TextStyle(color: c.ink2, fontSize: 12)),
+                ),
+              if (_voice.error case final message?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(message, style: TextStyle(color: c.danger, fontSize: 12)),
+                  ),
+                ),
               const SizedBox(height: 6),
               Row(
                 children: [
-                  IconButton(onPressed: _sendPhoto, icon: const Icon(Icons.photo_outlined)),
                   IconButton(
-                    onPressed: _toggleRecord,
-                    icon: Icon(_recording ? Icons.stop_circle_rounded : Icons.mic_none_rounded, color: _recording ? c.danger : c.ink2),
+                    onPressed: _voice.hasVoice ? null : _sendPhoto,
+                    tooltip: 'Attach photo',
+                    icon: const Icon(Icons.photo_outlined),
                   ),
+                  IconButton(
+                    tooltip: switch (_voice.phase) {
+                      ChatVoicePhase.recording => 'Stop and send voice note',
+                      ChatVoicePhase.ready => _voice.error != null
+                          ? 'Retry voice note' : 'Send voice note',
+                      _ => 'Record voice note',
+                    },
+                    onPressed: switch (_voice.phase) {
+                      ChatVoicePhase.idle => _sending || _failedSend != null || !_samePair
+                          ? null : _voice.toggle,
+                      ChatVoicePhase.recording || ChatVoicePhase.ready => _voice.toggle,
+                      _ => null,
+                    },
+                    icon: Icon(
+                      switch (_voice.phase) {
+                        ChatVoicePhase.recording => Icons.stop_circle_rounded,
+                        ChatVoicePhase.ready => _voice.error != null
+                            ? Icons.refresh_rounded : Icons.send_rounded,
+                        _ => Icons.mic_none_rounded,
+                      },
+                      color: _voice.phase == ChatVoicePhase.recording ? c.danger : null,
+                    ),
+                  ),
+                  if (_voice.phase == ChatVoicePhase.recording ||
+                      _voice.phase == ChatVoicePhase.ready)
+                    IconButton(
+                      tooltip: 'Discard voice note',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: _voice.discard,
+                    ),
                   Expanded(
                     child: TextField(
                       controller: _ctrl,
-                      onChanged: (v) {
-                        widget.appState.socket?.emit('chat:typing', {'typing': v.isNotEmpty});
-                        _typingTimer?.cancel();
-                        _typingTimer = Timer(const Duration(seconds: 2), () => widget.appState.socket?.emit('chat:typing', {'typing': false}));
+                      readOnly: _voice.hasVoice,
+                      focusNode: _composerFocus,
+                      onChanged: (value) {
+                        if (_appForeground && _samePair) _typing.textChanged(value);
                       },
                       decoration: InputDecoration(
-                        hintText: _recording ? 'Recording voice note...' : 'Message...',
+                        hintText: 'Message...',
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       ),
                     ),
@@ -906,11 +1052,11 @@ class _ChatSheetState extends State<ChatSheet> {
                   PairzeeAccentIconButton(
                     tooltip: 'Send message',
                     onPressed: () {
-                      if (_sending || _failedSend != null || !_samePair) return;
+                      if (_voice.hasVoice || _sending || _failedSend != null || !_samePair) return;
                       final txt = _ctrl.text.trim();
                       if (txt.isEmpty) return;
                       _ctrl.clear();
-                      widget.appState.socket?.emit('chat:typing', {'typing': false});
+                      _stopLocalTyping();
                       _sendPayload({'kind': 'text', 'text': txt});
                     },
                     icon: const Icon(Icons.send_rounded),

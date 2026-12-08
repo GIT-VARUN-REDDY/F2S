@@ -100,6 +100,7 @@ class AppState extends ChangeNotifier {
   // Local session cache only; no chat is written to preferences or disk.
   final _recentChat = <String, ChatMessageDto>{};
   (String, String)? _recentChatScope;
+  String? _chatSeenThrough;
 
   void _scopeChat() {
     final account = user?.id;
@@ -107,6 +108,7 @@ class AppState extends ChangeNotifier {
     final scope = account == null || pairId == null ? null : (account, pairId);
     if (scope != _recentChatScope) {
       _recentChatScope = scope;
+      _chatSeenThrough = null;
       _recentChat.clear();
       unreadChat = 0;
     }
@@ -142,12 +144,93 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  static final _chatObjectId = RegExp(r'^[0-9a-f]{24}$', caseSensitive: false);
+
+  /// A partner's live marker is cumulative, but never trust an anchor
+  /// that we cannot verify belongs to our outgoing rows in this chat.
+  bool applyChatReadReceipt(Map<String, dynamic> event) {
+    _scopeChat();
+    final scope = _recentChatScope;
+    final active = pair;
+    final id = event['upTo'];
+    final at = event['at'];
+    if (scope == null || active == null || active.id != scope.$2 ||
+        active.partner.id.isEmpty || active.partner.id == scope.$1 ||
+        event['userId'] != active.partner.id ||
+        (event.containsKey('pairId') && event['pairId'] != scope.$2) ||
+        id is! String || !_chatObjectId.hasMatch(id) ||
+        at is! String || DateTime.tryParse(at) == null) {
+      return false;
+    }
+    if (_recentChat[id]?.senderId != scope.$1) return false;
+    final previous = _chatSeenThrough;
+    if (previous != null && id.compareTo(previous) <= 0) return false;
+    _chatSeenThrough = id;
+    return true;
+  }
+
+  bool isChatMessageSeen(ChatMessageDto message) {
+    _scopeChat();
+    final scope = _recentChatScope;
+    if (scope == null || message.pairId != scope.$2 ||
+        message.senderId != scope.$1 || message.kind == 'system') {
+      return false;
+    }
+    final readAt = message.readAt;
+    if (readAt != null && DateTime.tryParse(readAt) != null) return true;
+    final receipt = _chatSeenThrough;
+    return receipt != null && _chatObjectId.hasMatch(message.id) &&
+        message.id.compareTo(receipt) <= 0;
+  }
+
+  /// New servers echo the selected reaction (or null) rather than a toggle.
+  /// Older servers still echo only the tapped emoji.
+  static Map<String, String>? chatReactionsAfter(
+    Map<String, String> current,
+    Map<String, dynamic> event,
+  ) {
+    final uid = event['userId'];
+    if (uid is! String || uid.isEmpty) return null;
+    final authoritative = event.containsKey('reaction');
+    final value = authoritative ? event['reaction'] : event['emoji'];
+    if (value != null && (value is! String || value.isEmpty || value.length > 16)) {
+      return null;
+    }
+    if (!authoritative && value == null) return null;
+    final next = Map<String, String>.of(current);
+    if (value is String && (authoritative || current[uid] != value)) {
+      next[uid] = value;
+    } else {
+      next.remove(uid);
+    }
+    return next;
+  }
+
+  bool _applyChatReaction(Map<String, dynamic> event) {
+    _scopeChat();
+    final scope = _recentChatScope;
+    final active = pair;
+    final id = event['id'];
+    if (scope == null || active == null || active.id != scope.$2 ||
+        id is! String || !_chatObjectId.hasMatch(id) ||
+        (event.containsKey('pairId') && event['pairId'] != scope.$2) ||
+        (event['userId'] != scope.$1 && event['userId'] != active.partner.id)) {
+      return false;
+    }
+    final message = _recentChat[id];
+    final updated = chatReactionsAfter(message?.reactions ?? const {}, event);
+    if (updated == null) return false;
+    if (message != null) rememberChat(message.copyWithReactions(updated));
+    return true;
+  }
+
   void forgetChat(String id) {
     _scopeChat();
     _recentChat.remove(id);
   }
 
   void _resetChatCache() {
+    _chatSeenThrough = null;
     _recentChatScope = null;
     _recentChat.clear();
   }
@@ -867,13 +950,17 @@ class AppState extends ChangeNotifier {
         }
       });
       s.on('chat:message:react', (raw) {
-        if (raw is Map<String, dynamic>) _chatReactCtrl.add(raw);
+        if (socket == s && raw is Map<String, dynamic> && _applyChatReaction(raw)) {
+          _chatReactCtrl.add(raw);
+        }
       });
       s.on('chat:typing', (raw) {
-        if (raw is Map<String, dynamic>) _typingCtrl.add(raw);
+        if (socket == s && raw is Map<String, dynamic>) _typingCtrl.add(raw);
       });
       s.on('chat:read', (raw) {
-        if (raw is Map<String, dynamic>) _readCtrl.add(raw);
+        if (socket == s && raw is Map<String, dynamic> && applyChatReadReceipt(raw)) {
+          _readCtrl.add(raw);
+        }
       });
       s.on('emoji:burst', (raw) {
         if (raw is Map<String, dynamic>) _emojiCtrl.add(raw);
