@@ -145,7 +145,7 @@ class ChatVoiceRecorder extends ChangeNotifier {
           await draft.length() == 0) {
         throw StateError('Empty voice recording');
       }
-      _duration = (elapsed.inMilliseconds / 1000).clamp(0.4, 299.0);
+      _duration = (elapsed.inMilliseconds / 1000).clamp(0.4, 299.0).toDouble();
       _publish(ChatVoicePhase.ready);
       if (send) await _upload();
     } catch (_) {
