@@ -155,14 +155,37 @@ export function nativePushMessage(userId: string, token: string, payload: PushPa
   };
 }
 
+type PushDevice = {
+  token: string;
+  platform?: 'android' | 'ios';
+  nativeCallUi?: 1 | 2;
+  privateChatPreview?: 1;
+};
+type AndroidChatPreview = { body: string; stillPaired: () => Promise<boolean> };
+
+function canUseAndroidChatPreview(device: PushDevice, payload: PushPayload) {
+  return device.platform === 'android' && device.privateChatPreview === 1 &&
+    payload.channelId === 'messages' && payload.data?.type === 'chat' && !payload.nativeCall;
+}
+
 export function fcmDeviceMessage(
-  userId: string, device: { token: string; platform?: 'android' | 'ios'; nativeCallUi?: 1 | 2 },
-  payload: PushPayload, now = Date.now(), nativeEnabled = false,
+  userId: string, device: PushDevice, payload: PushPayload, now = Date.now(),
+  nativeEnabled = false, androidChatBody?: string,
 ) {
   const supportsNativeRing = nativeEnabled && device.platform === 'android' && device.nativeCallUi === 2;
   if (payload.nativeCall === 'dismiss' && !supportsNativeRing) return null;
   const base = nativePushMessage(userId, device.token, payload, now);
-  if (!base || !supportsNativeRing || !payload.nativeCall) return base;
+  if (!base) return null;
+  if (androidChatBody && canUseAndroidChatPreview(device, payload)) {
+    return {
+      ...base,
+      android: {
+        ...base.android,
+        notification: { ...base.android.notification, body: androidChatBody },
+      },
+    };
+  }
+  if (!supportsNativeRing || !payload.nativeCall) return base;
   // Android renders ordinary notification payloads before the call handler can
   // add controls. Only send data-only to devices that explicitly enrolled.
   return {
@@ -187,7 +210,9 @@ const callCanaryAccounts = new Set(
     .split(',').map((value) => value.trim().toLowerCase()).filter(Boolean),
 );
 
-async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => boolean) {
+async function sendFcm(
+  userId: string, payload: PushPayload, shouldSend: () => boolean, preview?: AndroidChatPreview,
+) {
   const sa = serviceAccount();
   if (!sa || !shouldSend()) return;
   const nativeEnabled = nativeCallCanaryEnabled(
@@ -209,12 +234,17 @@ async function sendFcm(userId: string, payload: PushPayload, shouldSend: () => b
   if (!accessToken || !shouldSend()) return;
 
   const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
+  let previewPairStillActive: Promise<boolean> | undefined;
   await Promise.all(devices.map(async (device) => {
     try {
       if (!shouldSend()) return;
       const claimed = { _id: device._id, user: userId, refreshedAt: device.refreshedAt };
+      const usePreview = preview && canUseAndroidChatPreview(device, payload);
+      if (usePreview && !await (previewPairStillActive ??= preview.stillPaired())) return;
       if (!await FcmDevice.exists({ ...claimed, expiresAt: { $gt: new Date() } }) || !shouldSend()) return;
-      const message = fcmDeviceMessage(userId, device, payload, Date.now(), nativeEnabled);
+      const message = fcmDeviceMessage(
+        userId, device, payload, Date.now(), nativeEnabled, usePreview ? preview.body : undefined,
+      );
       if (!message) return;
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -248,7 +278,7 @@ export async function sendPush(
   userId: string,
   payload: PushPayload,
   shouldSend: () => boolean = () => true,
-  opts: { webOnlyIfOffline?: boolean } = {},
+  opts: { webOnlyIfOffline?: boolean; androidChatPreview?: AndroidChatPreview } = {},
 ): Promise<void> {
   if (!env.pushEnabled && !env.fcmEnabled) return;
   const user = await User.findById(userId).select('+pushSubscriptions settings').lean();
@@ -277,6 +307,6 @@ export async function sendPush(
       }
     })());
   }
-  if (env.fcmEnabled) jobs.push(sendFcm(userId, payload, shouldSend));
+  if (env.fcmEnabled) jobs.push(sendFcm(userId, payload, shouldSend, opts.androidChatPreview));
   await Promise.all(jobs);
 }

@@ -132,3 +132,46 @@ test('explicit stable rollout still leaves existing clients on normal alerts', a
   const stable = fcmDeviceMessage(user, { token: 'stable', platform: 'android', nativeCallUi: 2 }, payload, now, enabled);
   assert.equal(stable && 'notification' in stable, false);
 });
+
+test('chat text is normalized and included only on enrolled Android notification bodies', async () => {
+  const { androidChatNotificationBody } = await import('../src/lib/chat-delivery');
+  const { fcmDeviceMessage } = await import('../src/lib/push');
+  const now = 1_000_000;
+  const raw = ' Hi\u0007\n\u202e there 🩷 ';
+  const body = androidChatNotificationBody({kind: 'text', text: raw});
+  assert.equal(body, 'Hi there 🩷');
+  assert.equal(androidChatNotificationBody({kind: 'text', text: '\n\u202e'}), undefined);
+  assert.equal(androidChatNotificationBody({kind: 'text', text: '😀'.repeat(161)}),
+    '😀'.repeat(159) + '…');
+  assert.equal(androidChatNotificationBody({kind: 'image', text: 'asset URL'}), 'Sent a photo');
+  assert.equal(androidChatNotificationBody({kind: 'voice', text: 'asset URL'}), 'Sent a voice note');
+  assert.equal(androidChatNotificationBody({kind: 'gif', text: 'asset URL'}), 'Sent a GIF');
+
+  const payload = {
+    title: 'New Pairzee message', body: 'Open Pairzee to read your message.', url: '/pair',
+    channelId: 'messages' as const, data: {type: 'chat', pairId: 'current-pair'},
+    tag: 'chat:xyz', eventId: 'xyz', expiresAt: now + 24 * 3600_000,
+  };
+  const capable = {token: 'enrolled', platform: 'android' as const, privateChatPreview: 1 as const};
+  const rendered = fcmDeviceMessage('intended-user', capable, payload, now, false, body);
+  assert.ok(rendered && 'notification' in rendered);
+  assert.equal(rendered.notification.body, payload.body);
+  assert.ok('body' in rendered.android.notification);
+  assert.equal(rendered.android.notification.body, body);
+  assert.equal(rendered.android.notification.visibility, 'PRIVATE');
+  assert.equal(rendered.android.notification.tag, 'chat:xyz');
+  assert.equal(rendered.data.recipientId, 'intended-user');
+  assert.equal(rendered.data.eventId, 'xyz');
+  assert.equal(rendered.data.url, '/pair');
+  assert.doesNotMatch(JSON.stringify(rendered.data), /Hi there/);
+  assert.equal(fcmDeviceMessage('intended-user', capable, payload, payload.expiresAt, false, body), null);
+  for (const device of [
+    {token: 'legacy', platform: 'android' as const},
+    {token: 'ios', platform: 'ios' as const, privateChatPreview: 1 as const},
+    {token: 'not-registered'},
+  ]) {
+    assert.doesNotMatch(JSON.stringify(fcmDeviceMessage('intended-user', device, payload, now, false, body)), /Hi there/);
+  }
+  assert.doesNotMatch(JSON.stringify(fcmDeviceMessage('intended-user', capable,
+    {...payload, data: {type: 'game_invite'}}, now, false, body)), /Hi there/);
+});

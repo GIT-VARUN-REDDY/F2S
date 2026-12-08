@@ -173,6 +173,8 @@ export interface MessageDTO {
   kind: MessageKind;
   text: string;
   replyTo?: ReplyRef | null;
+  /** Verified ID within this message's pair; never a copy of quoted content. */
+  replyToId?: string;
   editedAt?: string | null;
   reactions?: Record<string, string[]>;
   media?: {
