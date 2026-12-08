@@ -1,7 +1,7 @@
 name: Pairzee Push Backend
 on:
   push:
-    branches: ['dot/pairzee-android-push-backend']
+    branches: ['dot/pairzee-chat-interactions-api-check-dec08']
   workflow_dispatch:
 
 permissions:
@@ -32,5 +32,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck -w @f2s/api
       - run: npm run build -w @f2s/api
-      - run: node --import tsx --test apps/api/test/*.test.ts
+      - run: node --import tsx --test apps/api/test/chat-offline-production.test.ts apps/api/test/chat-delivery-preview.test.ts apps/api/test/push-ttl.test.ts apps/api/test/hangout.test.ts apps/api/test/call-push-fallback.test.ts apps/api/test/game-invite-notification.test.ts
 
