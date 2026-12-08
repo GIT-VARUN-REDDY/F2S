@@ -1,0 +1,25 @@
+name: Verify staged Android chat preview
+on:
+  push:
+    branches: ['dot/pairzee-android-chat-preview-mobile-dec08']
+permissions:
+  contents: read
+jobs:
+  flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: dart analyze lib/core/api_client.dart lib/core/push_service.dart test/push_chat_visibility_test.dart
+      - run: flutter --no-version-check test --no-pub test/push_chat_visibility_test.dart test/push_registration_test.dart test/chat_message_bubble_test.dart
