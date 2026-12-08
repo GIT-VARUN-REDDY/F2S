@@ -7,6 +7,7 @@ interface Device {
   token: string;
   platform: 'android' | 'ios';
   nativeCallUi?: 1 | 2;
+  privateChatPreview?: 1;
   refreshedAt: Date;
   expiresAt: Date;
 }
@@ -17,6 +18,7 @@ const schema = new Schema<Device>({
   token: { type: String, required: true, select: false },
   platform: { type: String, enum: ['android', 'ios'], required: true },
   nativeCallUi: { type: Number, enum: [1, 2] },
+  privateChatPreview: { type: Number, enum: [1] },
   refreshedAt: { type: Date, required: true },
   expiresAt: { type: Date, required: true },
 }, { versionKey: false });
@@ -27,13 +29,25 @@ export const FcmDevice = model<Device>('FcmDevice', schema);
 const deviceId = (token: string) => createHash('sha256').update(token).digest('hex');
 const DEVICE_TTL_MS = 60 * 24 * 3600 * 1000;
 
-export async function claimFcmDevice(user: Types.ObjectId, token: string, platform: Device['platform'], nativeCallUi?: 1 | 2) {
+export async function claimFcmDevice(
+  user: Types.ObjectId, token: string, platform: Device['platform'],
+  nativeCallUi?: 1 | 2, privateChatPreview?: 1,
+) {
   const filter = { _id: deviceId(token) };
   const refreshedAt = new Date();
-  const enrollment = platform === 'android' && nativeCallUi === 2 ? {nativeCallUi} : {};
+  const callEnrollment = platform === 'android' && nativeCallUi === 2;
+  const previewEnrollment = platform === 'android' && privateChatPreview === 1;
+  const unset = {
+    ...(!callEnrollment ? {nativeCallUi: 1} : {}),
+    ...(!previewEnrollment ? {privateChatPreview: 1} : {}),
+  };
   const changes = {
-    $set: { user, token, platform, refreshedAt, expiresAt: new Date(refreshedAt.getTime() + DEVICE_TTL_MS), ...enrollment },
-    ...(enrollment.nativeCallUi === undefined ? { $unset: { nativeCallUi: 1 } } : {}),
+    $set: {
+      user, token, platform, refreshedAt, expiresAt: new Date(refreshedAt.getTime() + DEVICE_TTL_MS),
+      ...(callEnrollment ? {nativeCallUi} : {}),
+      ...(previewEnrollment ? {privateChatPreview} : {}),
+    },
+    ...(Object.keys(unset).length ? {$unset: unset} : {}),
   };
   // The token hash is unique across accounts. A claim atomically moves ownership.
   try {

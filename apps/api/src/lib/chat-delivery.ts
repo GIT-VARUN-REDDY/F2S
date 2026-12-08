@@ -99,7 +99,8 @@ export async function prepareChat(pairId: string, senderId: string, partnerId: s
   else await ChatDelivery.init(); // Preview also needs the unique retry index.
   const dto = buildChatMessageDTO(pairId, senderId, payload);
   const key = {pairId, senderId, clientId: payload.clientId ?? dto.id};
-  // Don't retain a quoted copy of a different message that may be deleted later.
+  // Queued messages never retain copied quote text or trusted fields from the client.
+  const quoteId = payload.replyTo?.id;
   delete dto.replyTo;
   const prior = async () => {
     const saved = await ChatDelivery.findOne(key).lean();
@@ -113,6 +114,12 @@ export async function prepareChat(pairId: string, senderId: string, partnerId: s
   };
   const existing = await prior();
   if (existing) return existing;
+  if (quoteId && /^[a-f\d]{24}$/i.test(quoteId)) {
+    const source = await ChatDelivery.exists({
+      _id: quoteId, pairId, removed: false, expiresAt: {$gt: new Date()},
+    });
+    if (source) dto.replyToId = String(source._id);
+  }
   try {
     await ChatDelivery.create({...key, _id: dto.id, ...seal(dto), expiresAt: new Date(Date.now() + DAY_MS)});
   } catch (error) {
@@ -166,8 +173,28 @@ export async function clearPreviewChat(pairId: string) {
   if (env.CHAT_DELIVERY_PREVIEW) await PreviewChatDelivery.deleteMany({pairId});
 }
 
+export function androidChatNotificationBody(dto: Pick<MessageDTO, 'kind' | 'text'>): string | undefined {
+  switch (dto.kind) {
+    case 'text': {
+      // Remove bidi overrides and flatten whitespace/control characters. Count Unicode
+      // code points so a truncated preview does not split a surrogate pair.
+      const normalized = dto.text.replace(/[\u202a-\u202e\u2066-\u2069]/gu, '')
+        .replace(/[\p{Cc}\s]+/gu, ' ').trim();
+      const chars = Array.from(normalized);
+      return (chars.length > 160 ? chars.slice(0, 159).join('').trimEnd() + '…' : normalized) || undefined;
+    }
+    case 'image': return 'Sent a photo';
+    case 'voice': return 'Sent a voice note';
+    case 'sticker': return 'Sent a sticker';
+    case 'gif': return 'Sent a GIF';
+    default: return undefined;
+  }
+}
+
 export function alertQueuedChat(partnerId: string, dto: MessageDTO) {
-  // Never put private chat contents, remote assets or quoted text in a lock-screen payload.
+  const preview = androidChatNotificationBody(dto);
+  const senderId = dto.senderId;
+  // Legacy/common/web transports still receive only the generic body.
   void sendPush(partnerId, {
     title: 'New Pairzee message',
     body: 'Open Pairzee to read your message.',
@@ -177,5 +204,15 @@ export function alertQueuedChat(partnerId: string, dto: MessageDTO) {
     eventId: dto.id,
     expiresAt: Date.parse(dto.createdAt) + DAY_MS,
     data: {type: 'chat', senderId: dto.senderId ?? '', pairId: dto.pairId},
-  }, () => true, { webOnlyIfOffline: true }).catch(() => logger.warn('Chat push dispatch failed'));
+  }, () => true, {
+    webOnlyIfOffline: true,
+    ...(preview && senderId ? {
+      androidChatPreview: {
+        body: preview,
+        stillPaired: async () => Boolean(await Pair.exists({
+          _id: dto.pairId, status: 'active', members: {$all: [senderId, partnerId]},
+        })),
+      },
+    } : {}),
+  }).catch(() => logger.warn('Chat push dispatch failed'));
 }

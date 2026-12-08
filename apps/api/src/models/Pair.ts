@@ -1,5 +1,20 @@
 import { Schema, model, type HydratedDocument, type Types } from 'mongoose';
 
+export interface IHangout {
+  revision: Types.ObjectId;
+  activity: 'call' | 'watch' | 'play';
+  startsAt: Date;
+  proposedBy: Types.ObjectId;
+  status: 'pending' | 'accepted';
+}
+const hangoutSchema = new Schema<IHangout>({
+  revision: { type: Schema.Types.ObjectId, required: true },
+  activity: { type: String, enum: ['call', 'watch', 'play'], required: true },
+  startsAt: { type: Date, required: true },
+  proposedBy: { type: Schema.Types.ObjectId, required: true },
+  status: { type: String, enum: ['pending', 'accepted'], required: true },
+}, { _id: false });
+
 export interface IPair {
   _id: Types.ObjectId;
   members: [Types.ObjectId, Types.ObjectId];
@@ -10,6 +25,7 @@ export interface IPair {
     wins: Record<string, number>;
     streak: { userId: Types.ObjectId | null; count: number };
   };
+  hangout?: IHangout | null;
   endedAt?: Date | null;
   endedBy?: Types.ObjectId | null;
   createdAt: Date;
@@ -29,6 +45,7 @@ const pairSchema = new Schema<IPair>(
         count: { type: Number, default: 0 },
       },
     },
+    hangout: { type: hangoutSchema, default: undefined },
     endedAt: { type: Date, default: null },
     endedBy: { type: Schema.Types.ObjectId, default: null },
   },
