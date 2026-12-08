@@ -20,6 +20,44 @@ void main() {
     ]);
   });
 
+  testWidgets('switching theme preserves the element hosting a live call',
+      (tester) async {
+    final mode = ValueNotifier(ThemeMode.light);
+    addTearDown(mode.dispose);
+    var ended = false;
+    await tester.pumpWidget(ValueListenableBuilder<ThemeMode>(
+      valueListenable: mode,
+      builder: (_, current, __) => MaterialApp(
+        theme: buildPairzeeTheme(Brightness.light),
+        darkTheme: buildPairzeeTheme(Brightness.dark),
+        themeMode: current,
+        home: LiquidBackdrop(
+          child: PairzeeCallScreen(
+            phase: PairzeeCallPhase.active,
+            partnerName: 'Nila',
+            elapsed: '0:12',
+            onEnd: () => ended = true,
+          ),
+        ),
+      ),
+    ));
+    final original = tester.element(find.byType(PairzeeCallScreen));
+    expect(original, isNotNull);
+
+    for (final next in [ThemeMode.dark, ThemeMode.light, ThemeMode.dark]) {
+      mode.value = next;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.element(find.byType(PairzeeCallScreen)), same(original));
+      expect(find.text('Nila'), findsOneWidget);
+      expect(ended, isFalse);
+    }
+
+    await tester.tap(find.byTooltip('End call'));
+    expect(ended, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('light video call keeps controls readable over footage',
       (tester) async {
     tester.view.physicalSize = const Size(320, 600);

@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -79,9 +80,18 @@ class ActiveCallService : Service() {
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(
+            .setOnlyAlertOnce(true)
+        // Android 14 permits swiping generic ongoing notifications away.
+        // Ongoing CallStyle is the platform-supported exception for a live call.
+        if (Build.VERSION.SDK_INT >= 31) {
+            val participant = Person.Builder().setName("Your Pairzee partner").build()
+            builder.setStyle(Notification.CallStyle.forOngoingCall(participant, end)
+                .setIsVideo(video))
+        } else {
+            builder.addAction(Notification.Action.Builder(
                 android.R.drawable.ic_menu_close_clear_cancel, "End call", end,
             ).build())
+        }
         return builder.build()
     }
 

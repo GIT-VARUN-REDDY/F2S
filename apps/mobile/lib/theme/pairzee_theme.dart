@@ -318,22 +318,28 @@ class _LiquidBackdropState extends State<LiquidBackdrop> with SingleTickerProvid
     } else if (!_ctrl.isAnimating) {
       _ctrl.repeat();
     }
-    if (!c.isDark) {
-      return ColoredBox(color: c.bg, child: widget.child);
-    }
+    // Keep the content in the same element slot across theme changes.
+    // Remounting the signed-in shell would dispose the live WebRTC call.
     return Stack(
       children: [
         Positioned.fill(
-          child: RepaintBoundary(
-            child: AnimatedBuilder(
-              animation: reduceMotion ? const AlwaysStoppedAnimation(0.0) : _ctrl,
-              builder: (_, __) => CustomPaint(
-                isComplex: true,
-                willChange: !reduceMotion,
-                painter: _BackdropPainter(c: c, t: reduceMotion ? 0 : _ctrl.value * math.pi * 2),
-              ),
-            ),
-          ),
+          child: c.isDark
+              ? RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: reduceMotion
+                        ? const AlwaysStoppedAnimation(0.0)
+                        : _ctrl,
+                    builder: (_, __) => CustomPaint(
+                      isComplex: true,
+                      willChange: !reduceMotion,
+                      painter: _BackdropPainter(
+                        c: c,
+                        t: reduceMotion ? 0 : _ctrl.value * math.pi * 2,
+                      ),
+                    ),
+                  ),
+                )
+              : ColoredBox(color: c.bg),
         ),
         widget.child,
       ],
