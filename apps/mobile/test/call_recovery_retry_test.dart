@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/features/calls/call_recovery.dart';
+import 'package:pairzee/features/calls/call_recovery.dart';
 
 void main() {
   testWidgets('retries without overlapping when the socket returns', (tester) async {
