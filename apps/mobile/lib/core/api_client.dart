@@ -594,6 +594,7 @@ class ApiClient {
       if (nativeCallUi) 'nativeCallUi': 2,
       if (privateChatPreview) 'privateChatPreview': 1,
     });
+  }
 
   static Future<void> unregisterFcmToken(String token) async {
     await _post('/push/fcm/unregister', {'token': token});
