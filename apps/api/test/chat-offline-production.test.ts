@@ -118,17 +118,22 @@ test('production queue and push: closed recipient, stale socket, retries, encryp
     const token = 'fixture-android-device-123456789';
     const otherToken = 'fixture-different-device-123456789';
     const { FcmDevice } = await import('../src/models/FcmDevice');
-    const register = (player: number, value: string) => request(player, '/push/fcm', 'POST', {token:value, platform:'android'});
-    await register(0, token);
+    const register = (player: number, value: string, capable = false) => request(player, '/push/fcm', 'POST', {
+      token:value, platform:'android', ...(capable ? {privateChatPreview: 1} : {}),
+    });
+    await register(0, token, true);
     await register(1, token);
     await request(0, '/push/fcm/unregister', 'POST', {token});
     assert.ok(await FcmDevice.exists({user: ids[1]}), 'late logout does not remove new owner');
+    assert.equal(await FcmDevice.exists({user: ids[1], privateChatPreview: 1}), null,
+      'legacy claim clears previous preview enrollment');
     assert.equal(await FcmDevice.countDocuments({user: ids[0]}), 0);
     await register(0, otherToken);
 
-    async function waitForPush(type: string, eventId?: string) {
+    async function waitForPush(type: string, eventId?: string, target?: string) {
       for (let i=0; i<120; i++) {
-        const item = outbound.find((entry) => entry.data.type === type && (!eventId || entry.data.eventId === eventId));
+        const item = outbound.find((entry) => entry.data.type === type &&
+          (!eventId || entry.data.eventId === eventId) && (!target || entry.token === target));
         if (item) return item;
         await sleep(25);
       }
@@ -170,8 +175,28 @@ test('production queue and push: closed recipient, stale socket, retries, encryp
     assert.equal(restored.items[0].text,'Offline fixture');
     assert.equal(restored.hasMore,false);
     assert.equal(restored.items[0].replyTo, undefined);
-    const connected = await request(0,'/chat/messages','POST',{kind:'text',text:'Connected fixture',clientId:'connected-12345'});
-    assert.equal((await waitForPush('chat', connected.message.id)).token,token, 'a stale/live socket does not inhibit push');
+    assert.equal(restored.items[0].replyToId, undefined);
+    const previewToken = 'fixture-preview-device-123456789';
+    await register(1, previewToken, true);
+    const connected = await request(0,'/chat/messages','POST',{
+      kind:'text',text:'Connected fixture',clientId:'connected-12345',
+      replyTo: {id:accepted.data.id,senderId:ids[1],kind:'text',text:'Private quoted text'},
+    });
+    assert.equal(connected.message.replyToId, accepted.data.id);
+    assert.equal(connected.message.replyTo, undefined);
+    const history = await request(1,'/chat/messages');
+    const fetchedQuote = history.items.find((item: any) => item.id === connected.message.id);
+    assert.equal(fetchedQuote.replyToId, accepted.data.id);
+    assert.equal(fetchedQuote.replyTo, undefined);
+    const legacy = await waitForPush('chat', connected.message.id, token);
+    const preview = await waitForPush('chat', connected.message.id, previewToken);
+    assert.equal(preview.data.recipientId, ids[1]);
+    assert.equal(preview.android.notification.body, 'Connected fixture');
+    assert.equal(preview.android.notification.visibility, 'PRIVATE');
+    assert.doesNotMatch(JSON.stringify(legacy), /Connected fixture|Private quoted text/);
+    assert.doesNotMatch(JSON.stringify(preview.data), /Connected fixture|Private quoted text/);
+    assert.doesNotMatch(JSON.stringify(preview), /Private quoted text/);
+    assert.equal(outbound.some((entry) => entry.data.eventId === connected.message.id && entry.token === otherToken), false);
     a.emit('chat:delete',{id:connected.message.id});
     for (let i=0; i<80 && (await request(1,'/chat/messages')).items.length !== 1; i++) await sleep(25);
     const id = accepted.data.id;

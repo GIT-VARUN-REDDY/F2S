@@ -12,7 +12,10 @@ import { User } from '../models/User';
 export const pushRouter = Router();
 
 const MAX_SUBSCRIPTIONS = 5;
-const fcmRegistration = fcmTokenSchema.extend({ nativeCallUi: z.union([z.literal(1), z.literal(2)]).optional() });
+const fcmRegistration = fcmTokenSchema.extend({
+  nativeCallUi: z.union([z.literal(1), z.literal(2)]).optional(),
+  privateChatPreview: z.literal(1).optional(),
+});
 
 pushRouter.get('/key', (_req, res) => {
   res.json({
@@ -59,9 +62,9 @@ pushRouter.post(
   pushLimiter,
   validate(fcmRegistration),
   asyncHandler(async (req, res) => {
-    const { token, platform, nativeCallUi } = req.body as z.infer<typeof fcmRegistration>;
+    const { token, platform, nativeCallUi, privateChatPreview } = req.body as z.infer<typeof fcmRegistration>;
     const me = req.user!._id;
-    await claimFcmDevice(me, token, platform, nativeCallUi);
+    await claimFcmDevice(me, token, platform, nativeCallUi, privateChatPreview);
     res.json({ ok: true });
   }),
 );
