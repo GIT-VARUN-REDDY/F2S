@@ -237,13 +237,15 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!_canDraw)
+          if (!_online || _syncError != null)
             Row(
               children: [
-                Expanded(child: Text(!_online
-                    ? 'Draw is offline. Editing is paused.'
-                    : _syncError ?? 'Restoring shared canvas…')),
-                if (_syncError != null)
+                Expanded(
+                  child: Text(
+                    !_online ? 'Draw is offline. Editing is paused.' : _syncError!,
+                  ),
+                ),
+                if (_online && _syncError != null)
                   TextButton(onPressed: _sync, child: const Text('Retry')),
               ],
             ),
