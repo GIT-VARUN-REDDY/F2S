@@ -3,13 +3,12 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:record/record.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/media_decode.dart';
 import '../../core/models.dart';
-import '../../core/temporary_media.dart';
 import '../../theme/pairzee_theme.dart';
+import 'chat_voice_recorder.dart';
 
 class ChatSheet extends StatefulWidget {
   const ChatSheet({super.key, required this.appState});
@@ -145,11 +144,11 @@ class ChatHistoryUnavailable extends StatelessWidget {
       );
 }
 
-class _ChatSheetState extends State<ChatSheet> {
+class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
   final List<ChatMessageDto> _messages = [];
   final _ctrl = TextEditingController();
   final _scroll = ScrollController();
-  final AudioRecorder _rec = AudioRecorder();
+  late final ChatVoiceRecorder _voice;
   final AudioPlayer _player = AudioPlayer();
 
   bool _loading = true;
@@ -160,10 +159,6 @@ class _ChatSheetState extends State<ChatSheet> {
   final _messageAnchors = <String, GlobalKey>{};
   bool _loadingMore = false;
   String? _nextCursor;
-  bool _recording = false;
-  DateTime? _recStart;
-  File? _recordingScratch;
-  bool _changingRecording = false;
   bool _partnerTyping = false;
   String? _playingId;
   ChatMessageDto? _replyTo;
@@ -180,6 +175,7 @@ class _ChatSheetState extends State<ChatSheet> {
       widget.appState.user?.pairId == _pairAtOpen && _pairAtOpen != null;
 
   void _connectionChanged() {
+    if (!_samePair) _voice.interrupt();
     final connected = widget.appState.socketConnected;
     if (connected == _connected) return;
     _connected = connected;
@@ -206,6 +202,11 @@ class _ChatSheetState extends State<ChatSheet> {
     _userAtOpen = widget.appState.user?.id;
     _connected = widget.appState.socketConnected;
     _messages.addAll(widget.appState.recentChat);
+    _voice = ChatVoiceRecorder(
+      canUse: () => mounted && _samePair && !_sending && _failedSend == null,
+      send: _sendVoice,
+    )..addListener(_voiceChanged);
+    WidgetsBinding.instance.addObserver(this);
     widget.appState.addListener(_connectionChanged);
     _load();
     _s1 = widget.appState.onChatMessage.listen((m) {
@@ -308,7 +309,9 @@ class _ChatSheetState extends State<ChatSheet> {
     _typingTimer?.cancel();
     _ctrl.dispose();
     _scroll.dispose();
-    _rec.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _voice.removeListener(_voiceChanged);
+    _voice.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -527,55 +530,42 @@ class _ChatSheetState extends State<ChatSheet> {
     }
   }
 
-  Future<void> _toggleRecord() async {
-    if (_changingRecording ||
-        (!_recording && (_sending || _failedSend != null || !_samePair))) {
-      return;
+  void _voiceChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _voice.interrupt();
     }
-    _changingRecording = true;
-    try {
-      if (_recording) {
-        final scratch = _recordingScratch;
-        final path = await _rec.stop();
-        _recordingScratch = null;
-        final dur = _recStart == null
-            ? 1.0
-            : (DateTime.now().difference(_recStart!).inMilliseconds / 1000)
-                .clamp(0.5, 299.0);
-        if (!mounted) return;
-        setState(() => _recording = false);
-        if (!_samePair) return;
-        if (path != null && path.isNotEmpty) {
-          final dto = await ApiClient.uploadMedia(File(path), 'chat_voice');
-          if (scratch != null && path == scratch.path) {
-            unawaited(TemporaryMedia.shared.discard(scratch, TemporaryMediaKind.voice));
-          }
-          if (!mounted || !_samePair) return;
-          _sendPayload({
-            'kind': 'voice',
-            'media': {'publicId': dto.publicId, 'duration': dur},
-          });
-        }
-      } else {
-        if (!await _rec.hasPermission() || !mounted || !_samePair) return;
-        final scratch = await TemporaryMedia.shared.create(TemporaryMediaKind.voice);
-        if (!mounted || !_samePair) return;
-        await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: scratch.path);
-        if (!mounted || !_samePair) return;
-        _recordingScratch = scratch;
-        setState(() {
-          _recording = true;
-          _recStart = DateTime.now();
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _recording = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-      }
-    } finally {
-      _changingRecording = false;
+  }
+
+  Future<void> _sendVoice(File file, double duration) async {
+    if (!mounted || !_samePair) throw StateError('Chat no longer available');
+    final dto = await ApiClient.uploadMedia(file, 'chat_voice');
+    if (!mounted || !_samePair || _sending || _failedSend != null ||
+        dto.publicId.isEmpty) {
+      throw StateError('Could not send the voice note');
     }
+    _sendPayload({
+      'kind': 'voice',
+      'media': {'publicId': dto.publicId, 'duration': duration},
+    });
+  }
+
+  String get _voiceStatus {
+    final elapsed = _voice.elapsed.inSeconds;
+    final minutes = elapsed ~/ 60;
+    final seconds = (elapsed % 60).toString().padLeft(2, '0');
+    return switch (_voice.phase) {
+      ChatVoicePhase.idle => '',
+      ChatVoicePhase.starting => 'Starting microphone…',
+      ChatVoicePhase.recording => 'Recording $minutes:$seconds',
+      ChatVoicePhase.stopping => 'Saving recording…',
+      ChatVoicePhase.ready => 'Voice note ready',
+      ChatVoicePhase.uploading => 'Uploading voice note…',
+    };
   }
 
   Future<void> _editMessage(ChatMessageDto m) async {
@@ -880,24 +870,68 @@ class _ChatSheetState extends State<ChatSheet> {
                     ],
                   ),
                 ),
+              if (_voice.hasVoice)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(_voiceStatus, style: TextStyle(color: c.ink2, fontSize: 12)),
+                ),
+              if (_voice.error case final message?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(message, style: TextStyle(color: c.danger, fontSize: 12)),
+                  ),
+                ),
               const SizedBox(height: 6),
               Row(
                 children: [
-                  IconButton(onPressed: _sendPhoto, icon: const Icon(Icons.photo_outlined)),
                   IconButton(
-                    onPressed: _toggleRecord,
-                    icon: Icon(_recording ? Icons.stop_circle_rounded : Icons.mic_none_rounded, color: _recording ? c.danger : c.ink2),
+                    onPressed: _voice.hasVoice ? null : _sendPhoto,
+                    tooltip: 'Attach photo',
+                    icon: const Icon(Icons.photo_outlined),
                   ),
+                  IconButton(
+                    tooltip: switch (_voice.phase) {
+                      ChatVoicePhase.recording => 'Stop and send voice note',
+                      ChatVoicePhase.ready => _voice.error != null
+                          ? 'Retry voice note' : 'Send voice note',
+                      _ => 'Record voice note',
+                    },
+                    onPressed: switch (_voice.phase) {
+                      ChatVoicePhase.idle => _sending || _failedSend != null || !_samePair
+                          ? null : _voice.toggle,
+                      ChatVoicePhase.recording || ChatVoicePhase.ready => _voice.toggle,
+                      _ => null,
+                    },
+                    icon: Icon(
+                      switch (_voice.phase) {
+                        ChatVoicePhase.recording => Icons.stop_circle_rounded,
+                        ChatVoicePhase.ready => _voice.error != null
+                            ? Icons.refresh_rounded : Icons.send_rounded,
+                        _ => Icons.mic_none_rounded,
+                      },
+                      color: _voice.phase == ChatVoicePhase.recording ? c.danger : null,
+                    ),
+                  ),
+                  if (_voice.phase == ChatVoicePhase.recording ||
+                      _voice.phase == ChatVoicePhase.ready)
+                    IconButton(
+                      tooltip: 'Discard voice note',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: _voice.discard,
+                    ),
                   Expanded(
                     child: TextField(
                       controller: _ctrl,
+                      readOnly: _voice.hasVoice,
                       onChanged: (v) {
                         widget.appState.socket?.emit('chat:typing', {'typing': v.isNotEmpty});
                         _typingTimer?.cancel();
                         _typingTimer = Timer(const Duration(seconds: 2), () => widget.appState.socket?.emit('chat:typing', {'typing': false}));
                       },
                       decoration: InputDecoration(
-                        hintText: _recording ? 'Recording voice note...' : 'Message...',
+                        hintText: 'Message...',
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       ),
                     ),
@@ -906,7 +940,7 @@ class _ChatSheetState extends State<ChatSheet> {
                   PairzeeAccentIconButton(
                     tooltip: 'Send message',
                     onPressed: () {
-                      if (_sending || _failedSend != null || !_samePair) return;
+                      if (_voice.hasVoice || _sending || _failedSend != null || !_samePair) return;
                       final txt = _ctrl.text.trim();
                       if (txt.isEmpty) return;
                       _ctrl.clear();
