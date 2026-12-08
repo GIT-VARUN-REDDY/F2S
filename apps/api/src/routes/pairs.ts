@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@f2s/shared';
 import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { isBlockedBetween } from '../lib/discover';
+import { acceptHangout, getHangout, hangoutAcceptance, hangoutParams, hangoutProposal, proposeHangout } from '../lib/hangout';
 import { notify } from '../lib/notify';
 import { acceptRequest, endPair, serializePair } from '../lib/pairing';
 import { toLite } from '../lib/serialize';
@@ -16,6 +17,49 @@ import { User } from '../models/User';
 
 export const pairsRouter = Router();
 pairsRouter.use(requireAuth);
+
+const hangoutPath = '/:pairId/hangout';
+function currentHangoutPair(userPair: unknown, pairId: string) {
+  if (String(userPair) !== pairId) throw notFound('This Pair Space is no longer available.');
+  return pairId;
+}
+
+pairsRouter.get(
+  hangoutPath,
+  validate(hangoutParams, 'params'),
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const pairId = currentHangoutPair(user.pairId, String(req.params.pairId));
+    res.json({ hangout: await getHangout(pairId, String(user._id)) });
+  }),
+);
+
+pairsRouter.put(
+  hangoutPath,
+  requireOnboarded,
+  pairRequestLimiter,
+  validate(hangoutParams, 'params'),
+  validate(hangoutProposal),
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const pairId = currentHangoutPair(user.pairId, String(req.params.pairId));
+    res.json({ hangout: await proposeHangout(pairId, String(user._id), req.body as z.infer<typeof hangoutProposal>) });
+  }),
+);
+
+pairsRouter.post(
+  hangoutPath + '/accept',
+  requireOnboarded,
+  pairRequestLimiter,
+  validate(hangoutParams, 'params'),
+  validate(hangoutAcceptance),
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const pairId = currentHangoutPair(user.pairId, String(req.params.pairId));
+    const { id } = req.body as z.infer<typeof hangoutAcceptance>;
+    res.json({ hangout: await acceptHangout(pairId, String(user._id), id) });
+  }),
+);
 
 const MAX_PENDING_OUTGOING = 20;
 const idParams = z.object({ id: idSchema });
