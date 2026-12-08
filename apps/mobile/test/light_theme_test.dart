@@ -35,6 +35,7 @@ void main() {
           child: PairzeeCallScreen(
             phase: PairzeeCallPhase.active,
             partnerName: 'Nila',
+            video: false,
             elapsed: '0:12',
             onEnd: () => ended = true,
           ),
