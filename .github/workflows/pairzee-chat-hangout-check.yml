@@ -1,0 +1,30 @@
+name: Verify integrated Pairzee chat and Hangout API
+on:
+  push:
+    branches: ['dot/pairzee-chat-hangout-api-check-dec08']
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck --workspace @f2s/shared
+      - run: npm run typecheck --workspace @f2s/api
+      - run: npx --no-install tsx --test test/push-ttl.test.ts test/chat-offline-production.test.ts test/chat-delivery-preview.test.ts test/call-push-fallback.test.ts test/hangout.test.ts test/game-invite-notification.test.ts
+        working-directory: apps/api
+        env:
+          PAIRZEE_TEST_MONGO: 'mongodb://127.0.0.1:27017'
