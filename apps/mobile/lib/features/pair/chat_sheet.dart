@@ -19,6 +19,41 @@ class ChatSheet extends StatefulWidget {
   State<ChatSheet> createState() => _ChatSheetState();
 }
 
+/// Readable on the chat sheet's solid glass surface in either theme.
+class ChatMessageBubble extends StatelessWidget {
+  const ChatMessageBubble({
+    super.key,
+    required this.mine,
+    required this.child,
+  });
+
+  final bool mine;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PairzeeColors.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * 0.72,
+      ),
+      decoration: BoxDecoration(
+        gradient: mine ? colors.brandGrad : null,
+        color: mine
+            ? null
+            : colors.isDark
+                ? const Color(0xFF2A2342)
+                : const Color(0xFFF4E6F3),
+        border: mine ? null : Border.all(color: colors.edgeStrong),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: child,
+    );
+  }
+}
+
 class _ChatSheetState extends State<ChatSheet> {
   final List<ChatMessageDto> _messages = [];
   final _ctrl = TextEditingController();
@@ -570,15 +605,8 @@ class _ChatSheetState extends State<ChatSheet> {
                             ),
                             child: Align(
                               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(vertical: 4),
-                                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
-                                decoration: BoxDecoration(
-                                  gradient: mine ? c.brandGrad : null,
-                                  color: mine ? null : c.glass2,
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
+                              child: ChatMessageBubble(
+                                mine: mine,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
