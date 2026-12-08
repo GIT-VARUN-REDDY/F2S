@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/native_call_bridge.dart';
 import 'active_call_controller.dart';
+import 'call_picture_in_picture.dart';
 import 'call_recovery.dart';
 import 'call_screen.dart';
 import 'call_signal_queue.dart';
@@ -59,6 +60,7 @@ class CallOverlayState extends State<CallOverlay> {
   void initState() {
     super.initState();
     _app.addListener(_checkCallScope);
+    _activeCall.pictureInPicture.addListener(_pictureInPictureChanged);
     if (NativeCallBridge.available) {
       _nativeLifecycle = AppLifecycleListener(onResume: _readAndroidAction);
       NativeCallBridge.setActionListener(_readAndroidAction);
@@ -96,6 +98,10 @@ class CallOverlayState extends State<CallOverlay> {
     if (_app.takeIncomingCall() case final pending?) {
       _incoming(pending);
     }
+  }
+
+  void _pictureInPictureChanged() {
+    if (mounted) setState(() {});
   }
 
   void _checkCallScope() {
@@ -755,17 +761,20 @@ class CallOverlayState extends State<CallOverlay> {
   @override
   void dispose() {
     _app.removeListener(_checkCallScope);
-    _activeCall.dispose();
+    _activeCall.pictureInPicture.removeListener(_pictureInPictureChanged);
     _nativeLifecycle?.dispose();
     NativeCallBridge.setActionListener(null);
     for (final subscription in _listeners) {
       unawaited(subscription.cancel());
     }
     _release();
+    _activeCall.dispose();
     super.dispose();
   }
 
-  bool get _coversApp => !_minimized && _phase != PairzeeCallPhase.idle;
+  bool get _coversApp =>
+      _activeCall.pictureInPicture.value ||
+      (!_minimized && _phase != PairzeeCallPhase.idle);
 
   @override
   Widget build(BuildContext context) {
@@ -777,7 +786,12 @@ class CallOverlayState extends State<CallOverlay> {
         }
       });
     }
-    if (_phase == PairzeeCallPhase.idle) return const SizedBox.shrink();
+    if (_phase == PairzeeCallPhase.idle) {
+      // Keep the surface private while Android is processing stop/exit PiP.
+      return _activeCall.pictureInPicture.value
+          ? const Positioned.fill(child: ColoredBox(color: Colors.black))
+          : const SizedBox.shrink();
+    }
     final partner = _app.pair?.partner;
     final name = partner?.name ?? 'Your pair';
     final seconds = _connectedAt == null
@@ -795,6 +809,15 @@ class CallOverlayState extends State<CallOverlay> {
             objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
           )
         : null;
+    if (_activeCall.pictureInPicture.value) {
+      return Positioned.fill(
+        child: CallPictureInPicture(
+          video: _video,
+          reconnecting: _phase == PairzeeCallPhase.reconnecting,
+          preview: remoteVideo,
+        ),
+      );
+    }
     if (_minimized) {
       return Positioned.fill(
         child: PairzeeMinimizedCall(

@@ -11,11 +11,11 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const codec = StandardMethodCodec();
 
-  Future<void> event(String method, int id) async {
+  Future<void> event(String method, int id, {bool? active}) async {
     final complete = Completer<void>();
     await messenger.handlePlatformMessage(
       channel.name,
-      codec.encodeMethodCall(MethodCall(method, {'id': id})),
+      codec.encodeMethodCall(MethodCall(method, {'id': id, 'active': active})),
       (_) => complete.complete(),
     );
     await complete.future;
@@ -45,6 +45,30 @@ void main() {
     controller.stop();
     expect(calls.last.method, 'stop');
     expect(calls.last.arguments['id'], current);
+  });
+
+  test('PiP callbacks must match the active call ID and clear on hangup', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    final controller = ActiveCallController(channel: channel, available: true);
+    addTearDown(controller.dispose);
+    expect(await controller.start(video: false, onEnd: () {}), isTrue);
+    final old = calls.last.arguments['id'] as int;
+    expect(await controller.start(video: true, onEnd: () {}), isTrue);
+    final active = calls.last.arguments['id'] as int;
+    await event('pictureInPictureChanged', old, active: true);
+    expect(controller.pictureInPicture.value, isFalse);
+    await event('pictureInPictureChanged', active, active: true);
+    expect(controller.pictureInPicture.value, isTrue);
+    await event('pictureInPictureChanged', active, active: false);
+    expect(controller.pictureInPicture.value, isFalse);
+    await event('pictureInPictureChanged', active, active: true);
+    controller.stop();
+    await event('pictureInPictureChanged', active, active: true);
+    expect(controller.pictureInPicture.value, isFalse);
   });
 
   test('cancel during startup ignores the late service acknowledgment',

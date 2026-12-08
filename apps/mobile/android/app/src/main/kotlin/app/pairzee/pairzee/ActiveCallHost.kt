@@ -43,6 +43,7 @@ internal object ActiveCallHost {
     fun bind(host: MainActivity, engine: FlutterEngine) {
         activity = WeakReference(host)
         attachedEngine = engine
+        host.updateCallPictureInPicture(startedId(host))
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
         val context = host.applicationContext
         channel.setMethodCallHandler { call, result ->
@@ -80,10 +81,10 @@ internal object ActiveCallHost {
                 }
                 "stop" -> {
                     val current = lease
-                    result.success(true)
                     if (current != null && id == current.id && current.engine === engine) {
                         end(context, current)
                     }
+                    result.success(true)
                 }
                 else -> result.notImplemented()
             }
@@ -92,8 +93,18 @@ internal object ActiveCallHost {
 
     fun unbind(host: MainActivity, engine: FlutterEngine) {
         if (activity?.get() !== host || attachedEngine !== engine) return
+        pictureInPictureChanged(host, false)
         activity = null
         attachedEngine = null
+    }
+
+    fun startedId(host: MainActivity): Int? = lease?.takeIf {
+        activity?.get() === host && it.engine === attachedEngine && it.started
+    }?.id
+
+    fun pictureInPictureChanged(host: MainActivity, active: Boolean) {
+        val current = lease?.takeIf { it.id == startedId(host) } ?: return
+        current.channel.invokeMethod("pictureInPictureChanged", mapOf("id" to current.id, "active" to active))
     }
 
     fun expectedVideo(id: Int): Boolean? = lease?.takeIf { it.id == id }?.video
@@ -101,6 +112,7 @@ internal object ActiveCallHost {
     fun started(id: Int) {
         val current = lease?.takeIf { it.id == id } ?: return
         current.started = true
+        activity?.get()?.updateCallPictureInPicture(id)
         current.result?.success(true)
         current.result = null
     }
@@ -118,6 +130,7 @@ internal object ActiveCallHost {
     fun serviceDestroyed(id: Int) {
         val current = lease?.takeIf { it.id == id } ?: return
         lease = null
+        activity?.get()?.updateCallPictureInPicture(null)
         current.result?.success(false)
         current.result = null
         if (current.started) current.channel.invokeMethod("serviceLost", mapOf("id" to id))
@@ -127,6 +140,7 @@ internal object ActiveCallHost {
     private fun end(context: Context, current: Lease) {
         if (lease !== current) return
         lease = null
+        activity?.get()?.updateCallPictureInPicture(null)
         current.result?.success(false)
         current.result = null
         context.stopService(Intent(context, ActiveCallService::class.java))
