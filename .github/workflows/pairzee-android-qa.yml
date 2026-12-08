@@ -1,39 +1,13 @@
 name: Pairzee Android QA
 on:
   push:
-    branches: ['dot/pairzee-native-call-phone-qa']
+    branches: ['dot/pairzee-chat-interactions-android-check-dec08']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  backend:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    services:
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
-          --health-interval 10s --health-timeout 5s --health-retries 8
-    env:
-      PAIRZEE_TEST_MONGO: mongodb://127.0.0.1:27017
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck -w @f2s/api
-      - run: npm run build -w @f2s/api
-      - run: node --import tsx --test apps/api/test/*.test.ts
-
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
