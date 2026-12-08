@@ -37,6 +37,7 @@ class PairzeeCallScreen extends StatefulWidget {
     this.remoteAudioStats,
     this.remoteVideo,
     this.localVideo,
+    this.partnerCameraOn = true,
   });
 
   final PairzeeCallPhase phase;
@@ -51,7 +52,7 @@ class PairzeeCallScreen extends StatefulWidget {
       onSwitchCamera,
       onSpeaker,
       onMinimize;
-  final bool micOn, cameraOn, speakerOn;
+  final bool micOn, cameraOn, speakerOn, partnerCameraOn;
   final Widget? remoteVideo, localVideo;
   final RemoteAudioStats? remoteAudioStats;
 
@@ -141,11 +142,15 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
       _ => '',
     };
     final showRemote = remoteVideo != null && live;
-    final ink = colors.isDark ? Colors.white : colors.ink;
-    Widget hud(Widget child) => !colors.isDark && showRemote
+    final ink = colors.isDark || showRemote ? Colors.white : colors.ink;
+    // Video luminance can change every frame. A translucent dark scrim gives
+    // the white foreground a readable floor without hiding the footage.
+    Widget hud(String region, Widget child) => !colors.isDark && showRemote
         ? DecoratedBox(
+            key: ValueKey('light-call-video-glass-$region'),
             decoration: BoxDecoration(
-              color: colors.glassSolid,
+              color: Colors.black.withValues(alpha: .59),
+              border: Border.all(color: Colors.white24),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Padding(
@@ -205,6 +210,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     hud(
+                      'header',
                       Row(
                         children: [
                           Icon(
@@ -242,6 +248,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                     ),
                     if (showRemote)
                       hud(
+                        'person',
                         Row(
                           children: [
                             _avatar(colors, size: 24),
@@ -282,6 +289,18 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
+                                    if (video && live) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        widget.partnerCameraOn
+                                            ? 'Waiting for video…'
+                                            : 'Their camera is off',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(color: colors.isDark
+                                            ? Colors.white70
+                                            : colors.ink2),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -289,6 +308,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                     ),
                     Center(
                       child: hud(
+                        'elapsed',
                         Semantics(
                           liveRegion: true,
                           child: Text(
@@ -311,6 +331,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                     const SizedBox(height: 18),
                     Center(
                       child: hud(
+                        'actions',
                         Wrap(
                           alignment: WrapAlignment.center,
                           spacing: 10,
@@ -335,6 +356,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                             ] else ...[
                               if (live) ...[
                                 _CallAction(
+                                  onVideo: showRemote,
                                   label: micOn ? 'Mute' : 'Unmute',
                                   icon: micOn
                                       ? Icons.mic_rounded
@@ -343,6 +365,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                                 ),
                                 if (video)
                                   _CallAction(
+                                  onVideo: showRemote,
                                     label:
                                         cameraOn ? 'Camera off' : 'Camera on',
                                     icon: cameraOn
@@ -352,11 +375,13 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                                   ),
                                 if (video && cameraOn)
                                   _CallAction(
+                                  onVideo: showRemote,
                                     label: 'Flip camera',
                                     icon: Icons.flip_camera_android_rounded,
                                     onPressed: onSwitchCamera,
                                   ),
                                 _CallAction(
+                                  onVideo: showRemote,
                                   label: speakerOn ? 'Earpiece' : 'Speaker',
                                   icon: speakerOn
                                       ? Icons.hearing_rounded
@@ -365,6 +390,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                                 ),
                               ],
                               _CallAction(
+                                  onVideo: showRemote,
                                 label: live ? 'End call' : 'Cancel call',
                                 icon: Icons.call_end_rounded,
                                 color: colors.danger,
@@ -787,22 +813,31 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
         if (availableWidth < 48 || availableHeight < 48) {
           return const SizedBox.shrink();
         }
-        final renderVideo = video && availableHeight >= 96;
-        final width =
-            (renderVideo ? 160.0 : 206.0).clamp(0.0, availableWidth).toDouble();
-        final height =
-            (renderVideo ? 112.0 : 58.0).clamp(0.0, availableHeight).toDouble();
+        // Keep a portrait silhouette even when the phone is landscape.
+        // When a keyboard leaves little space, keep a small restore control.
+        final targetWidth = widget.video ? 120.0 : 100.0;
+        final width = targetWidth
+            .clamp(0.0, availableWidth < availableHeight * .75
+                ? availableWidth : availableHeight * .75)
+            .toDouble();
+        final height = (width * (widget.video ? 1.5 : 1.35))
+            .clamp(0.0, availableHeight)
+            .toDouble();
+        final renderVideo = video && width >= 66 && height >= 90;
+        final showAvatar = !renderVideo && height >= 122;
+        final showStatus = height >= 65;
         final rangeX = availableWidth - width;
         final rangeY = availableHeight - height;
-        final shape = BorderRadius.circular(renderVideo ? 20 : 29);
+        final shape = BorderRadius.circular(20);
         final openLabel =
             widget.video ? 'Return to video call' : 'Return to call';
         final info = Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               widget.partnerName,
+              textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -811,8 +846,9 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                 fontWeight: FontWeight.w800,
               ),
             ),
-            Text(
+            if (showStatus) Text(
               widget.status,
+              textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -838,6 +874,7 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                 key: const ValueKey('minimized-call-drag'),
                 excludeFromSemantics: true,
                 behavior: HitTestBehavior.opaque,
+                dragStartBehavior: DragStartBehavior.down,
                 onPanStart: (_) => setState(() => _dragging = true),
                 onPanUpdate: (step) => setState(() {
                   // Recover the gesture delta consumed while the pan wins
@@ -874,39 +911,53 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                       fit: StackFit.expand,
                       children: [
                         if (renderVideo) IgnorePointer(child: widget.preview!),
-                        Positioned.fill(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Container(
-                              height: renderVideo ? 38 : height,
-                              color: renderVideo
-                                  ? Colors.black.withValues(alpha: .74)
-                                  : null,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
+                        if (renderVideo)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Colors.black.withValues(alpha: .55), Colors.black87],
+                                ),
                               ),
-                              child: Row(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+                                child: info,
+                              ),
+                            ),
+                          )
+                        else
+                          Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 5),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (!renderVideo && width >= 114) ...[
+                                  if (showAvatar) ...[
                                     AvatarBadge(
                                       name: widget.partnerName,
                                       photoUrl: widget.photo,
-                                      size: 34,
+                                      size: 38,
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(height: 8),
                                   ],
-                                  Expanded(child: info),
-                                  if (width >= 100)
-                                    Icon(
-                                      Icons.drag_indicator_rounded,
-                                      color:
-                                          renderVideo ? Colors.white70 : c.ink2,
-                                    ),
+                                  info,
                                 ],
                               ),
                             ),
                           ),
-                        ),
+                        if (height >= 114)
+                          Positioned(
+                            top: 4,
+                            left: 0,
+                            right: 0,
+                            child: Icon(Icons.drag_handle_rounded, size: 17,
+                              color: renderVideo ? Colors.white : c.ink2),
+                          ),
                         if (!renderVideo)
                           Positioned.fill(
                             child: IgnorePointer(
@@ -943,9 +994,11 @@ class _CallAction extends StatelessWidget {
     required this.icon,
     this.color,
     this.foreground,
+    this.onVideo = false,
     this.onPressed,
   });
   final String label;
+  final bool onVideo;
   final IconData icon;
   final Color? color, foreground;
   final VoidCallback? onPressed;
@@ -997,7 +1050,7 @@ class _CallAction extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 10,
-              color: c.isDark ? Colors.white70 : c.ink2,
+              color: c.isDark || onVideo ? Colors.white : c.ink2,
             ),
           ),
         ],

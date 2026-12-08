@@ -39,6 +39,7 @@ class CallOverlayState extends State<CallOverlay> {
   bool _partnerMic = true;
   MediaStream? _localStream, _remoteStream;
   RTCVideoRenderer? _localRenderer, _remoteRenderer;
+  bool _remoteFirstFrame = false, _remoteVideoReady = false;
   CallSignalQueue? _signals;
   final _candidates = <RTCIceCandidate>[];
   bool _remoteDescription = false;
@@ -304,9 +305,15 @@ class CallOverlayState extends State<CallOverlay> {
           setState(() => _remoteAudioStats = () => pc.getStats(event.track));
         }
         if (event.streams.isEmpty) return;
-        _remoteStream = event.streams.first;
-        _setRendererStream(_remoteRenderer, _remoteStream);
-        if (event.track.kind == 'video') setState(() {});
+        // Unified plan can deliver the audio stream first. Do not attach a
+        // texture until the video track arrives, and do not replace it with
+        // an audio-only stream if event order differs on the receiver.
+        if (event.track.kind == 'video') {
+          _remoteStream = event.streams.first;
+          _setRendererStream(_remoteRenderer, _remoteStream);
+        } else {
+          _remoteStream ??= event.streams.first;
+        }
       };
       pc.onIceCandidate = (candidate) {
         if (!_current(epoch) ||
@@ -416,8 +423,26 @@ class CallOverlayState extends State<CallOverlay> {
       }
       _localRenderer = localRenderer;
       _remoteRenderer = remoteRenderer;
+      void updateRemoteVideoReadiness() {
+        if (!_current(epoch) || _remoteRenderer != remoteRenderer ||
+            !_remoteFirstFrame || _remoteVideoReady ||
+            remoteRenderer.videoWidth <= 0 || remoteRenderer.videoHeight <= 0) {
+          return;
+        }
+        setState(() => _remoteVideoReady = true);
+      }
+
+      remoteRenderer.onResize = updateRemoteVideoReadiness;
+      remoteRenderer.onFirstFrameRendered = () {
+        if (!_current(epoch) || _remoteRenderer != remoteRenderer) return;
+        _remoteFirstFrame = true;
+        updateRemoteVideoReadiness();
+      };
       _setRendererStream(localRenderer, local);
-      _setRendererStream(remoteRenderer, _remoteStream);
+      final remote = _remoteStream;
+      if (remote?.getVideoTracks().isNotEmpty == true) {
+        _setRendererStream(remoteRenderer, remote);
+      }
       setState(() {});
     } catch (_) {
       await _disposeRenderer(localRenderer);
@@ -666,6 +691,7 @@ class CallOverlayState extends State<CallOverlay> {
     _remoteAudioStats = null;
     _partnerMic = true;
     _localRenderer = _remoteRenderer = null;
+    _remoteFirstFrame = _remoteVideoReady = false;
     if (pc != null) unawaited(_closePeer(pc));
     if (local != null) unawaited(_disposeStream(local, stop: true));
     if (remote != null) unawaited(_disposeStream(remote, stop: false));
@@ -757,7 +783,7 @@ class CallOverlayState extends State<CallOverlay> {
     final partnerPhoto = partner?.photos.firstOrNull?.thumb;
     final remoteVideo = _video &&
             _partnerCamera &&
-            _remoteStream != null &&
+            _remoteVideoReady &&
             _remoteRenderer != null
         ? RTCVideoView(
             _remoteRenderer!,
@@ -790,6 +816,7 @@ class CallOverlayState extends State<CallOverlay> {
         cameraOn: _camera,
         speakerOn: _speaker,
         remoteVideo: remoteVideo,
+        partnerCameraOn: _partnerCamera,
         localVideo: _localRenderer == null
             ? null
             : RTCVideoView(_localRenderer!,
