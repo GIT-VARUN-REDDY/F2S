@@ -21,9 +21,11 @@ notificationsRouter.get(
     const me = req.user!._id;
     const { limit } = req.query as unknown as z.infer<typeof listQuery>;
 
+    // Keep previously saved records, but don't present retired Hangout notices.
+    const visible = { user: me, 'data.event': { $ne: 'pair_hangout' } };
     const [rows, unread] = await Promise.all([
-      Notification.find({ user: me }).sort({ createdAt: -1 }).limit(limit).lean(),
-      Notification.countDocuments({ user: me, readAt: null }),
+      Notification.find(visible).sort({ createdAt: -1 }).limit(limit).lean(),
+      Notification.countDocuments({ ...visible, readAt: null }),
     ]);
     const actorIds = [...new Set(rows.flatMap((r) => (r.actor ? [String(r.actor)] : [])))];
     const actors = actorIds.length
