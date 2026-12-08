@@ -237,6 +237,28 @@ class ApiClient {
     }
   }
 
+  static Future<Map<String, dynamic>?> getHangout(String pairId) async =>
+      (await _get('/pairs/$pairId/hangout'))['hangout'] as Map<String, dynamic>?;
+
+  static Future<Map<String, dynamic>?> suggestHangout(
+    String pairId,
+    String activity,
+    DateTime startsAt,
+    String? expectedId,
+  ) async =>
+      (await _put('/pairs/$pairId/hangout', {
+        'activity': activity,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'expectedId': expectedId,
+      }))['hangout'] as Map<String, dynamic>?;
+
+  static Future<Map<String, dynamic>?> acceptHangout(
+    String pairId,
+    String id,
+  ) async =>
+      (await _post('/pairs/$pairId/hangout/accept', {'id': id}))['hangout']
+          as Map<String, dynamic>?;
+
   // ---- Auth ----
   static Future<UserMe?> me() async {
     final res = await _get('/auth/me');
