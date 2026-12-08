@@ -109,7 +109,9 @@ class _NextHangoutCardState extends State<NextHangoutCard>
     for (final notice in widget.appState.notifications) {
       if (notice.type == 'system' &&
           notice.data['event'] == 'pair_hangout' &&
-          notice.data['pairId'] == widget.pairId) return notice.id;
+          notice.data['pairId'] == widget.pairId) {
+        return notice.id;
+      }
     }
     return null;
   }
