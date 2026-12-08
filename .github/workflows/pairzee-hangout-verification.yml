@@ -1,0 +1,20 @@
+name: Verify Pairzee Hangout api
+on:
+  push:
+    branches: ['dot/pairzee-hangout-api-dec08']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run typecheck -w @f2s/api
+      - run: npm run test -w @f2s/api
