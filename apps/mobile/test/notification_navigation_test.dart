@@ -23,6 +23,18 @@ void main() {
     final createdAt = DateTime.now().toIso8601String();
     final items = [
       NotificationDto(
+        id: 'retired-hangout-notice',
+        type: 'system',
+        readAt: createdAt,
+        createdAt: createdAt,
+        actor: const {'name': 'Prior partner'},
+        data: const {
+          'event': 'pair_hangout',
+          'message': 'Suggested a hangout',
+          'pairId': 'pair-1',
+        },
+      ),
+      NotificationDto(
         id: 'later',
         type: 'reaction',
         readAt: null,
@@ -62,7 +74,7 @@ void main() {
     ];
     final app = AppState(
       loadCurrentNotifications: () async =>
-          (items: items, unread: items.length),
+          (items: items, unread: items.where((row) => row.isUnread).length),
     )
       ..booted = true
       ..user = UserMe.fromJson({
@@ -106,6 +118,8 @@ void main() {
     expect(find.text('Asha asked to pair with you'), findsOneWidget);
     expect(find.text('“Evening games?”'), findsOneWidget);
     expect(find.text('3 unread'), findsOneWidget);
+    expect(find.text('Suggested a hangout'), findsNothing);
+    expect(find.text('Prior partner'), findsNothing);
     expect(
       tester
           .widget<AvatarBadge>(find.byWidgetPredicate(

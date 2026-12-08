@@ -78,7 +78,12 @@ Future<void> showNotificationsSheet(
           if (appState.user?.id != accountId) return const SizedBox.shrink();
           final paired = appState.user?.pairId != null;
           final focusedId = appState.focusedPairRequestId;
-          final items = appState.notifications.toList();
+          final items = appState.notifications
+              .where(
+                (row) =>
+                    row.type != 'system' || row.data['event'] != 'pair_hangout',
+              )
+              .toList();
           if (focusedId != null) {
             final index = items.indexWhere(
               (row) =>
@@ -270,12 +275,6 @@ Future<void> showNotificationsSheet(
                                               appState.user?.pairId,
                                             ));
 
-                                final hangoutNotice = n.type == 'system' &&
-                                    n.data['event'] == 'pair_hangout';
-                                final hangoutUnavailable = hangoutNotice &&
-                                    (_nonEmptyString(n.data['pairId']) == null ||
-                                        n.data['pairId'] != appState.user?.pairId);
-
                                 String title;
                                 if (n.type == 'pair_request') {
                                   title = '$actorName asked to pair with you';
@@ -313,13 +312,12 @@ Future<void> showNotificationsSheet(
                                   shape: shape,
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
-                                    onTap: hangoutUnavailable ||
-                                            gameUnavailable ||
+                                    onTap: gameUnavailable ||
                                             n.type == 'pair_request'
                                         ? null
                                         : () {
                                             if (!close()) return;
-                                            final route = hangoutNotice ? '/pair' : switch (n.type) {
+                                            final route = switch (n.type) {
                                               'pair_accepted' => '/pair',
                                               'game_invite' => '/pair/games',
                                               'chat' => '/pair/chat',

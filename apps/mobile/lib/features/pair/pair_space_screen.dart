@@ -10,7 +10,6 @@ import '../notifications/notifications_sheet.dart';
 import '../profile/mood_orb.dart';
 import 'chat_sheet.dart';
 import 'games_hub.dart';
-import 'next_hangout_card.dart';
 import 'resume_chess_card.dart';
 import 'watch_tab.dart';
 import 'whiteboard_tab.dart';
@@ -278,12 +277,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           children: [
-            NextHangoutCard(
-              key: ValueKey(('hangout', me.id, pair.id)),
-              appState: widget.appState,
-              pairId: pair.id,
-              userId: me.id,
-            ),
             ResumeChessCard(
               key: ValueKey((me.id, pair.id, partner.id)),
               appState: widget.appState,
