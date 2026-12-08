@@ -1,0 +1,25 @@
+name: Check Pairzee Watch and Draw layout
+on:
+  push:
+    branches: ['dot/pairzee-watch-draw-layout-check-dec08']
+permissions:
+  contents: read
+jobs:
+  flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --no-version-check pub get
+      - run: dart analyze --no-fatal-warnings
+      - run: flutter --no-version-check test --no-pub test/watch_navigation_host_test.dart test/watch_screen_review_test.dart
