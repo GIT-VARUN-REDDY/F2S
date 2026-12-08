@@ -276,6 +276,7 @@ void main() {
     await tester.pumpAndSettle();
     final drag = find.byKey(const ValueKey('minimized-call-drag'));
     final first = tester.getRect(drag);
+    expect(first.height, greaterThan(first.width));
     final gesture = await tester.startGesture(first.center);
     await gesture.moveBy(const Offset(-40, 40));
     await tester.pump();
@@ -294,6 +295,7 @@ void main() {
     _view(tester, const Size(640, 320));
     await tester.pumpAndSettle();
     final rotated = tester.getRect(drag);
+    expect(rotated.height, greaterThan(rotated.width));
     expect(rotated.right, lessThanOrEqualTo(628));
     expect(rotated.bottom, lessThanOrEqualTo(308));
     await tester.tap(find.text('Background control'));
@@ -302,4 +304,50 @@ void main() {
     expect(restored, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('minimized voice call uses a portrait tile without a video feed',
+      (tester) async {
+    _view(tester, const Size(390, 720));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: PairzeeMinimizedCall(
+        partnerName: 'Nila',
+        status: 'Reconnecting…',
+        video: false,
+        onRestore: () {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final drag = find.byKey(const ValueKey('minimized-call-drag'));
+    final tile = tester.getSize(drag);
+    expect(tile.height, greaterThan(tile.width));
+    expect(find.text('Nila'), findsOneWidget);
+    expect(find.text('Reconnecting…'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a live call without decoded video shows a useful placeholder',
+      (tester) async {
+    Widget call(bool partnerCameraOn) => MaterialApp(
+      home: PairzeeCallScreen(
+        phase: PairzeeCallPhase.active,
+        partnerName: 'QA Two',
+        video: true,
+        elapsed: '0:30',
+        partnerCameraOn: partnerCameraOn,
+        localVideo: const ColoredBox(key: _local, color: Colors.red),
+        onEnd: () {},
+      ),
+    );
+    await tester.pumpWidget(call(true));
+    expect(find.text('Waiting for video…'), findsOneWidget);
+    expect(find.byKey(_local), findsOneWidget);
+    expect(find.byTooltip('End call'), findsOneWidget);
+    await tester.pumpWidget(call(false));
+    expect(find.text('Their camera is off'), findsOneWidget);
+    expect(find.text('Waiting for video…'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
 }

@@ -35,7 +35,13 @@ void main() {
         type: 'pair_request',
         readAt: null,
         createdAt: createdAt,
-        actor: const {'name': 'Asha'},
+        actor: const {
+          'name': 'Asha',
+          'photo': {
+            'thumb': 'https://example.invalid/avatar-thumb.png',
+            'url': 'https://example.invalid/avatar-full.png',
+          },
+        },
         data: const {'requestId': 'request-a', 'message': 'Evening games?'},
       ),
       NotificationDto(
@@ -54,21 +60,20 @@ void main() {
         },
       ),
     ];
-    final app =
-        AppState(
-            loadCurrentNotifications: () async =>
-                (items: items, unread: items.length),
-          )
-          ..booted = true
-          ..user = UserMe.fromJson({
-            'id': 'me',
-            'onboarded': true,
-            'pairId': 'pair-1',
-          })
-          ..pair = PairDto.fromJson({
-            'id': 'pair-1',
-            'partner': {'id': 'z', 'name': 'Zoya'},
-          }, 'me');
+    final app = AppState(
+      loadCurrentNotifications: () async =>
+          (items: items, unread: items.length),
+    )
+      ..booted = true
+      ..user = UserMe.fromJson({
+        'id': 'me',
+        'onboarded': true,
+        'pairId': 'pair-1',
+      })
+      ..pair = PairDto.fromJson({
+        'id': 'pair-1',
+        'partner': {'id': 'z', 'name': 'Zoya'},
+      }, 'me');
     addTearDown(app.dispose);
     final observer = _Routes();
     await tester.pumpWidget(
@@ -100,6 +105,16 @@ void main() {
     expect(observer.openedSheets, 1);
     expect(find.text('Asha asked to pair with you'), findsOneWidget);
     expect(find.text('“Evening games?”'), findsOneWidget);
+    expect(find.text('3 unread'), findsOneWidget);
+    expect(
+      tester
+          .widget<AvatarBadge>(find.byWidgetPredicate(
+            (widget) => widget is AvatarBadge && widget.name == 'Asha',
+          ))
+          .photoUrl,
+      'https://example.invalid/avatar-thumb.png',
+    );
+    expect(tester.takeException(), isNull);
     expect(
       tester.getTopLeft(find.text('Asha asked to pair with you')).dy,
       lessThan(tester.getTopLeft(find.text('Kai sent you a heart ❤️')).dy),
@@ -113,5 +128,57 @@ void main() {
     expect(app.activeTab, 1);
     expect(app.pairSubTab, 0);
     expect(app.focusedGameInviteId, 'invite-b');
+  });
+  testWidgets('small dark inbox recovers and shows safe fallback for old rows',
+      (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var attempts = 0;
+    final app = AppState(loadCurrentNotifications: () async {
+      if (attempts++ == 0) throw StateError('unavailable');
+      return (
+        items: const [
+          NotificationDto(
+            id: 'legacy',
+            type: 'system',
+            readAt: null,
+            createdAt: 'invalid date',
+            actor: {
+              'name': 31,
+              'photo': {'thumb': false}
+            },
+            data: {
+              'message': ['legacy', 'list']
+            },
+          ),
+        ],
+        unread: 1,
+      );
+    })
+      ..user = UserMe.fromJson({'id': 'me'});
+    addTearDown(app.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: buildPairzeeTheme(Brightness.dark),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => unawaited(showNotificationsSheet(context, app)),
+            child: const Text('Open notices'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Open notices'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load notifications.'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pairzee update'), findsOneWidget);
+    expect(find.text('1 unread'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -19,6 +19,27 @@ const _gameLabels = {
   'battleship': 'Battleship',
 };
 
+String? _nonEmptyString(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+String? _networkPhoto(Object? value) {
+  String? validUrl(Object? raw) {
+    final address = _nonEmptyString(raw);
+    final uri = address == null ? null : Uri.tryParse(address);
+    return uri != null &&
+            uri.host.isNotEmpty &&
+            (uri.scheme == 'https' || uri.scheme == 'http')
+        ? address
+        : null;
+  }
+
+  // Current API returns a PhotoDTO; the earlier Android contract used a URL.
+  if (value is Map) return validUrl(value['thumb']) ?? validUrl(value['url']);
+  return validUrl(value);
+}
+
+enum _InboxAction { markRead, clear }
+
 String _timeAgo(String iso) {
   final dt = DateTime.tryParse(iso)?.toLocal();
   if (dt == null) return '';
@@ -40,6 +61,7 @@ Future<void> showNotificationsSheet(
   final accountId = appState.user?.id;
   var closing = false;
   final pendingActions = <String>{};
+  var updatingInbox = false;
   // Load without delaying opening; server state still owns all actions.
   unawaited(appState.loadNotifications());
 
@@ -47,6 +69,7 @@ Future<void> showNotificationsSheet(
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => AnimatedBuilder(
         animation: appState,
@@ -76,7 +99,9 @@ Future<void> showNotificationsSheet(
           }
 
           Future<void> respond(String requestId, bool accept) async {
-            if (closing || accountId == null || !pendingActions.add(requestId)) {
+            if (closing ||
+                accountId == null ||
+                !pendingActions.add(requestId)) {
               return;
             }
             try {
@@ -108,263 +133,333 @@ Future<void> showNotificationsSheet(
             }
           }
 
+          Future<void> updateInbox(_InboxAction action) async {
+            if (updatingInbox ||
+                closing ||
+                accountId == null ||
+                appState.user?.id != accountId) return;
+            updatingInbox = true;
+            try {
+              switch (action) {
+                case _InboxAction.markRead:
+                  await appState.markAllNotifsRead();
+                case _InboxAction.clear:
+                  await ApiClient.clearNotifications();
+                  if (appState.user?.id == accountId) {
+                    await appState.loadNotifications(force: true);
+                  }
+              }
+            } catch (_) {
+              if (ctx.mounted && appState.user?.id == accountId) {
+                ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                  content: Text('Could not update your inbox. Try again.'),
+                ));
+              }
+            } finally {
+              updatingInbox = false;
+            }
+          }
+
           return LiquidGlassCard(
             solid: true,
             radius: 28,
-            margin: const EdgeInsets.all(10),
+            margin: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
             child: SizedBox(
               height: MediaQuery.of(ctx).size.height * 0.74,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Center(
+                    child: Container(
+                      height: 4,
+                      width: 30,
+                      margin: const EdgeInsets.only(bottom: 4),
+                      decoration: BoxDecoration(
+                        color: c.edgeStrong,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          'Notifications',
-                          style: Theme.of(ctx).textTheme.headlineMedium,
-                        ),
-                      ),
-                      if (appState.notifications.isNotEmpty) ...[
-                        TextButton(
-                          onPressed: appState.markAllNotifsRead,
-                          child: const Text('Mark read'),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            await ApiClient.clearNotifications();
-                            await appState.loadNotifications(force: true);
-                          },
+                        child: Semantics(
+                          header: true,
                           child: Text(
-                            'Clear',
-                            style: TextStyle(color: c.danger),
+                            'Notifications',
+                            style: Theme.of(ctx).textTheme.titleLarge,
                           ),
                         ),
-                      ],
+                      ),
+                      if (items.isNotEmpty)
+                        PopupMenuButton<_InboxAction>(
+                          tooltip: 'Inbox actions',
+                          onSelected: (action) =>
+                              unawaited(updateInbox(action)),
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: _InboxAction.markRead,
+                              child: Text('Mark all as read'),
+                            ),
+                            const PopupMenuItem(
+                              value: _InboxAction.clear,
+                              child: Text('Clear past notifications'),
+                            ),
+                          ],
+                        ),
+                      IconButton(
+                        tooltip: 'Close notifications',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: close,
+                      ),
                     ],
                   ),
-                  const CallAlertAccess(settingsEntry: true),
-                  const SizedBox(height: 8),
+                  Text(
+                    appState.unreadNotifs == 0
+                        ? 'Your Pairzee activity'
+                        : '${appState.unreadNotifs} unread',
+                    style: TextStyle(color: c.ink2),
+                  ),
+                  const SizedBox(height: 6),
+                  _AlertSettings(key: ValueKey(accountId)),
+                  Divider(color: c.edge, height: 14),
                   Expanded(
-                    child: appState.notifications.isEmpty
-                        ? Center(
-                            child: appState.notificationsLoading
-                                ? const PairzeeDotLoader(
-                                    label: 'Loading notifications',
-                                  )
-                                : appState.notificationsLoadFailed
-                                ? Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text(
-                                        'Could not load notifications.',
-                                      ),
-                                      TextButton(
-                                        onPressed: appState.loadNotifications,
-                                        child: const Text('Try again'),
-                                      ),
-                                    ],
-                                  )
-                                : Text(
-                                    'You are all caught up.',
-                                    style: TextStyle(color: c.ink3),
-                                  ),
+                    child: items.isEmpty
+                        ? _InboxStatus(
+                            loading: appState.notificationsLoading,
+                            failed: appState.notificationsLoadFailed,
+                            onRetry: () =>
+                                appState.loadNotifications(force: true),
                           )
-                        : ListView.separated(
-                            itemCount: items.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (_, i) {
-                              final n = items[i];
-                              final actor = n.actor;
-                              final actorName =
-                                  (actor?['name'] as String?) ?? 'Someone';
-                              final actorPhoto = actor?['photo'] as String?;
-                              final reqId = n.data['requestId'] as String?;
-                              final reqMsg = n.data['message'] as String?;
-                              final launch = n.type == 'game_invite'
-                                  ? PushIntent.parse('/pair/games', {
-                                      ...n.data,
-                                      'type': n.type,
-                                    })
-                                  : null;
-                              final gameUnavailable =
-                                  n.type == 'game_invite' &&
-                                  (launch == null ||
-                                      launch.gameInviteId == null ||
-                                      launch.expired(DateTime.now()) ||
-                                      !launch.matchesPair(
-                                        appState.user?.pairId,
-                                      ));
+                        : RefreshIndicator(
+                            onRefresh: () =>
+                                appState.loadNotifications(force: true),
+                            child: ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.only(bottom: 12),
+                              itemCount: items.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (_, i) {
+                                final n = items[i];
+                                final actor = n.actor;
+                                final actorName =
+                                    _nonEmptyString(actor?['name']) ??
+                                        'Someone';
+                                final actorPhoto =
+                                    _networkPhoto(actor?['photo']);
+                                final reqId =
+                                    _nonEmptyString(n.data['requestId']);
+                                final reqMsg =
+                                    _nonEmptyString(n.data['message']);
+                                final launch = n.type == 'game_invite'
+                                    ? PushIntent.parse('/pair/games', {
+                                        ...n.data,
+                                        'type': n.type,
+                                      })
+                                    : null;
+                                final gameUnavailable =
+                                    n.type == 'game_invite' &&
+                                        (launch == null ||
+                                            launch.gameInviteId == null ||
+                                            launch.expired(DateTime.now()) ||
+                                            !launch.matchesPair(
+                                              appState.user?.pairId,
+                                            ));
 
-                              String title;
-                              if (n.type == 'pair_request') {
-                                title = '$actorName asked to pair with you';
-                              } else if (n.type == 'pair_accepted') {
-                                title = '$actorName accepted your pair request';
-                              } else if (n.type == 'game_invite') {
-                                title =
-                                    '$actorName invited you to ${_gameLabels[n.data['game']] ?? 'a game'}';
-                              } else if (n.type == 'reaction') {
-                                title = n.data['reaction'] == 'heart'
-                                    ? '$actorName sent you a heart ❤️'
-                                    : '$actorName waved at you 👋';
-                              } else if (n.type == 'invite_joined') {
-                                title =
-                                    '${n.data['inviteeName'] ?? actorName} joined using your invite';
-                              } else if (n.type == 'unpaired') {
-                                title = '$actorName ended the pair';
-                              } else {
-                                title =
-                                    (n.data['message'] as String?) ??
-                                    'Pairzee update';
-                              }
+                                String title;
+                                if (n.type == 'pair_request') {
+                                  title = '$actorName asked to pair with you';
+                                } else if (n.type == 'pair_accepted') {
+                                  title =
+                                      '$actorName accepted your pair request';
+                                } else if (n.type == 'game_invite') {
+                                  title =
+                                      '$actorName invited you to ${_gameLabels[n.data['game']] ?? 'a game'}';
+                                } else if (n.type == 'reaction') {
+                                  title = n.data['reaction'] == 'heart'
+                                      ? '$actorName sent you a heart ❤️'
+                                      : '$actorName waved at you 👋';
+                                } else if (n.type == 'invite_joined') {
+                                  title =
+                                      '${_nonEmptyString(n.data['inviteeName']) ?? actorName} joined using your invite';
+                                } else if (n.type == 'unpaired') {
+                                  title = '$actorName ended the pair';
+                                } else {
+                                  title = _nonEmptyString(n.data['message']) ??
+                                      'Pairzee update';
+                                }
 
-                              final ago = _timeAgo(n.createdAt);
+                                final ago = _timeAgo(n.createdAt);
 
-                              return LiquidGlassCard(
-                                padding: const EdgeInsets.all(12),
-                                radius: 18,
-                                strong:
-                                    n.isUnread ||
-                                    (focusedId != null && reqId == focusedId),
-                                onTap:
-                                    gameUnavailable || n.type == 'pair_request'
-                                    ? null
-                                    : () {
-                                        if (!close()) return;
-                                        final route = switch (n.type) {
-                                          'pair_accepted' => '/pair',
-                                          'game_invite' => '/pair/games',
-                                          'chat' => '/pair/chat',
-                                          'reaction' ||
-                                          'invite_joined' ||
-                                          'unpaired' => '/discover',
-                                          _ => '/profile',
-                                        };
-                                        appState.handleNotificationRoute(
-                                          route,
-                                          {...n.data, 'type': n.type},
-                                        );
-                                      },
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        AvatarBadge(
-                                          name: actorName,
-                                          photoUrl: actorPhoto,
-                                          size: 38,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                                final focused =
+                                    focusedId != null && reqId == focusedId;
+                                final shape = RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: BorderSide(
+                                      color: focused ? c.cross : c.edge),
+                                );
+                                return Material(
+                                  color: focused || n.isUnread ? c.bg2 : c.bg,
+                                  shape: shape,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: gameUnavailable ||
+                                            n.type == 'pair_request'
+                                        ? null
+                                        : () {
+                                            if (!close()) return;
+                                            final route = switch (n.type) {
+                                              'pair_accepted' => '/pair',
+                                              'game_invite' => '/pair/games',
+                                              'chat' => '/pair/chat',
+                                              'reaction' ||
+                                              'invite_joined' ||
+                                              'unpaired' =>
+                                                '/discover',
+                                              _ => '/profile',
+                                            };
+                                            appState.handleNotificationRoute(
+                                              route,
+                                              {...n.data, 'type': n.type},
+                                            );
+                                          },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
                                             children: [
-                                              Text(
-                                                title,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w600,
+                                              AvatarBadge(
+                                                name: actorName,
+                                                photoUrl: actorPhoto,
+                                                size: 38,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      title,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                    if (ago.isNotEmpty)
+                                                      Text(
+                                                        ago,
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          color: c.ink3,
+                                                        ),
+                                                      ),
+                                                  ],
                                                 ),
                                               ),
-                                              if (ago.isNotEmpty)
-                                                Text(
-                                                  ago,
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: c.ink3,
+                                              if (n.isUnread)
+                                                Semantics(
+                                                  label: 'Unread notification',
+                                                  child: Container(
+                                                    width: 8,
+                                                    height: 8,
+                                                    decoration: BoxDecoration(
+                                                      shape: BoxShape.circle,
+                                                      color: c.cross,
+                                                    ),
                                                   ),
                                                 ),
                                             ],
                                           ),
-                                        ),
-                                        if (n.isUnread)
-                                          Container(
-                                            width: 8,
-                                            height: 8,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              gradient: c.brandGrad,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    if (n.type == 'game_invite') ...[
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        gameUnavailable
-                                            ? 'Invite expired or unavailable'
-                                            : 'Open invite in Games',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: c.ink3,
-                                        ),
-                                      ),
-                                    ],
-                                    if (n.type == 'pair_request' &&
-                                        reqMsg != null &&
-                                        reqMsg.trim().isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: c.glass2,
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '“$reqMsg”',
-                                          style: TextStyle(
-                                            color: c.ink2,
-                                            fontStyle: FontStyle.italic,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                    if (n.type == 'pair_request' &&
-                                        reqId != null) ...[
-                                      const SizedBox(height: 10),
-                                      if (paired)
-                                        Text(
-                                          'End your current pair to accept new requests.',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: c.ink3,
-                                          ),
-                                        )
-                                      else
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: OutlinedButton(
-                                                onPressed: () =>
-                                                    respond(reqId, false),
-                                                child: const Text('Decline'),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: PairzeeGradientButton(
-                                                height: 40,
-                                                label: 'Accept',
-                                                onPressed: () =>
-                                                    respond(reqId, true),
+                                          if (n.type == 'game_invite') ...[
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              gameUnavailable
+                                                  ? 'Invite expired or unavailable'
+                                                  : 'Open invite in Games',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: c.ink3,
                                               ),
                                             ),
                                           ],
-                                        ),
-                                    ],
-                                  ],
-                                ),
-                              );
-                            },
+                                          if (n.type == 'pair_request' &&
+                                              reqMsg != null &&
+                                              reqMsg.trim().isNotEmpty) ...[
+                                            const SizedBox(height: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 6,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: c.glass2,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                  10,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                '“$reqMsg”',
+                                                style: TextStyle(
+                                                  color: c.ink2,
+                                                  fontStyle: FontStyle.italic,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          if (n.type == 'pair_request' &&
+                                              reqId != null) ...[
+                                            const SizedBox(height: 10),
+                                            if (paired)
+                                              Text(
+                                                'End your current pair to accept new requests.',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: c.ink3,
+                                                ),
+                                              )
+                                            else
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: OutlinedButton(
+                                                      onPressed: () =>
+                                                          respond(reqId, false),
+                                                      child:
+                                                          const Text('Decline'),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child:
+                                                        PairzeeGradientButton(
+                                                      height: 40,
+                                                      label: 'Accept',
+                                                      onPressed: () =>
+                                                          respond(reqId, true),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                   ),
                 ],
@@ -377,5 +472,78 @@ Future<void> showNotificationsSheet(
   } finally {
     appState.notificationsSheetOpen = false;
     if (appState.user?.id == accountId) appState.focusedPairRequestId = null;
+  }
+}
+
+class _AlertSettings extends StatelessWidget {
+  const _AlertSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.tune_rounded, size: 20),
+      title: const Text('Alert settings'),
+      children: const [CallAlertAccess(settingsEntry: true)],
+    );
+  }
+}
+
+class _InboxStatus extends StatelessWidget {
+  const _InboxStatus({
+    required this.loading,
+    required this.failed,
+    required this.onRetry,
+  });
+
+  final bool loading, failed;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    if (loading) {
+      return const Center(
+        child: PairzeeDotLoader(label: 'Loading notifications'),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    failed
+                        ? Icons.cloud_off_outlined
+                        : Icons.notifications_none_rounded,
+                    color: c.ink2,
+                    size: 32,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    failed
+                        ? 'Could not load notifications.'
+                        : 'You are all caught up.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: c.ink2),
+                  ),
+                  TextButton(
+                    onPressed: onRetry,
+                    child: Text(failed ? 'Try again' : 'Check for updates'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

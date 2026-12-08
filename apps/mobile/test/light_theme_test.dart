@@ -78,10 +78,25 @@ void main() {
         onMute: () {},
       ),
     ));
-    expect(tester.widget<Text>(find.text('Nila')).style?.color,
-        PairzeeColors.light.ink);
-    expect(tester.widget<Text>(find.text('0:12')).style?.color,
-        PairzeeColors.light.ink);
+    expect(tester.widget<Text>(find.text('Nila')).style?.color, Colors.white);
+    expect(tester.widget<Text>(find.text('0:12')).style?.color, Colors.white);
+    final glass = tester
+        .widgetList<DecoratedBox>(
+          find.byWidgetPredicate((widget) =>
+              widget is DecoratedBox &&
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value
+                  .startsWith('light-call-video-glass-')),
+        )
+        .map((layer) => (layer.decoration as BoxDecoration).color!)
+        .toList();
+    expect(glass, hasLength(4));
+    for (final tint in glass) {
+      expect(tint.a, greaterThan(0));
+      expect(tint.a, lessThan(.75));
+      final worstCase = Color.alphaBlend(tint, Colors.white);
+      expect(1.05 / (worstCase.computeLuminance() + .05), greaterThan(4.5));
+    }
     await tester.tap(find.byTooltip('End call'));
     expect(ended, isTrue);
     expect(tester.takeException(), isNull);
