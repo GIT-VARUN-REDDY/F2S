@@ -22,7 +22,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run build --workspace @f2s/shared
+      - run: npm run typecheck --workspace @f2s/shared
       - run: npm run typecheck --workspace @f2s/api
       - run: npx --no-install tsx --test test/push-ttl.test.ts test/chat-offline-production.test.ts test/chat-delivery-preview.test.ts test/call-push-fallback.test.ts
         working-directory: apps/api
