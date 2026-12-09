@@ -584,12 +584,22 @@ export function useCall(socket: ApiSocket | null, enabled: boolean, notify: (mes
   useEffect(() => {
     if (!socket) return;
 
-    const onIncoming = (p: { mode: CallMode }) => {
+    const onIncoming = (p: { mode: CallMode; callId?: string }) => {
       if (phaseRef.current !== 'idle') return;
       modeRef.current = p.mode;
       setMode(p.mode);
       setPhaseBoth('incoming');
       startRinging();
+      const callId = p.callId;
+      if (callId && document.visibilityState === 'visible' && document.hasFocus()) {
+        // Wait for a paint before treating a focused tab as having shown the ring.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (socket.connected && phaseRef.current === 'incoming' &&
+              document.visibilityState === 'visible' && document.hasFocus()) {
+            socket.emit('call:ring-shown', { callId });
+          }
+        }));
+      }
     };
 
     const onAccepted = async () => {

@@ -7,6 +7,13 @@ const bool = z
   .enum(['true', 'false', '1', '0'])
   .transform((v) => v === 'true' || v === '1');
 
+function isQueueKey(value: string): boolean {
+  if (/^[0-9a-fA-F]{64}$/.test(value)) return true;
+  return /^[A-Za-z0-9+/]{43}=$/.test(value) &&
+    Buffer.from(value, 'base64').length === 32 &&
+    Buffer.from(value, 'base64').toString('base64') === value;
+}
+
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -15,6 +22,15 @@ const schema = z
 
     MONGODB_URI: z.string().min(1),
     REDIS_URL: z.string().optional(),
+    CHAT_DELIVERY_PREVIEW: bool.optional(),
+    /** Opt-in bounded encrypted chat mailbox. Never enable with the preview flag. */
+    CHAT_OFFLINE_DELIVERY: bool.optional(),
+    CHAT_OFFLINE_QUEUE_KEY: z.string().refine(isQueueKey, 'Expected 32 bytes encoded in hex or standard base64').optional(),
+
+    /** Growth pilot stays off until explicitly enabled. Pair challenge reminders are not sent. */
+    GROWTH_PILOT_ENABLED: bool.default('false'),
+    GROWTH_MATCHING_STARTS_AT: z.string().datetime({ offset: true }).optional(),
+    GROWTH_MATCHING_ENDS_AT: z.string().datetime({ offset: true }).optional(),
 
     /** Comma-separated list of allowed browser origins, e.g. https://find2some.vercel.app,http://localhost:5173 */
     CLIENT_URL: z.string().default('http://localhost:5173'),
@@ -38,6 +54,7 @@ const schema = z
     /** Server-side only; enables the authorization-code redirect flow. Never expose it to the web build. */
     GOOGLE_CLIENT_SECRET: z.string().optional(),
 
+    DISABLE_WEB_PUSH: bool.optional(),
     VAPID_PUBLIC_KEY: z.string().optional(),
     VAPID_PRIVATE_KEY: z.string().optional(),
     VAPID_SUBJECT: z.string().default('mailto:hello@find2some.app'),
@@ -65,6 +82,17 @@ const schema = z
     FROM_NAME: z.string().default('Pairzee'),
   })
   .superRefine((v, ctx) => {
+    if (v.NODE_ENV === 'production' && v.CHAT_DELIVERY_PREVIEW) {
+      ctx.addIssue({ code: 'custom', message: 'Chat delivery preview is not allowed in production', path: ['CHAT_DELIVERY_PREVIEW'] });
+    }
+    if (v.CHAT_OFFLINE_DELIVERY && (!v.CHAT_OFFLINE_QUEUE_KEY || v.CHAT_DELIVERY_PREVIEW)) {
+      ctx.addIssue({ code: 'custom', message: 'Offline chat requires its own queue key and cannot run with preview enabled', path: ['CHAT_OFFLINE_DELIVERY'] });
+    }
+    if (Boolean(v.GROWTH_MATCHING_STARTS_AT) !== Boolean(v.GROWTH_MATCHING_ENDS_AT) ||
+      (v.GROWTH_MATCHING_STARTS_AT && v.GROWTH_MATCHING_ENDS_AT &&
+        Date.parse(v.GROWTH_MATCHING_STARTS_AT) >= Date.parse(v.GROWTH_MATCHING_ENDS_AT))) {
+      ctx.addIssue({ code: 'custom', message: 'Set both matching times in chronological order or omit both', path: ['GROWTH_MATCHING_ENDS_AT'] });
+    }
     if (v.COOKIE_SAMESITE === 'none' && v.COOKIE_SECURE === false) {
       ctx.addIssue({ code: 'custom', message: 'SameSite=None requires Secure cookies', path: ['COOKIE_SECURE'] });
     }
@@ -114,7 +142,7 @@ export const env = {
   adminEmails: raw.ADMIN_EMAILS.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   stunUrls: raw.STUN_URLS.split(',').map((s) => s.trim()).filter(Boolean),
   turnUrls: (raw.TURN_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
-  pushEnabled: Boolean(raw.VAPID_PUBLIC_KEY && raw.VAPID_PRIVATE_KEY),
+  pushEnabled: !raw.DISABLE_WEB_PUSH && Boolean(raw.VAPID_PUBLIC_KEY && raw.VAPID_PRIVATE_KEY),
   fcmEnabled: Boolean(raw.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()),
   emailEnabled: Boolean(raw.BREVO_API_KEY && raw.FROM_EMAIL),
 };

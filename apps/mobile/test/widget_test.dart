@@ -39,6 +39,25 @@ void main() {
     expect(me.lat, closeTo(17.38, 0.001));
   });
 
+  test('Android Pair Space reads the API partner photo, presence and stats', () {
+    final pair = PairDto.fromJson({
+      'id': 'pair',
+      'partner': {
+        'id': 'b', 'name': 'Nila', 'online': true,
+        'photo': {'publicId': 'one', 'thumb': 'https://example.test/one'},
+      },
+      'stats': {
+        'games': 5, 'myWins': 2, 'partnerWins': 3,
+        'streak': {'holder': 'partner', 'count': 2},
+      },
+    }, 'a');
+    expect(pair.partner.isOnline, isTrue);
+    expect(pair.partner.photos.single.publicId, 'one');
+    expect(pair.stats.myWins, 2);
+    expect(pair.stats.partnerWins, 3);
+    expect(pair.stats.streakHolder, 'b');
+  });
+
   testWidgets('Pairzee themes and LiquidGlassCard render cleanly', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

@@ -46,8 +46,10 @@ export interface GameMoveMap {
 interface SnapshotBase {
   players: [string, string];
   startedAt: number;
-  /** Increments with each rematch; also changes whenever a new game starts. */
+  /** Starts at one for each new invitation and increments on rematch. */
   round: number;
+  /** Wins indexed by current player order; includes the current round once complete. */
+  series?: { wins: [number, number]; draws: number };
   status: 'playing' | 'over';
 }
 

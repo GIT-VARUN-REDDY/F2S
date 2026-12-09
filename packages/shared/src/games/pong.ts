@@ -57,9 +57,9 @@ function launch(s: PongState, rand: () => number) {
   s.ball.vy = Math.sin(angle) * PONG.BALL_SPEED0;
 }
 
-function bounceOffPaddle(s: PongState, who: PlayerIdx) {
+function bounceOffPaddle(s: PongState, who: PlayerIdx, paddleY: number) {
   const half = PONG.PADDLE_H / 2;
-  const offset = Math.max(-1, Math.min(1, (s.ball.y - s.p[who]) / half));
+  const offset = Math.max(-1, Math.min(1, (s.ball.y - paddleY) / half));
   const angle = (offset * PONG.MAX_BOUNCE_DEG * Math.PI) / 180;
   const speed = Math.min(PONG.BALL_MAX, Math.hypot(s.ball.vx, s.ball.vy) * PONG.SPEEDUP);
   const dirX = who === 0 ? 1 : -1;
@@ -87,11 +87,12 @@ function pointScored(s: PongState, scorer: PlayerIdx) {
   s.serve = scorer === 0 ? 1 : 0; // serve towards the player who just conceded
 }
 
-/** Advances the simulation in place. `dtMs` is clamped so a stalled tick can't tunnel the ball. */
+/** Advances the simulation in place, with swept tests for fast paddle crossings. */
 export function stepPong(s: PongState, dtMs: number, rand: () => number = Math.random): PongState {
   if (s.phase === 'over') return s;
   const dt = Math.min(dtMs, 50) / 1000;
   const half = PONG.PADDLE_H / 2;
+  const previousP: [number, number] = [...s.p];
 
   for (const i of [0, 1] as const) {
     s.p[i] = Math.max(half, Math.min(PONG.H - half, s.p[i] + s.dir[i] * PONG.PADDLE_SPEED * dt));
@@ -108,7 +109,31 @@ export function stepPong(s: PongState, dtMs: number, rand: () => number = Math.r
   }
 
   const b = s.ball;
-  b.x += b.vx * dt;
+  const nextX = b.x + b.vx * dt;
+
+  if (b.vx !== 0 && dt > 0) {
+    const who: PlayerIdx = b.vx < 0 ? 0 : 1;
+    const inset = PONG.PADDLE_X + PONG.PADDLE_W + PONG.BALL_R;
+    const contactX = who === 0 ? inset : PONG.W - inset;
+    const crossed = who === 0 ? b.x >= contactX && nextX <= contactX : b.x <= contactX && nextX >= contactX;
+    if (crossed) {
+      // Test at the contact plane, not at the post-tick position. A fast ball
+      // can pass the whole paddle in one tick. Reflect y if it hits a wall first.
+      const contactTime = (contactX - b.x) / b.vx;
+      const rawY = b.y + b.vy * contactTime;
+      const minY = PONG.BALL_R;
+      const maxY = PONG.H - minY;
+      const impactY = rawY < minY ? 2 * minY - rawY : rawY > maxY ? 2 * maxY - rawY : rawY;
+      const paddleY = Math.max(half, Math.min(PONG.H - half, previousP[who] + s.dir[who] * PONG.PADDLE_SPEED * contactTime));
+      if (Math.abs(impactY - paddleY) <= half + PONG.BALL_R) {
+        b.y = impactY;
+        bounceOffPaddle(s, who, paddleY);
+        return s;
+      }
+    }
+  }
+
+  b.x = nextX;
   b.y += b.vy * dt;
 
   if (b.y - PONG.BALL_R < 0) {
@@ -119,15 +144,7 @@ export function stepPong(s: PongState, dtMs: number, rand: () => number = Math.r
     b.vy = -Math.abs(b.vy);
   }
 
-  const reach = half + PONG.BALL_R;
-  const leftFace = PONG.PADDLE_X + PONG.PADDLE_W;
-  const rightFace = PONG.W - PONG.PADDLE_X - PONG.PADDLE_W;
-
-  if (b.vx < 0 && b.x - PONG.BALL_R <= leftFace && b.x >= PONG.PADDLE_X - PONG.BALL_R && Math.abs(b.y - s.p[0]) <= reach) {
-    bounceOffPaddle(s, 0);
-  } else if (b.vx > 0 && b.x + PONG.BALL_R >= rightFace && b.x <= PONG.W - PONG.PADDLE_X + PONG.BALL_R && Math.abs(b.y - s.p[1]) <= reach) {
-    bounceOffPaddle(s, 1);
-  } else if (b.x + PONG.BALL_R < 0) {
+  if (b.x + PONG.BALL_R < 0) {
     pointScored(s, 1);
   } else if (b.x - PONG.BALL_R > PONG.W) {
     pointScored(s, 0);

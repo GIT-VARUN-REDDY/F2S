@@ -16,6 +16,7 @@ import { browserRouter } from './routes/browser';
 import { callsRouter } from './routes/calls';
 import { chatRouter } from './routes/chat';
 import { discoverRouter } from './routes/discover';
+import { growthRouter } from './routes/growth';
 import { notificationsRouter } from './routes/notifications';
 import { pairsRouter } from './routes/pairs';
 import { profileRouter } from './routes/profile';
@@ -80,6 +81,7 @@ export function createApp() {
   app.use('/api/profile', profileRouter);
   app.use('/api/uploads', uploadsRouter);
   app.use('/api/discover', discoverRouter);
+  app.use('/api/growth', growthRouter);
   app.use('/api/pairs', pairsRouter);
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/chat', chatRouter);
