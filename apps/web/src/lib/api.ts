@@ -18,7 +18,7 @@ import type {
   UserLite,
 } from '@f2s/shared';
 
-const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+const BASE = import.meta.env.VITE_WEB_API_SAME_ORIGIN === 'true' ? '' : (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(
