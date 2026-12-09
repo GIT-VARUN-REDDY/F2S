@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { EMOJI_BURSTS, emojiSchema, parseYouTubeId, strokeSchema, type StrokeChunk, type WatchState } from '@f2s/shared';
+import { EMOJI_BURSTS, emojiSchema, parseYouTubeId, strokeSchema, type StrokeChunk, type WatchState, type PairLiveActivity } from '@f2s/shared';
 import { randomToken } from '../lib/ids';
-import { emitToPair, onPairEnded } from './bus';
-import { pairCtx, pairRoom, type PairzeeSocket } from './context';
+import { emitToPair, getIO, onPairEnded } from './bus';
+import { pairCtx, pairIdOf, pairRoom, userRoom, type PairCtx, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
@@ -27,6 +27,13 @@ const strokeLimiter = createLimiter(60, 120);
 
 const watches = new Map<string, WatchState>();
 const watchLimiter = createLimiter(5, 10);
+const liveWatchLimiter = createLimiter(1, 5);
+const liveDrawLimiter = createLimiter(1, 1);
+const liveWatchSchema = z.object({
+  pairId: z.string().min(1).max(80),
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  active: z.boolean(),
+}).strict();
 
 const blankWatch = (): WatchState => ({
   videoId: null,
@@ -57,10 +64,27 @@ export function initShared() {
 }
 
 export function registerShared(socket: PairzeeSocket) {
+  const source = randomToken(9);
+  let liveWatchGeneration = 0;
+  let liveWatch: { ctx: PairCtx; videoId: string } | undefined;
+  const relay = (ctx: PairCtx, kind: PairLiveActivity['kind'], active: boolean) => {
+    // Only the other account's sockets in this server-owned pair room receive it.
+    getIO().to(pairRoom(ctx.pairId)).except(userRoom(ctx.userId))
+      .emit('pair:live-activity', { pairId: ctx.pairId, from: ctx.userId, source, kind, active });
+  };
+  const endLiveWatch = () => {
+    const previous = liveWatch;
+    liveWatch = undefined;
+    if (previous) relay(previous.ctx, 'watch', false);
+  };
+
   socket.on('disconnect', () => {
     emojiLimiter.drop(socket.id);
     strokeLimiter.drop(socket.id);
     watchLimiter.drop(socket.id);
+    liveDrawLimiter.drop(socket.id);
+    liveWatchLimiter.drop(socket.id);
+    endLiveWatch();
   });
 
   /* ---- emoji ---- */
@@ -111,6 +135,9 @@ export function registerShared(socket: PairzeeSocket) {
       }
       boards.set(ctx.pairId, strokes);
       socket.to(pairRoom(ctx.pairId)).emit('board:stroke', chunk);
+      if (socket.connected && pairIdOf(socket) === ctx.pairId && liveDrawLimiter.take(socket.id)) {
+        relay(ctx, 'draw', true);
+      }
     }),
   );
 
@@ -141,6 +168,25 @@ export function registerShared(socket: PairzeeSocket) {
   );
 
   /* ---- watch together ---- */
+  socket.on('watch:activity', guarded('watch:activity', async (raw: unknown) => {
+    const parsed = liveWatchSchema.safeParse(raw);
+    if (!parsed.success || !liveWatchLimiter.take(socket.id)) return;
+    const { pairId, videoId, active } = parsed.data;
+    const generation = ++liveWatchGeneration;
+    // A stop can clear only activity reported by this socket.
+    if (!active) {
+      if (liveWatch?.ctx.pairId === pairId && liveWatch.videoId === videoId) endLiveWatch();
+      return;
+    }
+    const ctx = await pairCtx(socket);
+    if (generation !== liveWatchGeneration || !ctx || !socket.connected ||
+      pairIdOf(socket) !== pairId || ctx.pairId !== pairId) return;
+    const current = watches.get(ctx.pairId);
+    if (!current?.playing || current.videoId !== videoId) return;
+    if (liveWatch && (liveWatch.ctx.pairId !== pairId || liveWatch.videoId !== videoId)) endLiveWatch();
+    liveWatch = { ctx, videoId };
+    relay(ctx, 'watch', true);
+  }));
   const publish = (pairId: string, w: WatchState) => {
     watches.set(pairId, w);
     const update = { ...w, serverTime: Date.now() };

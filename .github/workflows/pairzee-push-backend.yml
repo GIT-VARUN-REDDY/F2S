@@ -1,7 +1,7 @@
 name: Pairzee Push Backend
 on:
   push:
-    branches: ['dot/pairzee-android-push-backend', 'dot/pairzee-remove-hangout-api-dec08']
+    branches: ['dot/pairzee-android-push-backend', 'dot/pairzee-remove-hangout-api-dec08', 'dot/pairzee-live-notch-api']
   workflow_dispatch:
 
 permissions:

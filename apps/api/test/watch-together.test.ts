@@ -50,7 +50,10 @@ test('two Watch Together members share a timeline, and reconnect with the same s
     const id = user === 'outside' ? null : PAIR;
     socket.data.userId = user;
     socket.data.initialPairId = id;
-    socket.data.ready = Promise.resolve(id && socket.join('pair:' + id));
+    socket.data.ready = Promise.all([
+      socket.join('user:' + user),
+      id && socket.join('pair:' + id),
+    ]);
     registerShared(socket);
   });
   const clients: Socket[] = [];
@@ -127,6 +130,38 @@ test('two Watch Together members share a timeline, and reconnect with the same s
   assert.equal((await ask(bobAgain, 'watch:pause', { videoId: VIDEO })).ok, false);
   assert.equal((await ask(bobAgain, 'watch:sync')).data.videoId, SECOND);
   assert.equal(outsiderReceived, false);
+
+  // Watch is not announced merely because the shared timeline exists.
+  const aliceSecond = await client('alice');
+  const wrong: unknown[] = [];
+  for (const target of [alice, aliceSecond, outside]) {
+    target.on('pair:live-activity', (event) => wrong.push(event));
+  }
+  const events: unknown[] = [];
+  bobAgain.on('pair:live-activity', (event) => events.push(event));
+  const watchActivity = { pairId: PAIR, videoId: SECOND, active: true };
+  outside.emit('watch:activity', watchActivity);
+  alice.emit('watch:activity', { ...watchActivity, pairId: 'old-pair' });
+  alice.emit('watch:activity', { ...watchActivity, videoId: VIDEO });
+  await sleep(40);
+  assert.deepEqual(events, []);
+  const watchLive = once(bobAgain, 'pair:live-activity');
+  alice.emit('watch:activity', watchActivity);
+  const playing = await watchLive;
+  assert.deepEqual(playing, { pairId: PAIR, from: 'alice', source: playing.source, kind: 'watch', active: true });
+  assert.equal(typeof playing.source, 'string');
+  const watchIdle = once(bobAgain, 'pair:live-activity');
+  alice.emit('watch:activity', { ...watchActivity, active: false });
+  assert.deepEqual(await watchIdle, { ...playing, active: false });
+
+  const drawLive = once(bobAgain, 'pair:live-activity');
+  alice.emit('board:stroke', { id: 'line', color: '#ee4a73', size: 5, points: [[.1, .1]], done: false });
+  assert.deepEqual(await drawLive, { ...playing, kind: 'draw' });
+  alice.emit('board:stroke', { id: 'line', color: '#ee4a73', size: 5, points: [[.2, .2]], done: true });
+  assert.equal((await ask(bobAgain, 'board:sync')).ok, true);
+  await sleep(40);
+  assert.equal(events.length, 3); // second stroke didn't add an activity pulse
+  assert.deepEqual(wrong, []);    // no outside or same-account delivery
 
   runPairEndedHooks(PAIR);
   assert.equal((await ask(bobAgain, 'watch:sync')).data.videoId, null);

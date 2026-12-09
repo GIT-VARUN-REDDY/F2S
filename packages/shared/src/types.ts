@@ -265,6 +265,14 @@ export interface WatchState {
   serverTime: number;
 }
 
+export interface PairLiveActivity {
+  pairId: string;
+  from: string;
+  source: string;
+  kind: 'watch' | 'draw';
+  active: boolean;
+}
+
 /* ------------------------------------------------------------------ */
 /* Socket.IO contracts (API)                                           */
 /* ------------------------------------------------------------------ */
@@ -302,6 +310,7 @@ export interface ServerToClientEvents {
   'board:undo': (p: { id: string }) => void;
   'board:clear': () => void;
 
+  'pair:live-activity': (p: PairLiveActivity) => void;
   'watch:state': (s: WatchState) => void;
 }
 
@@ -338,6 +347,7 @@ export interface ClientToServerEvents {
   'board:undo': () => void;
   'board:clear': () => void;
 
+  'watch:activity': (p: { pairId: string; videoId: string; active: boolean }) => void;
   'watch:sync': (ack: Ack<WatchState>) => void;
   'watch:load': (p: { videoId: string }) => void;
   'watch:play': (p: { position: number }) => void;
