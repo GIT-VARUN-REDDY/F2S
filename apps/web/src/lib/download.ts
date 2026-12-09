@@ -1,3 +1,3 @@
 // Stable website release. Verify the official APK asset before deploying this link.
 export const APK_URL =
-  'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/v1.0.5/pairzee.apk';
+  'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/v1.0.6/pairzee.apk';
