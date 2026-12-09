@@ -33,32 +33,31 @@ class _WatchNavigationHostState extends State<WatchNavigationHost> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: widget.appState,
-        builder: (context, _) {
-          final app = widget.appState;
-          final pairId = app.pair?.id;
-          final full =
-              pairId != null && app.activeTab == 1 && app.pairSubTab == 3;
-          if (_joinedPair != pairId) _joinedPair = null;
-          if (full) _joinedPair = pairId;
+    listenable: widget.appState,
+    builder: (context, _) {
+      final app = widget.appState;
+      final pairId = app.pair?.id;
+      final full = pairId != null && app.activeTab == 1 && app.pairSubTab == 3;
+      if (_joinedPair != pairId) _joinedPair = null;
+      if (full) _joinedPair = pairId;
 
-          Widget host(bool obscured) => WatchTab(
-                appState: app,
-                page: widget.page,
-                fullControls: full,
-                dockPairId: _joinedPair,
-                obscured: obscured,
-                playerPlaceholderBuilder: widget.playerPlaceholderBuilder,
-              );
-          final occlusion = widget.obscuresWatch;
-          return occlusion == null
-              ? host(false)
-              : ValueListenableBuilder<bool>(
-                  valueListenable: occlusion,
-                  builder: (context, obscured, child) => host(obscured),
-                );
-        },
+      Widget host(bool obscured) => WatchTab(
+        appState: app,
+        page: widget.page,
+        fullControls: full,
+        dockPairId: _joinedPair,
+        obscured: obscured,
+        playerPlaceholderBuilder: widget.playerPlaceholderBuilder,
       );
+      final occlusion = widget.obscuresWatch;
+      return occlusion == null
+          ? host(false)
+          : ValueListenableBuilder<bool>(
+              valueListenable: occlusion,
+              builder: (context, obscured, child) => host(obscured),
+            );
+    },
+  );
 }
 
 /// Places Watch controls in Pair Space's scroll content without mounting
@@ -68,7 +67,8 @@ class WatchControlsSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_WatchControlsScope>()
+      context
+          .dependOnInheritedWidgetOfExactType<_WatchControlsScope>()
           ?.controls ??
       const SizedBox.shrink();
 }
@@ -108,8 +108,9 @@ class WatchTab extends StatefulWidget {
 
 class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   static const _identityChannel = MethodChannel('app.pairzee/security');
-  static final _appIdPattern =
-      RegExp(r'^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$');
+  static final _appIdPattern = RegExp(
+    r'^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$',
+  );
   String? _resolvedOrigin;
   static final _idPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
   final _url = TextEditingController();
@@ -129,13 +130,16 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _visibilityUpdateQueued = false;
   bool _nextViewportVisible = false;
   bool _dismissed = false;
+  bool _actuallyPlaying = false;
+  (String, String)? _reportedActivity;
   double _position = 0;
   double? _duration;
 
   @override
   void initState() {
     super.initState();
-    _foreground = WidgetsBinding.instance.lifecycleState == null ||
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     widget.appState.addListener(_connectionChanged);
@@ -144,6 +148,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     _tick = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_connected && !_blocked && _foreground && _viewportVisible) {
         _syncPlayer();
+        _updateLiveActivity(heartbeat: true);
       }
     });
   }
@@ -185,11 +190,13 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     _timeout?.cancel();
     _tick?.cancel();
     _sub?.cancel();
+    _stopLiveActivity();
     _url.dispose();
     super.dispose();
   }
 
   void _resetPlayer() {
+    _actuallyPlaying = false;
     _playerEpoch++;
     _timeout?.cancel();
     _ready = _blocked = false;
@@ -224,6 +231,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         _dismissed = false;
       }
     });
+    if (pairChanged || !connected) _stopLiveActivity();
     if (connected) {
       // A reconnect may land on a fresh realtime process.
       _updated = null;
@@ -280,8 +288,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   }
 
   double get _now {
-    final elapsed =
-        _playing ? (_clock.elapsedMilliseconds - _sample) / 1000 : 0;
+    final elapsed = _playing
+        ? (_clock.elapsedMilliseconds - _sample) / 1000
+        : 0;
     return (_position + elapsed).clamp(0, _duration ?? 86400.0).toDouble();
   }
 
@@ -304,11 +313,13 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       if (changed) _resetPlayer();
       _video = id;
       _playing = id != null && state['playing'] == true;
-      _position = ((state['position'] as num?) ?? 0).toDouble() +
+      _position =
+          ((state['position'] as num?) ?? 0).toDouble() +
           (_playing ? lag / 1000 : 0);
       _sample = _clock.elapsedMilliseconds;
       _error = null;
     });
+    _updateLiveActivity();
     if (changed && id != null) {
       _open(id);
     } else {
@@ -321,8 +332,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   Future<String> _embedOrigin() async {
     final cached = _resolvedOrigin;
     if (cached != null) return cached;
-    final info = await _identityChannel
-        .invokeMapMethod<String, dynamic>('getAppVersion');
+    final info = await _identityChannel.invokeMapMethod<String, dynamic>(
+      'getAppVersion',
+    );
     final id = info?['packageName'];
     if (id is! String || !_appIdPattern.hasMatch(id)) {
       throw StateError('Missing Android application ID');
@@ -357,7 +369,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       );
       await ctrl.setNavigationDelegate(
         NavigationDelegate(
-          onNavigationRequest: (r) => !r.isMainFrame ||
+          onNavigationRequest: (r) =>
+              !r.isMainFrame ||
                   r.url == 'about:blank' ||
                   r.url == origin ||
                   r.url == '$origin/'
@@ -383,6 +396,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   void _failed(int epoch, String error) {
     if (!mounted || epoch != _playerEpoch) return;
     _timeout?.cancel();
+    _actuallyPlaying = false;
+    _stopLiveActivity();
     setState(() {
       _ready = _blocked = false;
       _playerError = error;
@@ -407,11 +422,22 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
           });
           _syncPlayer();
         case 'autoplayBlocked':
+          _actuallyPlaying = false;
+          _stopLiveActivity();
           setState(() => _blocked = true);
         case 'playing':
+          _actuallyPlaying = true;
           if (_blocked) setState(() => _blocked = false);
           _syncPlayer();
+        case 'buffering':
+          // Do not refresh while buffering; a short seek needn't flash the notch.
+          _actuallyPlaying = false;
+        case 'idle':
+          _actuallyPlaying = false;
+          _stopLiveActivity();
         case 'ended':
+          _actuallyPlaying = false;
+          _stopLiveActivity();
           if (_connected &&
               _playing &&
               _foreground &&
@@ -420,25 +446,63 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
             _send('watch:pause', {'videoId': _video, 'position': _duration});
           }
         case 'error':
-          _failed(
-              epoch,
-              switch (data['code']) {
-                100 => 'This YouTube video is private or unavailable.',
-                101 ||
-                150 =>
-                  'The owner blocks playback outside YouTube. Try another video.',
-                153 =>
-                  'YouTube could not verify the embedded player. Retry or try another video.',
-                _ =>
-                  'YouTube could not play this video. Retry or try another video.',
-              });
+          _failed(epoch, switch (data['code']) {
+            100 => 'This YouTube video is private or unavailable.',
+            101 || 150 =>
+              'The owner blocks playback outside YouTube. Try another video.',
+            153 =>
+              'YouTube could not verify the embedded player. Retry or try another video.',
+            _ =>
+              'YouTube could not play this video. Retry or try another video.',
+          });
       }
     } catch (_) {
       // Ignore malformed page messages.
     }
   }
 
+  void _stopLiveActivity() {
+    final previous = _reportedActivity;
+    _reportedActivity = null;
+    if (previous == null) return;
+    widget.appState.sendDrawEvent('watch:activity', {
+      'pairId': previous.$1,
+      'videoId': previous.$2,
+      'active': false,
+    });
+  }
+
+  void _updateLiveActivity({bool heartbeat = false}) {
+    final pair = _pairId;
+    final video = _video;
+    if (!_foreground ||
+        !_viewportVisible ||
+        !_connected ||
+        !_ready ||
+        _blocked ||
+        !_playing ||
+        pair == null ||
+        video == null ||
+        widget.appState.user?.pairId != pair) {
+      _stopLiveActivity();
+      return;
+    }
+    final key = (pair, video);
+    if (_reportedActivity != null && _reportedActivity != key) {
+      _stopLiveActivity();
+    }
+    if (!_actuallyPlaying || (_reportedActivity == key && !heartbeat)) return;
+    if (widget.appState.sendDrawEvent('watch:activity', {
+      'pairId': pair,
+      'videoId': video,
+      'active': true,
+    })) {
+      _reportedActivity = key;
+    }
+  }
+
   void _syncPlayer() {
+    _updateLiveActivity();
     final ctrl = _web;
     if (ctrl == null || !_ready) return;
     final epoch = _playerEpoch;
@@ -477,7 +541,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     });
   }
 
-  String _html(String id, String origin) => '''
+  String _html(String id, String origin) =>
+      '''
 <!doctype html>
 <html>
 <head>
@@ -504,7 +569,10 @@ function onYouTubeIframeAPIReady() {
       onError(event) { send('error',event.data); },
       onStateChange(event) {
         if (event.data===YT.PlayerState.PLAYING) send('playing');
-        if (event.data===YT.PlayerState.ENDED) send('ended');
+        else if (event.data===YT.PlayerState.ENDED) send('ended');
+        else if (event.data===YT.PlayerState.BUFFERING) send('buffering');
+        else if (event.data===YT.PlayerState.PAUSED || event.data===YT.PlayerState.UNSTARTED ||
+                 event.data===YT.PlayerState.CUED) send('idle');
       }
     }
   });
@@ -537,28 +605,27 @@ function syncPlayer(playing,position) {
 ''';
 
   Widget _loadControls(bool enabled) => Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _url,
-              keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.go,
-              onSubmitted: enabled ? (_) => _load() : null,
-              decoration:
-                  const InputDecoration(hintText: 'Paste a YouTube link'),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 76,
-            child: PairzeeGradientButton(
-              height: 46,
-              label: 'Load',
-              onPressed: enabled ? _load : null,
-            ),
-          ),
-        ],
-      );
+    children: [
+      Expanded(
+        child: TextField(
+          controller: _url,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.go,
+          onSubmitted: enabled ? (_) => _load() : null,
+          decoration: const InputDecoration(hintText: 'Paste a YouTube link'),
+        ),
+      ),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 76,
+        child: PairzeeGradientButton(
+          height: 46,
+          label: 'Load',
+          onPressed: enabled ? _load : null,
+        ),
+      ),
+    ],
+  );
 
   Widget _watchControls(BuildContext context) {
     final c = PairzeeColors.of(context);
@@ -625,12 +692,12 @@ function syncPlayer(playing,position) {
               ),
             )
           : widget.playerPlaceholderBuilder?.call(context, id) ??
-              (_web == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : WebViewWidget(
-                      key: ValueKey(_playerEpoch),
-                      controller: _web!,
-                    )),
+                (_web == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : WebViewWidget(
+                        key: ValueKey(_playerEpoch),
+                        controller: _web!,
+                      )),
     );
   }
 
@@ -689,10 +756,10 @@ function syncPlayer(playing,position) {
                             (!_connected
                                 ? 'Connecting to your pair…'
                                 : _blocked && _playing && visiblePlayer
-                                    ? 'Tap the video to play here.'
-                                    : _video != null && !canFit
-                                        ? 'More screen space is needed to show the video.'
-                                        : 'Watch Together'),
+                                ? 'Tap the video to play here.'
+                                : _video != null && !canFit
+                                ? 'More screen space is needed to show the video.'
+                                : 'Watch Together'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelMedium,

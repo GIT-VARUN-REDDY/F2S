@@ -10,6 +10,7 @@ import 'features/calls/call_alert_access.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/notifications/notifications_sheet.dart';
 import 'features/pair/pair_space_screen.dart';
+import 'features/pair/partner_activity_notch.dart';
 import 'features/pair/watch_tab.dart';
 import 'features/profile/profile_screen.dart';
 import 'theme/pairzee_theme.dart';
@@ -446,6 +447,15 @@ class _MainShellState extends State<_MainShell> {
                 ),
               ),
             ),
+          ),
+        ),
+        Positioned(
+          left: 12,
+          right: 12,
+          top: MediaQuery.paddingOf(context).top + 64 * _navSize,
+          child: PartnerActivityNotch(
+            appState: appState,
+            obscured: _callObscuresWatch,
           ),
         ),
         CallOverlay(

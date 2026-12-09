@@ -249,6 +249,7 @@ class AppState extends ChangeNotifier {
   final _boardStrokeCtrl = StreamController<Map<String, dynamic>>.broadcast(sync: true);
   final _boardUndoCtrl = StreamController<Map<String, dynamic>>.broadcast(sync: true);
   final _boardClearCtrl = StreamController<void>.broadcast(sync: true);
+  final _pairActivityCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _watchCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _callIncomingCtrl = StreamController<Map<String, dynamic>>.broadcast();
   Map<String, dynamic>? _pendingIncomingCall;
@@ -277,6 +278,7 @@ class AppState extends ChangeNotifier {
   Stream<Map<String, dynamic>> get onBoardStroke => _boardStrokeCtrl.stream;
   Stream<Map<String, dynamic>> get onBoardUndo => _boardUndoCtrl.stream;
   Stream<void> get onBoardClear => _boardClearCtrl.stream;
+  Stream<Map<String, dynamic>> get onPairActivity => _pairActivityCtrl.stream;
   Stream<Map<String, dynamic>> get onWatchState => _watchCtrl.stream;
   Stream<Map<String, dynamic>> get onCallIncoming => _callIncomingCtrl.stream;
   Stream<void> get onCallAccepted => _callAcceptedCtrl.stream;
@@ -744,6 +746,12 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  void openPairActivity(String pairId, int tab) {
+    if (user?.pairId != pairId || pair?.id != pairId || !socketConnected) return;
+    setPairSubTab(tab);
+    setTab(1);
+  }
+
   bool get drawConnected => socketConnected && socket?.connected == true;
 
   Future<List<Map<String, dynamic>>> syncDrawBoard() async {
@@ -984,6 +992,11 @@ class AppState extends ChangeNotifier {
         if (socket == s && raw is Map<String, dynamic>) _boardUndoCtrl.add(raw);
       });
       s.on('board:clear', (_) { if (socket == s) _boardClearCtrl.add(null); });
+      s.on('pair:live-activity', (raw) {
+        if (socket == s && socketConnected && raw is Map<String, dynamic>) {
+          _pairActivityCtrl.add(raw);
+        }
+      });
       s.on('watch:state', (raw) {
         if (raw is Map<String, dynamic>) _watchCtrl.add(raw);
       });

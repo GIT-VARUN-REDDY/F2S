@@ -1,7 +1,7 @@
-name: Build encrypted Pairzee 1.0.6 candidate
+name: Build encrypted Pairzee 1.0.6 live activity candidate
 on:
   push:
-    branches: ['dot/pairzee-release-106-dec08']
+    branches: ['dot/pairzee-live-notch-android']
     paths: ['.github/workflows/pairzee-encrypted-intermediate.yml']
 
 permissions:
@@ -92,29 +92,29 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'PAIRZEE_CERT'
           -----BEGIN CERTIFICATE-----
-          MIIERzCCAq+gAwIBAgIUedW3Gptx9jncePnlNpZ0ht3yY2EwDQYJKoZIhvcNAQEL
-          BQAwMzExMC8GA1UEAwwoUGFpcnplZSAxLjAuNiB0ZW1wb3JhcnkgcmVsZWFzZSB0
-          cmFuc2ZlcjAeFw0yNjEyMDgxOTE3MDVaFw0yNjEyMTUxOTE3MDVaMDMxMTAvBgNV
-          BAMMKFBhaXJ6ZWUgMS4wLjYgdGVtcG9yYXJ5IHJlbGVhc2UgdHJhbnNmZXIwggGi
-          MA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCtTMIsUh6TFqoIg00WXODEBz8Y
-          CCNnF2YmFITDiqh7ZzoclZNpqwHsr4X+YGzhBhkkmTipfdvMc0BkNzlL00x00kNi
-          BnxGozFKjzwdwGT2gXz7rn0vvSExJF9FcjsRWZSuSHX95b19PRXoTtHRE6AsJO/p
-          xdUr7t9eU+ezzDbvyjnBgr6U0VmOH4zT1cqSR911+5iFqXMqeu7C8K8VHUtItudo
-          a/7OSXboBCiCwQqfOIYJEA8fBbjSrsPrMweXk7nts5CoaaZr+b1R/YDh0kdL826i
-          38GCj5u+lyb9hgLVLlM31xKmXBfGiUJ/JYYnbBNHhcEMzASWkHl3a4G3/1wZUMT1
-          fdxkr5RILKivef+0iQzeNJHb2O+QutYEgn62i7snEGmhfyMSLPnLeHSFAMM/bhb5
-          rSFqpDei6dukY7U1TAgPafFaQMa9Jsfo8Q/EWoDMYqBisW6XVosiiZymu01Ojr2t
-          dI4xjylPYivQSO43ULXTmehpGVfU96dV06X7aD0CAwEAAaNTMFEwHQYDVR0OBBYE
-          FGhzWQbv6Sr5GVgUEDcFzJWI0r6pMB8GA1UdIwQYMBaAFGhzWQbv6Sr5GVgUEDcF
-          zJWI0r6pMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAHFjtXvw
-          F8AK/sjIxNqW5jrCmcel5IzMmofgt7Y05HZZpZs1ZZ1bfu5n9ls5D2y8lfZWLpu0
-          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
+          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
           -----END CERTIFICATE-----
           PAIRZEE_CERT
           mkdir -p encrypted-output
