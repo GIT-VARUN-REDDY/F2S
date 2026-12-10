@@ -28,6 +28,25 @@ test('local YuNet distinguishes a face, a face-free image, and a two-person comp
   assert.equal(await checkProfileJpeg(encode({ width: width * 2, height, data: duplicate }, 87).data), false);
 });
 
+test('cropped positive portrait survives bounded downsize and JPEG recompression', async () => {
+  const original = decode(await portrait(), { useTArray: true });
+  for (const height of [160, 224, 320]) {
+    const width = Math.round(original.width * height / original.height);
+    const data = new Uint8Array(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const offset = (Math.floor(y * original.height / height) * original.width +
+          Math.floor(x * original.width / width)) * 4;
+        data.set(original.data.subarray(offset, offset + 4), (y * width + x) * 4);
+      }
+    }
+    for (const quality of [85, 60, 30]) {
+      assert.equal(await checkProfileJpeg(encode({ width, height, data }, quality).data), true,
+        `Detect a clear single face at ${width}x${height}, JPEG quality ${quality}`);
+    }
+  }
+});
+
 const uri = process.env.PAIRZEE_TEST_MONGO;
 
 test('legacy photo gate isolates discovery and requests, then repairs without changing account or pair',
