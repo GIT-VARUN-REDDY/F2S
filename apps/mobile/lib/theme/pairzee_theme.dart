@@ -1,7 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/media_decode.dart';
+import 'roseglass_art.dart';
+
+export 'roseglass_art.dart' show RoseglassArt, RoseglassRim;
 
 class PairzeeColors {
   final bool isDark;
@@ -71,8 +75,8 @@ class PairzeeColors {
 
   static const dark = PairzeeColors(
     isDark: true,
-    bg: Color(0xFF130F1B),
-    bg2: Color(0xFF21182D),
+    bg: Color(0xFF170C22),
+    bg2: Color(0xFF31193F),
     ink: Color(0xFFF6F5FF),
     ink2: Color(0xC2F6F5FF),
     ink3: Color(0xAFF6F5FF),
@@ -84,7 +88,7 @@ class PairzeeColors {
     glass: Color(0x11FFFFFF),
     glass2: Color(0x1CFFFFFF),
     glass3: Color(0x2EFFFFFF),
-    glassSolid: Color(0xFF251C30),
+    glassSolid: Color(0xFF2B1739),
     edge: Color(0x2BFFFFFF),
     edgeStrong: Color(0x57FFFFFF),
     ok: Color(0xFF5FE3A1),
@@ -94,8 +98,8 @@ class PairzeeColors {
 
   static const light = PairzeeColors(
     isDark: false,
-    bg: Color(0xFFFFF9FC),
-    bg2: Color(0xFFF8EDF5),
+    bg: Color(0xFFFFF2F8),
+    bg2: Color(0xFFF4E0F3),
     ink: Color(0xFF281B32),
     ink2: Color(0xFF584460),
     ink3: Color(0xFF6D5874),
@@ -328,27 +332,9 @@ class LiquidBackdrop extends StatelessWidget {
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.bg,
-                gradient: RadialGradient(
-                  center: const Alignment(-0.95, -0.92),
-                  radius: 1.13,
-                  colors: [c.bg2, c.bg],
-                ),
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(1.12, 0.78),
-                    radius: 0.94,
-                    colors: [
-                      c.cross.withValues(alpha: c.isDark ? 0.12 : 0.09),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
+            child: ColoredBox(
+              color: c.bg,
+              child: CustomPaint(painter: RoseglassArt(dark: c.isDark)),
             ),
           ),
         ),
@@ -385,38 +371,56 @@ class LiquidGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final bgColor = solid ? c.glassSolid : (strong ? c.glass2 : c.glass);
     final br = BorderRadius.circular(radius);
-
-    Widget content = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        borderRadius: br,
-        color: bgColor,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: (c.isDark
-                  ? const [
-                      Color(0x14FCE1FF),
-                      Color(0x02D5BDFF),
-                      Color(0x09B9A1FE)
-                    ]
-                  : const [
-                      Color(0xDDFFFFFF),
-                      Color(0x8FFFFFFF),
-                      Color(0x1AF0D5EB)
-                    ])
-              .map((stop) => Color.alphaBlend(stop, bgColor))
-              .toList(growable: false),
+    final core = solid
+        ? c.glassSolid
+        : c.isDark
+            ? const Color(0xD122112C)
+            : Color(0xA8FFFFFF).withValues(alpha: strong ? .58 : .70);
+    final colors = c.isDark
+        ? const [
+            Color(0x477D4E9C),
+            Color(0x13100021),
+            Color(0x2166319E),
+            Color(0x3F8D467D)
+          ]
+        : const [
+            Color(0xE8FFFFFF),
+            Color(0x8DFFF8FC),
+            Color(0x5CD8C4F6),
+            Color(0x6DF5A7D0)
+          ];
+    Widget content = CustomPaint(
+      foregroundPainter:
+          RoseglassRim(radius: radius, dark: c.isDark, bright: strong),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: br,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: const [0, .39, .78, 1],
+            colors: colors
+                .map((stop) => Color.alphaBlend(stop, core))
+                .toList(growable: false),
+          ),
         ),
-        border: Border.all(
-          color: c.edge,
-          width: 1.1,
+        child: Padding(
+          padding: padding,
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
-      child: Material(type: MaterialType.transparency, child: child),
     );
+    if (blur > 0 && !solid) {
+      // Real blur is intentionally bounded to small, opted-in glass chrome.
+      final sigma = blur.clamp(0.0, 12.0);
+      content = ClipRRect(
+        borderRadius: br,
+        child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+            child: content),
+      );
+    }
 
     if (onTap != null) {
       content = SpringTap(onTap: onTap, child: content);
@@ -428,9 +432,9 @@ class LiquidGlassCard extends StatelessWidget {
         borderRadius: br,
         boxShadow: [
           BoxShadow(
-            color: c.isDark ? const Color(0x31000000) : const Color(0x0F43264F),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+            color: c.isDark ? const Color(0x5C0F041A) : const Color(0x22652C76),
+            blurRadius: strong ? 26 : 14,
+            offset: Offset(0, strong ? 9 : 5),
           ),
         ],
       ),
@@ -508,44 +512,48 @@ class PairzeeGradientButton extends StatelessWidget {
       child: SpringTap(
         enabled: !disabled,
         onTap: onPressed,
-        child: Container(
-          height: height,
-          decoration: BoxDecoration(
-            gradient: c.brandGrad,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-                color: Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65),
-                width: 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: c.isDark
-                    ? c.cross.withValues(alpha: 0.48)
-                    : const Color(0x1743264F),
-                blurRadius: c.isDark ? 20 : 8,
-                offset: Offset(0, c.isDark ? 8 : 3),
-              ),
-            ],
-          ),
-          child: Center(
-            child: loading
-                ? const PairzeeDotLoader(compact: true)
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, size: 18, color: c.onAccent),
-                        const SizedBox(width: 8),
-                      ],
-                      Text(
-                        label,
-                        style: TextStyle(
-                          color: c.onAccent,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+        child: CustomPaint(
+          foregroundPainter:
+              RoseglassRim(radius: 18, dark: c.isDark, bright: true),
+          child: Container(
+            height: height,
+            decoration: BoxDecoration(
+              gradient: c.brandGrad,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                  color: Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65),
+                  width: 1.0),
+              boxShadow: [
+                BoxShadow(
+                  color: c.isDark
+                      ? c.cross.withValues(alpha: 0.48)
+                      : const Color(0x1743264F),
+                  blurRadius: c.isDark ? 20 : 8,
+                  offset: Offset(0, c.isDark ? 8 : 3),
+                ),
+              ],
+            ),
+            child: Center(
+              child: loading
+                  ? const PairzeeDotLoader(compact: true)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 18, color: c.onAccent),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          label,
+                          style: TextStyle(
+                            color: c.onAccent,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

@@ -172,7 +172,8 @@ Future<void> showNotificationsSheet(
 
           return LiquidGlassCard(
             solid: true,
-            radius: 28,
+            strong: true,
+            radius: 30,
             margin: const EdgeInsets.fromLTRB(6, 8, 6, 6),
             padding: EdgeInsets.fromLTRB(
               14,
@@ -191,7 +192,9 @@ Future<void> showNotificationsSheet(
                       width: 30,
                       margin: const EdgeInsets.only(bottom: 4),
                       decoration: BoxDecoration(
-                        color: c.edgeStrong,
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFE3A6CF), Color(0xFFAF92E9)],
+                        ),
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -234,7 +237,12 @@ Future<void> showNotificationsSheet(
                     alignment: AlignmentDirectional.centerStart,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: appState.unreadNotifs == 0 ? c.glass2 : c.glass3,
+                        color: appState.unreadNotifs == 0 ? c.glass2 : null,
+                        gradient: appState.unreadNotifs == 0
+                            ? null
+                            : const LinearGradient(
+                                colors: [Color(0xFFFBE0F1), Color(0xFFDBC8FB)],
+                              ),
                         border: Border.all(color: c.edge),
                         borderRadius: BorderRadius.circular(24),
                       ),
@@ -246,7 +254,9 @@ Future<void> showNotificationsSheet(
                               ? 'Your Pairzee activity'
                               : '${appState.unreadNotifs} unread',
                           style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                                color: c.ink2,
+                                color: appState.unreadNotifs == 0
+                                    ? c.ink2
+                                    : const Color(0xFF472950),
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
@@ -353,191 +363,250 @@ Future<void> showNotificationsSheet(
                                 final shape = RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(20),
                                   side: BorderSide(
-                                      color: focused ? c.cross : c.edge),
+                                      color: focused
+                                          ? c.cross
+                                          : n.isUnread
+                                              ? c.edgeStrong
+                                              : c.edge),
                                 );
                                 return Material(
-                                  color:
-                                      focused || n.isUnread ? c.bg2 : c.glass2,
+                                  color: c.bg2,
                                   shape: shape,
                                   clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    onTap: gameUnavailable ||
-                                            n.type == 'pair_request'
-                                        ? null
-                                        : () {
-                                            if (!close()) return;
-                                            final route = switch (n.type) {
-                                              'pair_accepted' => '/pair',
-                                              'game_invite' => '/pair/games',
-                                              'chat' => '/pair/chat',
-                                              'reaction' ||
-                                              'invite_joined' ||
-                                              'unpaired' =>
-                                                '/discover',
-                                              _ => '/profile',
-                                            };
-                                            appState.handleNotificationRoute(
-                                              route,
-                                              {...n.data, 'type': n.type},
-                                            );
-                                          },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 10,
+                                  child: Ink(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: c.isDark
+                                            ? (focused || n.isUnread
+                                                ? const [
+                                                    Color(0xFF513855),
+                                                    Color(0xFF352647),
+                                                    Color(0xFF42315D)
+                                                  ]
+                                                : const [
+                                                    Color(0xFF392943),
+                                                    Color(0xFF261E35),
+                                                    Color(0xFF332543)
+                                                  ])
+                                            : (focused || n.isUnread
+                                                ? const [
+                                                    Color(0xFFFFF8FD),
+                                                    Color(0xFFFBE5F3),
+                                                    Color(0xFFEEDDFB)
+                                                  ]
+                                                : const [
+                                                    Color(0xFFFFFEFF),
+                                                    Color(0xFFFAF2F8),
+                                                    Color(0xFFF3EBFA)
+                                                  ]),
+                                        stops: const [0, .58, 1],
                                       ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              if (actor == null)
-                                                Container(
-                                                  width: 38,
-                                                  height: 38,
-                                                  decoration: BoxDecoration(
-                                                    shape: BoxShape.circle,
-                                                    color: c.glass3,
-                                                    border: Border.all(
-                                                        color: c.edge),
-                                                  ),
-                                                  child: Icon(symbol,
-                                                      size: 18, color: c.ink2),
-                                                )
-                                              else
-                                                AvatarBadge(
-                                                  name: actorName,
-                                                  photoUrl: actorPhoto,
-                                                  size: 38,
-                                                ),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      ago.isEmpty
-                                                          ? kind
-                                                          : '$kind · $ago',
-                                                      style: Theme.of(ctx)
-                                                          .textTheme
-                                                          .labelSmall
-                                                          ?.copyWith(
-                                                            color: c.ink2,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                    ),
-                                                    const SizedBox(height: 3),
-                                                    Text(
-                                                      title,
-                                                      style: Theme.of(ctx)
-                                                          .textTheme
-                                                          .bodyMedium
-                                                          ?.copyWith(
-                                                            color: c.ink,
-                                                            fontWeight:
-                                                                n.isUnread
-                                                                    ? FontWeight
-                                                                        .w700
-                                                                    : FontWeight
-                                                                        .w500,
-                                                          ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              if (n.isUnread)
-                                                Semantics(
-                                                  label: 'Unread notification',
-                                                  child: Container(
-                                                    width: 8,
-                                                    height: 8,
+                                    ),
+                                    child: InkWell(
+                                      onTap: gameUnavailable ||
+                                              n.type == 'pair_request'
+                                          ? null
+                                          : () {
+                                              if (!close()) return;
+                                              final route = switch (n.type) {
+                                                'pair_accepted' => '/pair',
+                                                'game_invite' => '/pair/games',
+                                                'chat' => '/pair/chat',
+                                                'reaction' ||
+                                                'invite_joined' ||
+                                                'unpaired' =>
+                                                  '/discover',
+                                                _ => '/profile',
+                                              };
+                                              appState.handleNotificationRoute(
+                                                route,
+                                                {...n.data, 'type': n.type},
+                                              );
+                                            },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                if (actor == null)
+                                                  Container(
+                                                    width: 38,
+                                                    height: 38,
                                                     decoration: BoxDecoration(
                                                       shape: BoxShape.circle,
-                                                      color: c.cross,
+                                                      gradient:
+                                                          const LinearGradient(
+                                                        begin:
+                                                            Alignment.topLeft,
+                                                        end: Alignment
+                                                            .bottomRight,
+                                                        colors: [
+                                                          Color(0xFFFFE7F5),
+                                                          Color(0xFFD8C2FA)
+                                                        ],
+                                                      ),
+                                                      border: Border.all(
+                                                          color: const Color(
+                                                              0xBFFFFFFF)),
                                                     ),
+                                                    child: Icon(symbol,
+                                                        size: 18,
+                                                        color: const Color(
+                                                            0xFF492A56)),
+                                                  )
+                                                else
+                                                  AvatarBadge(
+                                                    name: actorName,
+                                                    photoUrl: actorPhoto,
+                                                    size: 38,
+                                                  ),
+                                                const SizedBox(width: 10),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        ago.isEmpty
+                                                            ? kind
+                                                            : '$kind · $ago',
+                                                        style: Theme.of(ctx)
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              color: c.ink2,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                      ),
+                                                      const SizedBox(height: 3),
+                                                      Text(
+                                                        title,
+                                                        style:
+                                                            Theme.of(ctx)
+                                                                .textTheme
+                                                                .bodyMedium
+                                                                ?.copyWith(
+                                                                  color: c.ink,
+                                                                  fontWeight: n.isUnread
+                                                                      ? FontWeight
+                                                                          .w700
+                                                                      : FontWeight
+                                                                          .w500,
+                                                                ),
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
-                                            ],
-                                          ),
-                                          if (n.type == 'game_invite') ...[
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              gameUnavailable
-                                                  ? 'Invite expired or unavailable'
-                                                  : 'Open invite in Games',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: c.ink3,
-                                              ),
+                                                if (n.isUnread)
+                                                  Semantics(
+                                                    label:
+                                                        'Unread notification',
+                                                    child: Container(
+                                                      width: 8,
+                                                      height: 8,
+                                                      decoration: BoxDecoration(
+                                                        shape: BoxShape.circle,
+                                                        gradient:
+                                                            const LinearGradient(
+                                                          colors: [
+                                                            Color(0xFFD782BC),
+                                                            Color(0xFFA17AD7)
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
-                                          ],
-                                          if (n.type == 'pair_request' &&
-                                              reqMsg != null &&
-                                              reqMsg.trim().isNotEmpty) ...[
-                                            const SizedBox(height: 8),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 10,
-                                                vertical: 6,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: c.glass2,
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                  10,
-                                                ),
-                                              ),
-                                              child: Text(
-                                                '“$reqMsg”',
-                                                style: TextStyle(
-                                                  color: c.ink2,
-                                                  fontStyle: FontStyle.italic,
-                                                  fontSize: 13,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                          if (n.type == 'pair_request' &&
-                                              reqId != null) ...[
-                                            const SizedBox(height: 10),
-                                            if (paired)
+                                            if (n.type == 'game_invite') ...[
+                                              const SizedBox(height: 6),
                                               Text(
-                                                'End your current pair to accept new requests.',
+                                                gameUnavailable
+                                                    ? 'Invite expired or unavailable'
+                                                    : 'Open invite in Games',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   color: c.ink3,
                                                 ),
-                                              )
-                                            else
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: OutlinedButton(
-                                                      onPressed: () =>
-                                                          respond(reqId, false),
-                                                      child:
-                                                          const Text('Decline'),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
-                                                    child:
-                                                        PairzeeGradientButton(
-                                                      height: 48,
-                                                      label: 'Accept',
-                                                      onPressed: () =>
-                                                          respond(reqId, true),
-                                                    ),
-                                                  ),
-                                                ],
                                               ),
+                                            ],
+                                            if (n.type == 'pair_request' &&
+                                                reqMsg != null &&
+                                                reqMsg.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 6,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: c.glass2,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    10,
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  '“$reqMsg”',
+                                                  style: TextStyle(
+                                                    color: c.ink2,
+                                                    fontStyle: FontStyle.italic,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            if (n.type == 'pair_request' &&
+                                                reqId != null) ...[
+                                              const SizedBox(height: 10),
+                                              if (paired)
+                                                Text(
+                                                  'End your current pair to accept new requests.',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: c.ink3,
+                                                  ),
+                                                )
+                                              else
+                                                Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: OutlinedButton(
+                                                        onPressed: () =>
+                                                            respond(
+                                                                reqId, false),
+                                                        child: const Text(
+                                                            'Decline'),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child:
+                                                          PairzeeGradientButton(
+                                                        height: 48,
+                                                        label: 'Accept',
+                                                        onPressed: () =>
+                                                            respond(
+                                                                reqId, true),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                            ],
                                           ],
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -569,31 +638,36 @@ class _AlertSettings extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       side: BorderSide(color: c.edge),
     );
-    return ExpansionTile(
-      expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : const AnimationStyle(
-              duration: Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
+    return LiquidGlassCard(
+      radius: 16,
+      strong: true,
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(
+                duration: Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+              ),
+        shape: shape,
+        collapsedShape: shape,
+        backgroundColor: Colors.transparent,
+        collapsedBackgroundColor: Colors.transparent,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+        leading: const Icon(Icons.tune_rounded, size: 20),
+        title: const Text('Alert settings'),
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .25,
             ),
-      shape: shape,
-      collapsedShape: shape,
-      backgroundColor: c.glass2,
-      collapsedBackgroundColor: c.glass,
-      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-      leading: const Icon(Icons.tune_rounded, size: 20),
-      title: const Text('Alert settings'),
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .25,
+            child: const SingleChildScrollView(
+              child: CallAlertAccess(settingsEntry: true),
+            ),
           ),
-          child: const SingleChildScrollView(
-            child: CallAlertAccess(settingsEntry: true),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -622,7 +696,10 @@ class _InboxStatus extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: Center(
-            child: Padding(
+            child: LiquidGlassCard(
+              radius: 26,
+              strong: true,
+              margin: const EdgeInsets.symmetric(horizontal: 8),
               padding: const EdgeInsets.all(18),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

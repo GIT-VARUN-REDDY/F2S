@@ -245,7 +245,11 @@ class _GamesHubState extends State<GamesHub> {
         strong: true,
         child: Column(
           children: [
-            Row(
+            PairFocalGlass(
+              scene: PairGlassScene.arcade,
+              radius: 17,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(child: Text(meta?.label ?? type, style: Theme.of(context).textTheme.titleLarge)),
@@ -260,6 +264,7 @@ class _GamesHubState extends State<GamesHub> {
                   child: Text(statusLabel, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: c.isDark ? (over ? c.ok : c.tide) : c.ink), maxLines: 2, overflow: TextOverflow.ellipsis),
                 )),
               ],
+            ),
             ),
             const SizedBox(height: 14),
             PairzeeGameBoard(
@@ -307,6 +312,7 @@ class _GamesHubState extends State<GamesHub> {
         const PairActivityHeading(
           icon: Icons.sports_esports_outlined,
           title: 'Play Together',
+          scene: PairGlassScene.arcade,
           subtitle: 'Pick a game and invite your pair.',
         ),
         const SizedBox(height: 14),
@@ -359,7 +365,7 @@ class _GamesHubState extends State<GamesHub> {
               crossAxisCount: columns,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              mainAxisExtent: 187 + (scale - 1).clamp(0.0, 2.0) * 120,
+              mainAxisExtent: 193 + (scale - 1).clamp(0.0, 2.0) * 120,
             ),
             itemBuilder: (_, i) {
               final g = kGames[i];
@@ -369,14 +375,21 @@ class _GamesHubState extends State<GamesHub> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 36, height: 36,
-                      decoration: BoxDecoration(
-                        gradient: c.activePillGrad,
-                        borderRadius: BorderRadius.circular(12),
+                    PairFocalGlass(
+                      scene: PairGlassScene.arcade,
+                      padding: EdgeInsets.zero,
+                      radius: 14,
+                      child: SizedBox(
+                        height: 42,
+                        width: double.infinity,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 10),
+                            child: Icon(_arcadeIcon(g.id), color: c.ink, size: 21),
+                          ),
+                        ),
                       ),
-                      alignment: Alignment.center,
-                      child: Icon(_arcadeIcon(g.id), color: c.activePillInk, size: 20),
                     ),
                     const SizedBox(height: 8),
                     Text(g.label, maxLines: 1, overflow: TextOverflow.ellipsis,

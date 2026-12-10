@@ -461,7 +461,8 @@ class _MainShellState extends State<_MainShell> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
               child: LiquidGlassCard(
-                solid: true,
+                strong: true,
+                blur: 9,
                 radius: 34 * _navSize,
                 padding: const EdgeInsets.all(6 * _navSize),
                 child: _RoseglassNavigation(
@@ -536,15 +537,19 @@ class _RoseglassNavigation extends StatelessWidget {
               child: FractionallySizedBox(
                 widthFactor: 1 / 3,
                 heightFactor: 1,
-                child: DecoratedBox(
-                  key: const ValueKey('roseglass-nav-indicator'),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(28),
-                    gradient: c.activePillGrad,
-                    border: Border.all(
-                        color: c.isDark
-                            ? const Color(0x33FFFFFF)
-                            : const Color(0xAAFFFFFF)),
+                child: CustomPaint(
+                  foregroundPainter:
+                      RoseglassRim(radius: 28, dark: c.isDark, bright: true),
+                  child: DecoratedBox(
+                    key: const ValueKey('roseglass-nav-indicator'),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      gradient: c.activePillGrad,
+                      border: Border.all(
+                          color: c.isDark
+                              ? const Color(0x33FFFFFF)
+                              : const Color(0xAAFFFFFF)),
+                    ),
                   ),
                 ),
               ),

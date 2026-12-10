@@ -141,8 +141,11 @@ class _AdminScreenState extends State<AdminScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+              LiquidGlassCard(
+                strong: true,
+                radius: 22,
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(
                   children: [
                     IconButton(
@@ -197,7 +200,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                         MediaQuery.textScalerOf(context)
                                             .scale(14);
                                     final cellWidth =
-                                        limits.maxWidth >= 310 && scale < 22
+                                        limits.maxWidth >= 272 && scale < 20
                                             ? (limits.maxWidth - 10) / 2
                                             : limits.maxWidth;
                                     return Wrap(
@@ -278,6 +281,8 @@ class _AdminScreenState extends State<AdminScreen> {
                                           const EdgeInsets.only(bottom: 10),
                                       child: LiquidGlassCard(
                                         padding: const EdgeInsets.all(14),
+                                        strong: true,
+                                        radius: 22,
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
@@ -371,6 +376,8 @@ class _AdminScreenState extends State<AdminScreen> {
                                           const EdgeInsets.only(bottom: 10),
                                       child: LiquidGlassCard(
                                         padding: const EdgeInsets.all(14),
+                                        strong: true,
+                                        radius: 22,
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
@@ -469,7 +476,9 @@ class _DashboardHeading extends StatelessWidget {
             const SizedBox(width: 8),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: c.glass3,
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFFBE0F1), Color(0xFFDDC9FC)],
+                ),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: c.edge),
               ),
@@ -477,7 +486,10 @@ class _DashboardHeading extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 child: Text('$count',
-                    style: Theme.of(context).textTheme.labelMedium),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: const Color(0xFF492A56),
+                          fontWeight: FontWeight.w700,
+                        )),
               ),
             ),
           ],
@@ -501,10 +513,11 @@ class _QueueNote extends StatelessWidget {
     return LiquidGlassCard(
       padding: const EdgeInsets.all(16),
       radius: 20,
+      strong: true,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 21, color: c.ink2),
+          Icon(icon, size: 21, color: c.isDark ? c.ember : c.activePillInk),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -538,15 +551,29 @@ class _StatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
     return LiquidGlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      radius: 19,
+      radius: 21,
+      strong: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: c.ink2, size: 17),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFBE2F2), Color(0xFFD9C3FB)],
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xBFFFFFFF)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: Icon(icon, color: const Color(0xFF492A56), size: 17),
+            ),
+          ),
           const SizedBox(height: 7),
           Text(value, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 3),

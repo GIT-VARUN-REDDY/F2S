@@ -640,6 +640,7 @@ function syncPlayer(playing,position) {
           PairActivityHeading(
             icon: Icons.play_circle_outline_rounded,
             title: 'Watch Together',
+            scene: PairGlassScene.cinema,
             subtitle: idle
                 ? 'Paste a YouTube link to watch and control playback together.'
                 : null,
@@ -830,6 +831,7 @@ function syncPlayer(playing,position) {
           const PairActivityHeading(
             icon: Icons.play_circle_outline_rounded,
             title: 'Watch Together',
+            scene: PairGlassScene.cinema,
             subtitle: 'Share a YouTube video and control playback together.',
           ),
           const SizedBox(height: 12),

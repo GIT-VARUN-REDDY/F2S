@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
 import '../../theme/pairzee_theme.dart';
+import 'pair_surface.dart';
 
 typedef ChessSnapshotLoader = Future<Map<dynamic, dynamic>?> Function(
   AppState app,
@@ -170,7 +171,8 @@ class _ResumeChessCardState extends State<ResumeChessCard> {
     final colors = PairzeeColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: LiquidGlassCard(
+      child: PairFocalGlass(
+        scene: PairGlassScene.arcade,
         radius: 20,
         padding: EdgeInsets.zero,
         child: ListTile(

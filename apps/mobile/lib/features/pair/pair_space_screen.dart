@@ -207,8 +207,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         padding: const EdgeInsets.all(20),
         child: Center(
           child: SingleChildScrollView(
-            child: LiquidGlassCard(
-            strong: true,
+            child: PairFocalGlass(
+            scene: PairGlassScene.identity,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -290,8 +290,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               partnerId: partner.id,
               onResume: _resumeChess,
             ),
-            LiquidGlassCard(
-              strong: true,
+            PairFocalGlass(
+              scene: PairGlassScene.identity,
               radius: 26,
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -405,7 +405,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                               const SizedBox(height: 2),
                               Text(
                                 streakText.isEmpty ? 'None' : streakText.replaceFirst(' · ', ''),
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: c.ember),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800,
+                                  color: streakText.isEmpty ? c.ink2 : c.ink),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ],

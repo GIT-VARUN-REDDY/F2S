@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
+import 'package:pairzee/core/growth.dart';
+import 'package:pairzee/features/discover/discover_screen.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/main.dart';
 import 'package:pairzee/features/pair/pair_space_screen.dart';
@@ -111,8 +113,10 @@ void main() {
     expect(find.text('Your Pair Space is locked'), findsOneWidget);
     state.setTab(2);
     await capture('05-profile');
-    final editPhoto = find.byKey(const ValueKey('change-primary-profile-photo'));
-    final profilePhoto = find.descendant(of: editPhoto, matching: find.byType(AvatarBadge));
+    final editPhoto =
+        find.byKey(const ValueKey('change-primary-profile-photo'));
+    final profilePhoto =
+        find.descendant(of: editPhoto, matching: find.byType(AvatarBadge));
     expect(tester.widget<AvatarBadge>(profilePhoto).showPresence, isFalse);
     expect(tester.widget<InkWell>(editPhoto).onTap, isNotNull);
     await tester.tap(find.text('Settings'));
@@ -134,10 +138,16 @@ void main() {
     state.user = state.user!.withPairId('example-pair');
     await capture('08-pair-space-games');
     final navBrand = find.byKey(const ValueKey('navbar-brand'));
-    final navHeader = find.ancestor(of: navBrand, matching: find.byType(PreferredSize));
-    expect(tester.getCenter(navBrand).dy, closeTo(tester.getCenter(find.byIcon(Icons.notifications_outlined)).dy, .01));
-    expect(tester.widget<PreferredSize>(navHeader).preferredSize.height, closeTo(64 * 1.05 * 1.05, .01));
-    expect(tester.getRect(find.byKey(const ValueKey('navbar-brand'))).height, closeTo(24 * 1.05 * 1.05, .01));
+    final navHeader =
+        find.ancestor(of: navBrand, matching: find.byType(PreferredSize));
+    expect(
+        tester.getCenter(navBrand).dy,
+        closeTo(tester.getCenter(find.byIcon(Icons.notifications_outlined)).dy,
+            .01));
+    expect(tester.widget<PreferredSize>(navHeader).preferredSize.height,
+        closeTo(64 * 1.05 * 1.05, .01));
+    expect(tester.getRect(find.byKey(const ValueKey('navbar-brand'))).height,
+        closeTo(24 * 1.05 * 1.05, .01));
     expect(find.byIcon(Icons.chat_bubble_rounded), findsOneWidget);
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     state.receiveChatMessage(ChatMessageDto.fromJson({
@@ -186,7 +196,8 @@ void main() {
     state.themeMode = ThemeMode.dark;
     state.setTab(0);
     await capture('12-compact-dark-sign-in');
-    state.user = UserMe.fromJson({'id': 'fixture', 'name': 'Ari', 'onboarded': true});
+    state.user =
+        UserMe.fromJson({'id': 'fixture', 'name': 'Ari', 'onboarded': true});
     state.setTab(2);
     await capture('13-compact-dark-profile');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -194,4 +205,99 @@ void main() {
     await tester.pump(const Duration(seconds: 35));
     await tester.pump();
   });
+  for (final brightness in Brightness.values) {
+    testWidgets('populated Discover glass at 320dp in ${brightness.name}',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues(
+          {'pairzee.discover_tutorial.viewer': true});
+      final state = AppState()
+        ..booted = true
+        ..user = UserMe.fromJson({
+          'id': 'viewer',
+          'name': 'Ari',
+          'onboarded': true,
+          'city': 'Bengaluru',
+        });
+      final surface = GlobalKey();
+      var loaded = 0;
+      await tester.pumpWidget(RepaintBoundary(
+        key: surface,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildPairzeeTheme(brightness),
+          home: LiquidBackdrop(
+              child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: DiscoverScreen(
+                appState: state,
+                loadRequests: () async => [],
+                loadGrowth: () async => const GrowthStatus(enabled: false),
+                loadPage: (
+                    {minAge = 18,
+                    maxAge = 80,
+                    maxKm,
+                    verifiedOnly = false,
+                    onlineOnly = false,
+                    genders = const <String>[],
+                    interests = const <String>[],
+                    cursor}) async {
+                  loaded++;
+                  return (
+                    items: const <ProfileDto>[
+                      ProfileDto(
+                          id: 'nia',
+                          name: 'Nia',
+                          age: 23,
+                          city: 'Bengaluru',
+                          interests: ['Music', 'Art'],
+                          sharedInterests: ['Art'],
+                          bio: 'Late-night playlists and small adventures.',
+                          verified: true,
+                          isOnline: true,
+                          compat: 86),
+                      ProfileDto(
+                          id: 'sam',
+                          name: 'Sam',
+                          age: 24,
+                          city: 'Bengaluru',
+                          interests: ['Film'],
+                          compat: 76),
+                    ],
+                    nextCursor: null
+                  );
+                }),
+          )),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(loaded, 1);
+      expect(find.text('Nia, 23'), findsOneWidget);
+      expect(find.text('Filters'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final path = Platform.environment['PAIRZEE_SCREENSHOT_DIR'];
+      if (path != null) {
+        await tester.runAsync(() async {
+          final boundary = surface.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+          final picture = await boundary.toImage(pixelRatio: 2);
+          try {
+            final data =
+                await picture.toByteData(format: ui.ImageByteFormat.png);
+            await Directory(path).create(recursive: true);
+            await File('$path/discover-${brightness.name}.png')
+                .writeAsBytes(data!.buffer.asUint8List());
+          } finally {
+            picture.dispose();
+          }
+        });
+      }
+      await tester.pumpWidget(const SizedBox());
+      state.dispose();
+    });
+  }
 }

@@ -12,6 +12,7 @@ import '../../theme/pairzee_theme.dart';
 import 'chat_message_row.dart';
 import 'chat_typing_indicator.dart';
 import 'chat_voice_recorder.dart';
+import 'pair_surface.dart';
 
 class ChatSheet extends StatefulWidget {
   const ChatSheet({
@@ -39,8 +40,11 @@ class ChatMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PairzeeColors.of(context);
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: CustomPaint(
+        foregroundPainter: _BubbleBevel(dark: colors.isDark, mine: mine),
+        child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
       constraints: BoxConstraints(
         maxWidth: MediaQuery.sizeOf(context).width * 0.72,
@@ -50,8 +54,8 @@ class ChatMessageBubble extends StatelessWidget {
         color: mine
             ? null
             : colors.isDark
-                ? const Color(0xFF2A2342)
-                : const Color(0xFFF4E6F3),
+                ? const Color(0xFF372441)
+                : const Color(0xFFF6E1EF),
         border: mine ? null : Border.all(color: colors.edgeStrong),
         borderRadius: BorderRadiusDirectional.only(
           topStart: const Radius.circular(19), topEnd: const Radius.circular(19),
@@ -60,9 +64,38 @@ class ChatMessageBubble extends StatelessWidget {
         ),
       ),
       child: child,
+        ),
+      ),
     );
   }
 }
+class _BubbleBevel extends CustomPainter {
+  const _BubbleBevel({required this.dark, required this.mine});
+
+  final bool dark;
+  final bool mine;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width < 30) return;
+    final glassLip = Path()
+      ..moveTo(6, 13)
+      ..quadraticBezierTo(9, 4, 19, 3)
+      ..lineTo(size.width * .8, 3);
+    canvas.drawPath(glassLip, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35
+      ..shader = LinearGradient(colors: [
+        Colors.white.withValues(alpha: dark && !mine ? .26 : .61),
+        Colors.transparent,
+      ]).createShader(Offset.zero & size));
+  }
+
+  @override
+  bool shouldRepaint(covariant _BubbleBevel old) =>
+      old.dark != dark || old.mine != mine;
+}
+
 
 String _quoteLabel(ChatMessageDto message) => switch (message.kind) {
       'image' => 'Photo',
@@ -787,15 +820,11 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.glass2,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: c.edge),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
-                  child: Row(
+              PairFocalGlass(
+                scene: PairGlassScene.conversation,
+                radius: 18,
+                padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
+                child: Row(
                 children: [
                   AvatarBadge(
                     name: partnerName,
@@ -829,7 +858,6 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                   ),
                 ],
                   ),
-                ),
               ),
               const SizedBox(height: 8),
               if (_failedSend case final failed?)

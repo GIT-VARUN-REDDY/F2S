@@ -446,62 +446,72 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// A brand illustration made of two overlapping surfaces. No live backdrop
-/// blur or perpetual animation while the keyboard or account chooser is open.
+/// Two fused glass droplets carry the Pairzee mark. This entrance runs once.
 class _AuthOrbit extends StatelessWidget {
   const _AuthOrbit();
 
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final tint = c.isDark ? c.cross : const Color(0xFFEBA8CE);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 620);
     return ExcludeSemantics(
-      child: Container(
-        height: 114,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(23),
-          border: Border.all(color: c.edge),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color.alphaBlend(tint.withValues(alpha: .25), c.bg2),
-              c.bg2,
-              Color.alphaBlend(c.ember.withValues(alpha: .1), c.bg2),
-            ],
-          ),
-        ),
-        child: Center(
+      child: LiquidGlassCard(
+        padding: EdgeInsets.zero,
+        radius: 24,
+        strong: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
           child: SizedBox(
-            width: 162,
-            height: 92,
+            height: 126,
             child: Stack(
+              fit: StackFit.expand,
               alignment: Alignment.center,
               children: [
-                Positioned(left: 18, child: _loop(c, angle: -.25, tint: tint)),
-                Positioned(
-                  right: 18,
-                  child: _loop(c, angle: .25, tint: c.ember),
-                ),
-                Positioned(
-                  left: 7,
-                  top: 19,
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 14,
-                    color: c.ink2,
+                CustomPaint(
+                    painter: RoseglassArt(dark: c.isDark, focused: true)),
+                Center(
+                  child: TweenAnimationBuilder<double>(
+                    duration: duration,
+                    curve: const Cubic(.17, .8, .25, 1),
+                    tween: Tween(begin: .84, end: 1),
+                    builder: (context, value, child) =>
+                        Transform.scale(scale: value, child: child),
+                    child: SizedBox(
+                      width: 209,
+                      height: 106,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Positioned(
+                              left: 25,
+                              child: _drop(c, angle: -.46, rose: true)),
+                          Positioned(
+                              right: 25,
+                              child: _drop(c, angle: .46, rose: false)),
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: c.isDark
+                                  ? const Color(0x722B193C)
+                                  : const Color(0x8BFFFFFF),
+                              shape: BoxShape.circle,
+                              border:
+                                  Border.all(color: const Color(0xAAFFFFFF)),
+                            ),
+                            padding: const EdgeInsets.all(8),
+                            child: Image.asset('assets/pairzee-mark.png',
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) =>
+                                    Icon(Icons.favorite_rounded, color: c.ink)),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                Positioned(
-                  bottom: 12,
-                  right: 8,
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 11,
-                    color: c.ink2,
-                  ),
-                ),
-                Icon(Icons.favorite_rounded, color: c.ink, size: 28),
               ],
             ),
           ),
@@ -510,28 +520,40 @@ class _AuthOrbit extends StatelessWidget {
     );
   }
 
-  Widget _loop(PairzeeColors c, {required double angle, required Color tint}) =>
-      Transform.rotate(
-        angle: angle,
-        child: Container(
-          width: 74,
-          height: 56,
+  Widget _drop(PairzeeColors c, {required double angle, required bool rose}) {
+    final tint = rose ? const Color(0xFFEB82B3) : const Color(0xFF8D78EB);
+    return Transform.rotate(
+      angle: angle,
+      child: CustomPaint(
+        foregroundPainter:
+            RoseglassRim(radius: 44, dark: c.isDark, bright: true),
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(40),
+            borderRadius: BorderRadius.circular(44),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
+              stops: const [0, .24, .56, .86, 1],
               colors: [
-                Colors.white.withValues(alpha: c.isDark ? .16 : .63),
-                tint.withValues(alpha: .12),
+                const Color(0xCBFFFFFF),
+                tint.withValues(alpha: .64),
+                tint.withValues(alpha: .29),
+                tint.withValues(alpha: .88),
+                const Color(0xBCFFFFFF)
               ],
             ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: c.isDark ? .42 : .88),
-            ),
+            boxShadow: [
+              BoxShadow(
+                  color: tint.withValues(alpha: .40),
+                  blurRadius: 17,
+                  offset: const Offset(0, 6))
+            ],
           ),
+          child: const SizedBox(width: 100, height: 65),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _AuthPrimaryButton extends StatelessWidget {
@@ -550,34 +572,37 @@ class _AuthPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: c.brandGrad,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: TextButton(
-        onPressed: loading ? null : onPressed,
-        style: TextButton.styleFrom(
-          minimumSize: const Size.fromHeight(50),
-          foregroundColor: c.onAccent,
-          disabledForegroundColor: c.onAccent.withValues(alpha: .65),
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
+    return CustomPaint(
+      foregroundPainter: RoseglassRim(radius: 18, dark: c.isDark, bright: true),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: c.brandGrad,
+          borderRadius: BorderRadius.circular(18),
         ),
-        child: loading
-            ? const PairzeeDotLoader(compact: true)
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 18),
-                    const SizedBox(width: 8),
+        child: TextButton(
+          onPressed: loading ? null : onPressed,
+          style: TextButton.styleFrom(
+            minimumSize: const Size.fromHeight(50),
+            foregroundColor: c.onAccent,
+            disabledForegroundColor: c.onAccent.withValues(alpha: .65),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+          child: loading
+              ? const PairzeeDotLoader(compact: true)
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 18),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(child: Text(label, textAlign: TextAlign.center)),
                   ],
-                  Flexible(child: Text(label, textAlign: TextAlign.center)),
-                ],
-              ),
+                ),
+        ),
       ),
     );
   }

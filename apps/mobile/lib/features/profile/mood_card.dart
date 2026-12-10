@@ -49,9 +49,26 @@ class MoodCard extends StatelessWidget {
                 'Share how you feel. Your pair sees changes live.',
                 style: TextStyle(color: c.ink3),
               ),
-              MoodOrb(
-                mood: mood,
-                onCycle: enabled ? appState.setMoodOptimistic : null,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: RoseglassArt(dark: c.isDark, focused: true),
+                        foregroundPainter:
+                            RoseglassRim(radius: 24, dark: c.isDark),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: MoodOrb(
+                          mood: mood,
+                          onCycle: enabled ? appState.setMoodOptimistic : null),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               Wrap(

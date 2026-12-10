@@ -175,15 +175,13 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
       return LiquidGlassCard(
         margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
         radius: 24,
+        strong: true,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
         child: Column(
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.phone_in_talk_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+                const _PermissionBadge(icon: Icons.phone_in_talk_outlined),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -225,14 +223,14 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
     return LiquidGlassCard(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       radius: 24,
+      strong: true,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.notifications_outlined,
-                  color: PairzeeColors.of(context).ink2),
+              const _PermissionBadge(icon: Icons.notifications_outlined),
               const SizedBox(width: 10),
               Expanded(
                   child: Text(
@@ -260,6 +258,30 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PermissionBadge extends StatelessWidget {
+  const _PermissionBadge({required this.icon});
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFE7F5), Color(0xFFD8C2FA)],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xBFFFFFFF)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(7),
+        child: Icon(icon, size: 19, color: const Color(0xFF492A56)),
       ),
     );
   }

@@ -78,16 +78,70 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
   Widget _avatar(PairzeeColors colors, {double size = 96}) {
     final PairzeeCallScreen(:partnerName, :photo, :phase, :remoteAudioStats) =
         widget;
-    final avatar = Container(
-      padding: EdgeInsets.all(size > 32 ? 9 : 3),
+    final hero = size > 54;
+    final avatar = DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: colors.isDark
-            ? Colors.white.withValues(alpha: 0.07)
-            : colors.glassSolid,
-        border: Border.all(color: colors.isDark ? Colors.white30 : colors.edge),
+        gradient: SweepGradient(
+          startAngle: -1.6,
+          endAngle: 4.683185307,
+          colors: colors.isDark
+              ? const [
+                  Color(0xFFFFDFFF),
+                  Color(0xFF8B73CD),
+                  Color(0xFF614872),
+                  Color(0xFFF0A9D5),
+                  Color(0xFFFFDFFF)
+                ]
+              : const [
+                  Color(0xFFFFFFFF),
+                  Color(0xFFDBAADE),
+                  Color(0xFFB897ED),
+                  Color(0xFFFFDAF0),
+                  Color(0xFFFFFFFF)
+                ],
+          stops: const [0, .26, .52, .78, 1],
+        ),
+        boxShadow: hero
+            ? [
+                BoxShadow(
+                    color: colors.cross.withValues(alpha: .24),
+                    blurRadius: 27,
+                    spreadRadius: 4),
+                BoxShadow(
+                    color: colors.ember.withValues(alpha: .20),
+                    blurRadius: 22,
+                    offset: const Offset(0, -5)),
+              ]
+            : null,
       ),
-      child: AvatarBadge(name: partnerName, photoUrl: photo, size: size),
+      child: Padding(
+        padding: EdgeInsets.all(hero ? 2 : 1),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors.isDark
+                  ? const [
+                      Color(0xFF6A4C74),
+                      Color(0xFF2A1D3B),
+                      Color(0xFF44305B)
+                    ]
+                  : const [
+                      Color(0xFFFFFBFE),
+                      Color(0xFFFFE4F3),
+                      Color(0xFFE8D8FF)
+                    ],
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(hero ? 7 : 2),
+            child: AvatarBadge(name: partnerName, photoUrl: photo, size: size),
+          ),
+        ),
+      ),
     );
     final ringColors = colors.isDark
         ? [colors.cross, colors.ember, colors.cross]
@@ -143,16 +197,35 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
     };
     final showRemote = remoteVideo != null && live;
     final ink = colors.isDark || showRemote ? Colors.white : colors.ink;
-    // Flat translucent scrims keep moving footage legible without blurring it.
-    Widget hud(String region, Widget child) => DecoratedBox(
-          key: showRemote && !colors.isDark
-              ? ValueKey('light-call-video-glass-$region')
-              : null,
+    const videoTint = Color(0xAE171121);
+    Widget hud(String region, Widget child) {
+      final radius = BorderRadius.circular(region == 'actions' ? 25 : 19);
+      final stops = showRemote
+          ? const [Color(0x13FADEFF), Color(0x00201B31), Color(0x1B7B5BC1)]
+          : colors.isDark
+              ? const [Color(0x44DBB7EE), Color(0x0B130A29), Color(0x397D5BBE)]
+              : const [Color(0xFFFFFFFF), Color(0x5FFFEAF7), Color(0x75DFCDFA)];
+      return DecoratedBox(
+        key: showRemote && !colors.isDark
+            ? ValueKey('light-call-video-glass-$region')
+            : null,
+        decoration: BoxDecoration(
+          color: showRemote ? videoTint : colors.glass2,
+          borderRadius: radius,
+        ),
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            color: showRemote ? const Color(0xAE171121) : colors.glass2,
-            border:
-                Border.all(color: showRemote ? Colors.white24 : colors.edge),
-            borderRadius: BorderRadius.circular(region == 'actions' ? 25 : 19),
+            borderRadius: radius,
+            border: Border.all(
+                color: showRemote || colors.isDark
+                    ? const Color(0x65F0D3FF)
+                    : const Color(0xFFF8EAF9)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: stops,
+              stops: const [0, .49, 1],
+            ),
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(
@@ -161,7 +234,10 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
             ),
             child: child,
           ),
-        );
+        ),
+      );
+    }
+
     return Material(
       color: colors.isDark ? const Color(0xFF100D21) : colors.bg,
       child: Stack(
@@ -175,13 +251,13 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                   radius: .95,
                   colors: colors.isDark
                       ? const [
-                          Color(0xFF34243F),
-                          Color(0xFF1B1328),
+                          Color(0xFF573057),
+                          Color(0xFF2C1D42),
                           Color(0xFF110D1D)
                         ]
                       : [
-                          colors.brandGrad.colors.first.withValues(alpha: .61),
-                          colors.bg2,
+                          const Color(0xFFF5CFEA),
+                          const Color(0xFFF0E6FA),
                           colors.bg
                         ],
                 ),
@@ -224,14 +300,21 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                           if (showRemote)
                             _avatar(colors, size: 38)
                           else
-                            Icon(
-                              video
-                                  ? Icons.videocam_outlined
-                                  : Icons.call_outlined,
-                              size: 21,
-                              color: colors.isDark
-                                  ? colors.ember
-                                  : colors.activePillInk,
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: colors.brandGrad,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  video
+                                      ? Icons.videocam_outlined
+                                      : Icons.call_outlined,
+                                  size: 18,
+                                  color: colors.onAccent,
+                                ),
+                              ),
                             ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -895,7 +978,28 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (renderVideo) IgnorePointer(child: widget.preview!),
+                        if (renderVideo)
+                          IgnorePointer(child: widget.preview!)
+                        else
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: c.isDark
+                                    ? const [
+                                        Color(0xFF4A3455),
+                                        Color(0xFF291D38),
+                                        Color(0xFF47325F)
+                                      ]
+                                    : const [
+                                        Color(0xFFFFFBFE),
+                                        Color(0xFFFBE3F4),
+                                        Color(0xFFEBD8FC)
+                                      ],
+                              ),
+                            ),
+                          ),
                         if (renderVideo)
                           Positioned(
                             left: 0,
@@ -954,7 +1058,11 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   borderRadius: shape,
-                                  border: Border.all(color: c.edge),
+                                  border: Border.all(
+                                    color: c.isDark
+                                        ? const Color(0x60EFD9FA)
+                                        : const Color(0xFFFDF0FB),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1009,20 +1117,42 @@ class _CallAction extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton.filled(
-            tooltip: label,
-            style: IconButton.styleFrom(
-              backgroundColor: background,
-              foregroundColor: effectiveInk,
-              minimumSize: const Size.square(48),
-              padding: EdgeInsets.zero,
-              side: BorderSide(
-                  color: color == null
-                      ? (onVideo ? Colors.white24 : c.edge)
-                      : Colors.transparent),
+          Material(
+            type: MaterialType.transparency,
+            child: Ink(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                    color: onVideo || c.isDark
+                        ? const Color(0x56F5DEF8)
+                        : const Color(0xFFFDF1FC)),
+                gradient: onPressed == null
+                    ? null
+                    : LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color.alphaBlend(
+                              Colors.white
+                                  .withValues(alpha: color == null ? .25 : .34),
+                              background),
+                          background,
+                          Color.alphaBlend(const Color(0x292D194F), background),
+                        ],
+                        stops: const [0, .55, 1],
+                      ),
+              ),
+              child: IconButton(
+                tooltip: label,
+                style: IconButton.styleFrom(
+                  foregroundColor: effectiveInk,
+                  minimumSize: const Size.square(48),
+                  padding: EdgeInsets.zero,
+                ),
+                onPressed: onPressed,
+                icon: Icon(icon, size: 21),
+              ),
             ),
-            onPressed: onPressed,
-            icon: Icon(icon, size: 21),
           ),
           const SizedBox(height: 4),
           Text(

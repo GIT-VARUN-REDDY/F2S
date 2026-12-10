@@ -48,6 +48,7 @@ void main() {
         await tester.pumpWidget(RepaintBoundary(
           key: boundaryKey,
           child: MaterialApp(
+            debugShowCheckedModeBanner: false,
             theme: buildPairzeeTheme(brightness),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(

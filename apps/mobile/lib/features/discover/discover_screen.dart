@@ -959,20 +959,19 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     );
   }
 
-  Widget _portraitPlaceholder(ProfileDto p, PairzeeColors c) => DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(.02, -.38),
-            radius: .94,
-            colors: [
-              Color.alphaBlend(c.ember.withValues(alpha: .19), c.bg2),
-              c.bg2
-            ],
+  Widget _portraitPlaceholder(ProfileDto p, PairzeeColors c) => ColoredBox(
+        color: c.bg2,
+        child: CustomPaint(
+          painter: RoseglassArt(dark: c.isDark, focused: true),
+          child: Align(
+            alignment: const Alignment(0, -.38),
+            child: LiquidGlassCard(
+              strong: true,
+              radius: 55,
+              padding: const EdgeInsets.all(5),
+              child: AvatarBadge(name: p.name, size: 82),
+            ),
           ),
-        ),
-        child: Align(
-          alignment: const Alignment(0, -.38),
-          child: AvatarBadge(name: p.name, size: 82),
         ),
       );
 

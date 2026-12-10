@@ -242,6 +242,7 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
           const PairActivityHeading(
             icon: Icons.brush_outlined,
             title: 'Draw Together',
+            scene: PairGlassScene.studio,
             subtitle: 'A canvas you both can draw on.',
           ),
           const SizedBox(height: 12),
