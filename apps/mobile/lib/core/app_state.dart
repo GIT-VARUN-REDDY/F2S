@@ -965,6 +965,12 @@ class AppState extends ChangeNotifier {
         }
       });
 
+      s.on('discover:mutual-likes-changed', (_) {
+        if (socket == s && user != null && user?.pairId == null) {
+          ApiClient.signalMutualLikeRefresh();
+        }
+      });
+
       s.on('notification:new', (raw) {
         if (socket == s && raw is Map<String, dynamic>) {
           final n = NotificationDto.fromJson(raw);

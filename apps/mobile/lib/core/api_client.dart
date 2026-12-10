@@ -462,6 +462,20 @@ class ApiClient {
     return (items: list, nextCursor: res['nextCursor'] as String?);
   }
 
+  static final _mutualLikeHints = StreamController<void>.broadcast();
+  static Stream<void> get mutualLikeHints => _mutualLikeHints.stream;
+  static void signalMutualLikeRefresh() => _mutualLikeHints.add(null);
+
+  static Future<List<({String id, String name})>> mutualLikeSuggestions() async {
+    final res = await _get('/discover/mutual-likes');
+    final items = (res['items'] as List?)?.whereType<Map<String, dynamic>>() ?? const [];
+    return [
+      for (final item in items)
+        if (item['id'] is String && item['name'] is String)
+          (id: item['id'] as String, name: item['name'] as String),
+    ];
+  }
+
   static Future<ProfileDto?> dailyPick() async {
     final res = await _get('/discover/daily');
     final p = res['profile'] as Map<String, dynamic>?;
@@ -470,6 +484,7 @@ class ApiClient {
 
   static Future<void> swipe(String userId, String action) async {
     await _post('/discover/swipe', {'userId': userId, 'action': action});
+    if (action == 'heart') signalMutualLikeRefresh();
   }
 
   static Future<ProfileDto?> undoSkip() async {
@@ -490,8 +505,8 @@ class ApiClient {
     return (res['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? const [];
   }
 
-  static Future<Map<String, dynamic>> sendPairRequest(String to, {String? message}) {
-    return _post('/pairs/requests', {
+  static Future<Map<String, dynamic>> sendPairRequest(String to, {String? message, bool mutualLikeOnly = false}) {
+    return _post(mutualLikeOnly ? '/pairs/requests/mutual-like' : '/pairs/requests', {
       'to': to,
       if (message != null && message.trim().isNotEmpty) 'message': message.trim(),
     });

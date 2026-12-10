@@ -60,7 +60,7 @@ Future<Uint8List> _landscapeFixture() async {
   final canvas = Canvas(recorder);
   canvas.drawRect(const Rect.fromLTWH(0, 0, 480, 220),
       Paint()..color = const Color(0xFFFFE1B0));
-  // Easily tell if either edge has been cropped by a cover fit.
+  // Make it easy to identify the portion cropped by the cover fit.
   canvas.drawRect(const Rect.fromLTWH(0, 0, 60, 220),
       Paint()..color = const Color(0xFFF26559));
   canvas.drawRect(const Rect.fromLTWH(420, 0, 60, 220),
@@ -95,7 +95,7 @@ void main() {
   });
   for (final brightness in Brightness.values) {
     testWidgets(
-        'Discover photo stays uncropped behind independent pills in ${brightness.name}',
+        'Discover photo fills the card behind independent pills in ${brightness.name}',
         (tester) async {
       tester.view.physicalSize = Size(loadedFont ? 320 : 390, 700);
       tester.view.devicePixelRatio = 1;
@@ -173,7 +173,7 @@ void main() {
             (tester.widget<Image>(photo).image as ResizeImage).imageProvider
                 as NetworkImage;
         expect(currentProvider().url, _fullUrl);
-        expect(tester.widget<Image>(photo).fit, BoxFit.contain);
+        expect(tester.widget<Image>(photo).fit, BoxFit.cover);
         final photoRect = tester.getRect(photo);
         final info = find.byKey(const ValueKey('discover-photo-info'));
         for (final label in [
@@ -215,13 +215,18 @@ void main() {
             final pixels = (await picture.toByteData())!;
             int paintChannel(Offset at, int channel) => pixels.getUint8(
                 (at.dy.round() * picture.width + at.dx.round()) * 4 + channel);
-            final leftEdge = Offset(photoRect.left + 12, photoRect.center.dy);
-            final rightEdge = Offset(photoRect.right - 12, photoRect.center.dy);
-            // Verify both end strips in the rendered image, not just BoxFit.
-            expect(paintChannel(leftEdge, 0), greaterThan(200));
-            expect(paintChannel(leftEdge, 1), lessThan(135));
-            expect(paintChannel(rightEdge, 0), lessThan(130));
-            expect(paintChannel(rightEdge, 1), greaterThan(175));
+            final sample = [
+              photoRect.topLeft + const Offset(25, 65),
+              photoRect.topRight + const Offset(-25, 65),
+              photoRect.center,
+            ];
+            // The wide fixture is cropped to its tan center. The upper
+            // sides must be photo pixels, not the old letterbox.
+            for (final point in sample) {
+              expect(paintChannel(point, 0), greaterThan(220));
+              expect(paintChannel(point, 1), greaterThan(195));
+              expect(paintChannel(point, 2), inInclusiveRange(156, 192));
+            }
             final path = Platform.environment['PAIRZEE_DISCOVER_PILLS_SHOTS'];
             if (path != null) {
               final data =

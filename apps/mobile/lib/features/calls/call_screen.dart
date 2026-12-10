@@ -102,7 +102,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                 ],
           stops: const [0, .26, .52, .78, 1],
         ),
-        boxShadow: hero
+        boxShadow: hero && colors.isDark
             ? [
                 BoxShadow(
                   color: colors.cross.withValues(alpha: .24),
@@ -576,6 +576,7 @@ class _CallVideoStageState extends State<_CallVideoStage> {
   @override
   Widget build(BuildContext context) {
     final safe = MediaQuery.paddingOf(context);
+    final dark = PairzeeColors.of(context).isDark;
     final both = widget.local != null && widget.remote != null;
     final selfFocused = both && _selfFocused;
     final duration = _reduceCallMotion(context)
@@ -811,7 +812,7 @@ class _CallVideoStageState extends State<_CallVideoStage> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (!large)
+                if (!large && dark)
                   IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -945,7 +946,7 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                 right: right,
                 child: Material(
                   color: c.glassSolid,
-                  elevation: 3,
+                  elevation: c.isDark ? 3 : 0,
                   borderRadius: BorderRadius.circular(24),
                   child: TextButton.icon(
                     key: const ValueKey('restore-dismissed-call'),
@@ -1049,8 +1050,8 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                         Transform.scale(scale: scale, child: child),
                     child: Material(
                       color: c.glassSolid,
-                      elevation: 8,
-                      shadowColor: const Color(0x66302340),
+                      elevation: c.isDark ? 8 : 0,
+                      shadowColor: c.isDark ? const Color(0x66302340) : Colors.transparent,
                       borderRadius: shape,
                       clipBehavior: Clip.antiAlias,
                       child: Stack(

@@ -159,6 +159,7 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
   final focusedFieldBorder = c.isDark ? c.cross : const Color(0xFF815488);
 
   return base.copyWith(
+    shadowColor: c.isDark ? base.shadowColor : Colors.transparent,
     scaffoldBackgroundColor: c.bg,
     splashFactory: const LiquidSplashFactory(),
     colorScheme: ColorScheme(
@@ -264,7 +265,8 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
         backgroundBuilder: (context, states, child) => Ink(
           decoration: BoxDecoration(
             color: states.contains(WidgetState.disabled) ? c.glass : null,
-            gradient: states.contains(WidgetState.disabled) ? null : c.quietGlassGrad,
+            gradient:
+                states.contains(WidgetState.disabled) ? null : c.quietGlassGrad,
             borderRadius: BorderRadius.circular(18),
           ),
           child: child,
@@ -306,7 +308,7 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       color: c.glassSolid,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
-      shadowColor: c.isDark ? const Color(0xC7020110) : const Color(0x40261E78),
+      shadowColor: c.isDark ? const Color(0xC7020110) : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
       ),
@@ -501,11 +503,12 @@ class LiquidGlassCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: br,
         boxShadow: [
-          BoxShadow(
-            color: c.isDark ? const Color(0x500F041A) : const Color(0x19652C76),
-            blurRadius: strong ? 19 : 11,
-            offset: Offset(0, strong ? 9 : 5),
-          ),
+          if (c.isDark)
+            BoxShadow(
+              color: const Color(0x500F041A),
+              blurRadius: strong ? 19 : 11,
+              offset: Offset(0, strong ? 9 : 5),
+            ),
         ],
       ),
       child: content,
@@ -600,13 +603,12 @@ class PairzeeGradientButton extends StatelessWidget {
               gradient: c.brandGrad,
               borderRadius: BorderRadius.circular(18),
               boxShadow: [
-                BoxShadow(
-                  color: c.isDark
-                      ? c.cross.withValues(alpha: 0.48)
-                      : const Color(0x1743264F),
-                  blurRadius: c.isDark ? 20 : 8,
-                  offset: Offset(0, c.isDark ? 8 : 3),
-                ),
+                if (c.isDark)
+                  BoxShadow(
+                    color: c.cross.withValues(alpha: 0.48),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
               ],
             ),
             child: Center(
@@ -668,19 +670,15 @@ class PairzeeChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           gradient: selected ? c.brandGrad : c.quietGlassGrad,
           boxShadow: [
-            if (selected)
+            if (c.isDark && selected)
               BoxShadow(
-                color: c.isDark
-                    ? c.cross.withValues(alpha: 0.42)
-                    : const Color(0x1243264F),
-                blurRadius: c.isDark ? 14 : 7,
-                offset: Offset(0, c.isDark ? 5 : 2),
+                color: c.cross.withValues(alpha: 0.42),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
               )
-            else
+            else if (c.isDark)
               BoxShadow(
-                color: c.isDark
-                    ? Colors.black.withValues(alpha: 0.28)
-                    : const Color(0x18261E78),
+                color: Colors.black.withValues(alpha: 0.28),
                 blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
