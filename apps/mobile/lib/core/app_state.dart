@@ -18,10 +18,14 @@ class AppState extends ChangeNotifier {
     Future<PairDto?> Function(String)? loadCurrentPair,
     Future<UserMe> Function(String?)? saveMood,
     Future<({List<NotificationDto> items, int unread})> Function()? loadCurrentNotifications,
+    Future<void> Function()? markInboxRead,
+    Future<void> Function()? deleteInbox,
   }) : _loadCurrentUser = loadCurrentUser ?? ApiClient.me,
        _loadCurrentPair = loadCurrentPair ?? ApiClient.currentPair,
        _saveMood = saveMood ?? ApiClient.setMood,
-       _loadCurrentNotifications = loadCurrentNotifications ?? ApiClient.notifications {
+       _loadCurrentNotifications = loadCurrentNotifications ?? ApiClient.notifications,
+       _markInboxRead = markInboxRead ?? ApiClient.markNotificationsRead,
+       _deleteInbox = deleteInbox ?? ApiClient.clearNotifications {
     PushService.onTapRoute = handleNotificationRoute;
     PushService.canShowForeground = _canShowForegroundPush;
   }
@@ -30,6 +34,8 @@ class AppState extends ChangeNotifier {
   final Future<PairDto?> Function(String) _loadCurrentPair;
   final Future<({List<NotificationDto> items, int unread})> Function() _loadCurrentNotifications;
   final Future<UserMe> Function(String?) _saveMood;
+  final Future<void> Function() _markInboxRead;
+  final Future<void> Function() _deleteInbox;
   int _partnerMoodRevision = 0;
   bool moodSaving = false;
   String? moodSaveError;
@@ -647,17 +653,58 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> markAllNotifsRead() async {
-    await ApiClient.markNotificationsRead();
-    _notificationRevision++;
-    _notificationsLoad = null;
-    notificationsLoading = false;
-    notificationsLoadFailed = false;
-    unreadNotifs = 0;
-    notifications = notifications
-        .map((n) => NotificationDto(id: n.id, type: n.type, readAt: DateTime.now().toIso8601String(), createdAt: n.createdAt, actor: n.actor, data: n.data))
-        .toList();
-    notifyListeners();
+  // Opening an inbox reads it; this is not a chat read receipt.
+  Future<void> readNotificationsOnOpen({bool force = false}) async {
+    final account = user?.id;
+    final generation = _socketGeneration;
+    bool current() => user?.id == account && _socketGeneration == generation;
+    if (account == null) return;
+    await loadNotifications(force: force);
+    if (!current() || notificationsLoadFailed || unreadNotifs == 0) return;
+    final revision = _notificationRevision;
+    try {
+      await _markInboxRead();
+      if (!current()) return;
+      if (_notificationRevision != revision) {
+        // A concurrently received alert may not be part of the read on the server.
+        await loadNotifications(force: true);
+        return;
+      }
+      _notificationRevision++;
+      _notificationsLoad = null;
+      notificationsLoading = false;
+      notificationsLoadFailed = false;
+      unreadNotifs = 0;
+      final readAt = DateTime.now().toIso8601String();
+      notifications = notifications.map((n) => n.isUnread
+          ? NotificationDto(id: n.id, type: n.type, readAt: readAt,
+              createdAt: n.createdAt, actor: n.actor, data: n.data)
+          : n).toList();
+      notifyListeners();
+    } catch (_) {
+      // Leave the unread marker intact if the server didn't confirm the read.
+    }
+  }
+
+  Future<void> clearNotificationInbox() async {
+    final account = user?.id;
+    final generation = _socketGeneration;
+    bool current() => user?.id == account && _socketGeneration == generation;
+    if (account == null) return;
+    final revision = _notificationRevision;
+    await _deleteInbox();
+    if (!current()) return;
+    if (_notificationRevision == revision) {
+      _notificationRevision++;
+      _notificationsLoad = null;
+      notifications = [];
+      unreadNotifs = 0;
+      notificationsLoading = false;
+      notificationsLoadFailed = false;
+      notifyListeners();
+    } else {
+      await loadNotifications(force: true);
+    }
   }
 
   void setTab(int idx) {

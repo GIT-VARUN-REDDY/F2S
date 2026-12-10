@@ -27,7 +27,7 @@ String? _networkPhoto(Object? value) {
   return validUrl(value);
 }
 
-enum _InboxAction { markRead, clear }
+enum _InboxAction { clear }
 
 String _timeAgo(String iso) {
   final dt = DateTime.tryParse(iso)?.toLocal();
@@ -52,7 +52,7 @@ Future<void> showNotificationsSheet(
   final pendingActions = <String>{};
   var updatingInbox = false;
   // Load without delaying opening; server state still owns all actions.
-  unawaited(appState.loadNotifications());
+  unawaited(appState.readNotificationsOnOpen());
 
   try {
     await showModalBottomSheet<void>(
@@ -130,7 +130,7 @@ Future<void> showNotificationsSheet(
             }
           }
 
-          Future<void> updateInbox(_InboxAction action) async {
+          Future<void> clearInbox() async {
             if (updatingInbox ||
                 closing ||
                 accountId == null ||
@@ -139,19 +139,11 @@ Future<void> showNotificationsSheet(
             }
             updatingInbox = true;
             try {
-              switch (action) {
-                case _InboxAction.markRead:
-                  await appState.markAllNotifsRead();
-                case _InboxAction.clear:
-                  await ApiClient.clearNotifications();
-                  if (appState.user?.id == accountId) {
-                    await appState.loadNotifications(force: true);
-                  }
-              }
+              await appState.clearNotificationInbox();
             } catch (_) {
               if (ctx.mounted && appState.user?.id == accountId) {
                 ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-                  content: Text('Could not update your inbox. Try again.'),
+                  content: Text('Could not clear notifications. Try again.'),
                 ));
               }
             } finally {
@@ -202,16 +194,11 @@ Future<void> showNotificationsSheet(
                       if (items.isNotEmpty)
                         PopupMenuButton<_InboxAction>(
                           tooltip: 'Inbox actions',
-                          onSelected: (action) =>
-                              unawaited(updateInbox(action)),
+                          onSelected: (_) => unawaited(clearInbox()),
                           itemBuilder: (_) => [
                             const PopupMenuItem(
-                              value: _InboxAction.markRead,
-                              child: Text('Mark all as read'),
-                            ),
-                            const PopupMenuItem(
                               value: _InboxAction.clear,
-                              child: Text('Clear past notifications'),
+                              child: Text('Clear notifications'),
                             ),
                           ],
                         ),
@@ -265,7 +252,7 @@ Future<void> showNotificationsSheet(
                             loading: appState.notificationsLoading,
                             failed: appState.notificationsLoadFailed,
                             onRetry: () =>
-                                appState.loadNotifications(force: true),
+                                appState.readNotificationsOnOpen(force: true),
                           )
                         : RefreshIndicator(
                             onRefresh: () =>

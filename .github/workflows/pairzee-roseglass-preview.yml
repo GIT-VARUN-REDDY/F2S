@@ -1,4 +1,4 @@
-name: Package encrypted Pairzee 1.0.9 release
+name: Package Pairzee 1.0.9 including inbox polish
 on:
   push:
     branches: ['dot/pairzee-roseglass-preview']

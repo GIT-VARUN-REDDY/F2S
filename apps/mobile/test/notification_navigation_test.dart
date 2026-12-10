@@ -72,7 +72,9 @@ void main() {
         },
       ),
     ];
+    var reads = 0;
     final app = AppState(
+      markInboxRead: () async => reads++,
       loadCurrentNotifications: () async =>
           (items: items, unread: items.where((row) => row.isUnread).length),
     )
@@ -117,7 +119,10 @@ void main() {
     expect(observer.openedSheets, 1);
     expect(find.text('Asha asked to pair with you'), findsOneWidget);
     expect(find.text('“Evening games?”'), findsOneWidget);
-    expect(find.text('3 unread'), findsOneWidget);
+    expect(reads, 1);
+    expect(app.unreadNotifs, 0);
+    expect(app.notifications.every((row) => !row.isUnread), isTrue);
+    expect(find.text('3 unread'), findsNothing);
     expect(find.text('Suggested a hangout'), findsNothing);
     expect(find.text('Prior partner'), findsNothing);
     expect(
@@ -152,27 +157,32 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     var attempts = 0;
-    final app = AppState(loadCurrentNotifications: () async {
-      if (attempts++ == 0) throw StateError('unavailable');
-      return (
-        items: const [
-          NotificationDto(
-            id: 'legacy',
-            type: 'system',
-            readAt: null,
-            createdAt: 'invalid date',
-            actor: {
-              'name': 31,
-              'photo': {'thumb': false}
-            },
-            data: {
-              'message': ['legacy', 'list']
-            },
-          ),
-        ],
-        unread: 1,
-      );
-    })
+    var marks = 0;
+    var clears = 0;
+    final app = AppState(
+        markInboxRead: () async => marks++,
+        deleteInbox: () async => clears++,
+        loadCurrentNotifications: () async {
+          if (attempts++ == 0) throw StateError('unavailable');
+          return (
+            items: const [
+              NotificationDto(
+                id: 'legacy',
+                type: 'system',
+                readAt: null,
+                createdAt: 'invalid date',
+                actor: {
+                  'name': 31,
+                  'photo': {'thumb': false}
+                },
+                data: {
+                  'message': ['legacy', 'list']
+                },
+              ),
+            ],
+            unread: 1,
+          );
+        })
       ..user = UserMe.fromJson({'id': 'me'});
     addTearDown(app.dispose);
     await tester.pumpWidget(MaterialApp(
@@ -189,10 +199,22 @@ void main() {
     await tester.tap(find.text('Open notices'));
     await tester.pumpAndSettle();
     expect(find.text('Could not load notifications.'), findsOneWidget);
+    expect(marks, 0);
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Pairzee update'), findsOneWidget);
-    expect(find.text('1 unread'), findsOneWidget);
+    expect(marks, 1);
+    expect(app.unreadNotifs, 0);
+    await tester.tap(find.byTooltip('Inbox actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark all as read'), findsNothing);
+    expect(find.text('Clear past notifications'), findsNothing);
+    await tester.tap(find.text('Clear notifications'));
+    await tester.pumpAndSettle();
+    expect(clears, 1);
+    expect(app.notifications, isEmpty);
+    expect(app.unreadNotifs, 0);
+    expect(find.text('You are all caught up.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

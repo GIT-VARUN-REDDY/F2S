@@ -530,7 +530,7 @@ class ApiClient {
   }
 
   static Future<void> clearNotifications() async {
-    await _delete('/notifications');
+    await _delete('/notifications/all');
   }
 
   static Future<({List<NotificationDto> items, int unread})> notifications() async {
