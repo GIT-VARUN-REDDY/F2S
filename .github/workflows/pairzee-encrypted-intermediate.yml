@@ -1,7 +1,7 @@
-name: Build encrypted Pairzee 1.0.6 live activity candidate
+name: Build encrypted Pairzee 1.0.7 passwordless candidate
 on:
   push:
-    branches: ['dot/pairzee-live-notch-android']
+    branches: ['dot/pairzee-email-auth-release-candidate']
     paths: ['.github/workflows/pairzee-encrypted-intermediate.yml']
 
 permissions:
@@ -79,7 +79,7 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
-          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='13' versionName='1\.0\.6'" "$RUNNER_TEMP/apk-badging"
+          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='14' versionName='1\.0\.7'" "$RUNNER_TEMP/apk-badging"
       - name: Verify compiled Android binaries target the replacement API
         run: |
           python3 - <<'PY'
@@ -92,29 +92,29 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'PAIRZEE_CERT'
           -----BEGIN CERTIFICATE-----
-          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
+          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
           -----END CERTIFICATE-----
           PAIRZEE_CERT
           mkdir -p encrypted-output
@@ -124,7 +124,7 @@ jobs:
           (cd encrypted-output; sha256sum intermediate.cms > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.6-encrypted-build-intermediate
+          name: Pairzee-1.0.7-passwordless-intermediate
           path: apps/mobile/encrypted-output/
           if-no-files-found: error
           retention-days: 3
