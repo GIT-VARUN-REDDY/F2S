@@ -20,7 +20,8 @@ Future<Map<dynamic, dynamic>?> _readGameSnapshot(AppState app) async {
     final session = data is Map ? data['session'] : null;
     result.complete(session is Map ? session : null);
   });
-  return result.future.timeout(const Duration(seconds: 6), onTimeout: () => null);
+  return result.future
+      .timeout(const Duration(seconds: 6), onTimeout: () => null);
 }
 
 class ResumeChessCard extends StatefulWidget {
@@ -173,9 +174,19 @@ class _ResumeChessCardState extends State<ResumeChessCard> {
         radius: 20,
         padding: EdgeInsets.zero,
         child: ListTile(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          leading: Icon(Icons.play_circle_outline_rounded, color: colors.tide),
-          title: const Text('Resume Chess', style: TextStyle(fontWeight: FontWeight.w700)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              gradient: colors.activePillGrad,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(Icons.play_arrow_rounded, color: colors.activePillInk),
+          ),
+          title: const Text('Resume Chess',
+              style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(turn ? 'Your turn' : 'Waiting for your pair'),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () {

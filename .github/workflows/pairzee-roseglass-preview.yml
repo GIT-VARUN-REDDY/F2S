@@ -1,0 +1,131 @@
+name: Build encrypted Pairzee Roseglass preview
+on:
+  push:
+    branches: ['dot/pairzee-roseglass-preview']
+    paths: ['.github/workflows/pairzee-roseglass-preview.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned toolchain
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - name: Set the public Android Firebase client configuration
+        run: |
+          base="$RUNNER_TEMP/prior.apk"
+          curl -fsSL --retry 2 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/v1.0.0/pairzee.apk' -o "$base"
+          printf '91a4f9868ee8ebff72f84f6993a113efc1c704d24ce968c6f5c389415db641eb  %s\n' "$base" | sha256sum -c
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources "$base" > "$RUNNER_TEMP/firebase-resources"
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          data=pathlib.Path(os.environ['RUNNER_TEMP'], 'firebase-resources').read_text()
+          def val(k):
+              m=re.search(r'(?m)^\s+resource\s+0x[0-9a-f]+\s+string/'+re.escape(k)+r'\s*\n\s+\(\)\s+"([^"\n]+)"',data)
+              assert m, k
+              return m[1]
+          project=val('project_id')
+          sender=val('gcm_defaultSenderId')
+          app=val('google_app_id')
+          assert project=='pairzee-f2s-app' and sender=='851104198656' and app.startswith('1:'+sender+':android:')
+          cfg={'project_info': {'project_number':sender,'project_id':project,'storage_bucket':val('google_storage_bucket')},'client':[{'client_info':{'mobilesdk_app_id':app,'android_client_info':{'package_name':'app.pairzee.pairzee'}},'api_key':[{'current_key':val('google_api_key')}]}],'configuration_version':'1'}
+          path=pathlib.Path('android/app/google-services.json')
+          assert not path.exists()
+          path.write_text(json.dumps(cfg))
+          PY
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: flutter --no-version-check analyze --no-pub
+      - run: flutter --no-version-check test --no-pub
+      - name: Package using a throwaway intermediate signer
+        run: |
+          umask 077
+          mkdir -p "$HOME/.pairzee-keystore"
+          ks="$RUNNER_TEMP/intermediate.p12"
+          pw=$(openssl rand -hex 24)
+          keytool -genkeypair -keystore "$ks" -storetype PKCS12 -storepass "$pw" -keypass "$pw" -alias intermediate -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Pairzee encrypted build only'
+          sha=$(keytool -exportcert -storetype PKCS12 -keystore "$ks" -storepass "$pw" -alias intermediate | sha256sum | cut -d ' ' -f 1)
+          [[ "$sha" =~ ^[a-f0-9]{64}$ ]]
+          {
+            printf 'storeFile=%s\n' "$ks"
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=intermediate\n' "$pw" "$pw"
+          } > "$HOME/.pairzee-keystore/key.properties"
+          # Update only the Gradle packaging guard temporarily. The app still pins the official certificate.
+          sed -i "s/^val officialSignerSha256 = \"[0-9a-f]*\"$/val officialSignerSha256 = \"$sha\"/" android/app/build.gradle.kts
+          grep -Fq "val officialSignerSha256 = \"$sha\"" android/app/build.gradle.kts
+          flutter --no-version-check build apk --release --no-pub --dart-define=API_URL=https://pairzee-api.onrender.com --dart-define=PAIRZEE_NATIVE_CALL_UI=true
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
+          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='15' versionName='1\.0\.7'" "$RUNNER_TEMP/apk-badging"
+      - name: Verify compiled Android binaries target the replacement API
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('build/app/outputs/flutter-apk/app-release.apk') as apk:
+              for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+                  assert b'https://pairzee-api.onrender.com' in apk.read(f'lib/{abi}/libapp.so'), abi
+          PY
+      - name: Encrypt the intermediate for local production signing
+        run: |
+          cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'PAIRZEE_CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIERzCCAq+gAwIBAgIUYnirIjuPlnlB2tZDEMdZKpXFc0wwDQYJKoZIhvcNAQEL
+          BQAwMzExMC8GA1UEAwwoUGFpcnplZSBwYXNzd29yZGxlc3MgdGVzdCBidWlsZCB0
+          cmFuc2ZlcjAeFw0yNjEyMTAwNzEyNTlaFw0yNjEyMTcwNzEyNTlaMDMxMTAvBgNV
+          BAMMKFBhaXJ6ZWUgcGFzc3dvcmRsZXNzIHRlc3QgYnVpbGQgdHJhbnNmZXIwggGi
+          MA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCunNIHUX6CK3LwqCRwFexeSSv/
+          zx1u5AASBo+3Fb36GLMDNCLJjvd+ns8gaP2gwAjdabPbK6Yne+a+/bTDpPaKeZCz
+          uv6iPF5AbjDZ6IQTvCd895Vbri5cz3vWRtehNR6QWqKiS1McdYaCUY/3K/cabz6F
+          jaeuTwD2UC5XxvPOIV+UjuMVQqvEWVeyiT/40bvrO0NLs9jFbUZUyFGvqTwbQLGL
+          02Y0imq9Uk9CkrDLIvOYadPUWIdyXxwfG/42DoMlK4KfqHMlpmuLPa17yfWfEdPx
+          fkhOHz/PAOnFbv+1H4112gB3KWwV74WSdxDS5lg4iDzxTQWrBFS5x+XbTy1MZzC2
+          rJ6af7L1Fw6CcKei+ZYqWkI2yI9vxDTOAu9jCE2ZpdQC/7pamhxNsa3jhCr1dU1J
+          slHWVHE/jiJ7ubUke3IU+jTjSG2QmHdnfI7cCXsBtcV7zg0c4CWCooNMRu3hi1s4
+          534Ow6ogfz7yoImI3cF+/QxXKyA0Ig2prKhbdLECAwEAAaNTMFEwHQYDVR0OBBYE
+          FFwG2RrKK9m1TuBuYTrFmgYb28KVMB8GA1UdIwQYMBaAFFwG2RrKK9m1TuBuYTrF
+          mgYb28KVMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAFSKKHmY
+          Uld7jU5uTg/fXAM6SahmMLxXFR2K8Vp8QSZ5ALjool9wUv0yF0qYvvK7m7rSeVbx
+          vglEzJMiv61h2zsyX3ESQMMyfisTpLsF8zTqTJj/IvPXjcSuKVVl3guN0HS27sme
+          yIgDfMVW6aQjLdapLgG7K0HebmLq8+1K/FvNwvzAe/OxdJ29DV3hV9wiuPbhjrm3
+          aIw8UlVuCjzCD52o2ej5uu8pJUIIm4vFHCkbwd6KZsD12EEvxp+oypsMjTx+jYaO
+          4kjbGiulJ9K3S9ANCzOcda+L8XhMv7jz0aBkmdyPkBbX4qkumMWPltcp08eb8xEg
+          A+/bcD5jOzAZXY7SfRSQgWgqvefPFK3B/WdDMSt58LVFX7rmsd1gOH/7rpe6lIut
+          XZochGF4V76Gjv7JVPHH9CsAom6XrJjzs7JMixmpJqXKd7iS/XVebV/nNjPI46qW
+          ZD0bdZe3qz5lmFv8OtG11QUiILmQtP4Fe5EPd1WRhX0UsI6ALU17Erjnow==
+          -----END CERTIFICATE-----
+          PAIRZEE_CERT
+          mkdir -p encrypted-output
+          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/flutter-apk/app-release.apk -outform DER -out encrypted-output/intermediate.cms "$RUNNER_TEMP/build-transfer-public.pem"
+          openssl cms -cmsout -inform DER -in encrypted-output/intermediate.cms -noout
+          printf '%s\n' "$GITHUB_SHA" > encrypted-output/SOURCE_COMMIT
+          (cd encrypted-output; sha256sum intermediate.cms > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-1.0.7-roseglass-intermediate
+          path: apps/mobile/encrypted-output/
+          if-no-files-found: error
+          retention-days: 3

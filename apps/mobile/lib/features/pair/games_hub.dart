@@ -7,6 +7,7 @@ import '../../core/push_intent.dart';
 import '../../theme/pairzee_theme.dart';
 import 'chess_piece.dart';
 import 'game_score_panel.dart';
+import 'pair_surface.dart';
 
 class GamesHub extends StatefulWidget {
   const GamesHub({super.key, required this.appState});
@@ -256,7 +257,7 @@ class _GamesHubState extends State<GamesHub> {
                     color: c.glass2,
                     border: Border.all(color: c.edge),
                   ),
-                  child: Text(statusLabel, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: over ? c.ok : c.tide), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  child: Text(statusLabel, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: c.isDark ? (over ? c.ok : c.tide) : c.ink), maxLines: 2, overflow: TextOverflow.ellipsis),
                 )),
               ],
             ),
@@ -303,6 +304,12 @@ class _GamesHubState extends State<GamesHub> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const PairActivityHeading(
+          icon: Icons.sports_esports_outlined,
+          title: 'Play Together',
+          subtitle: 'Pick a game and invite your pair.',
+        ),
+        const SizedBox(height: 14),
         if (_invite != null)
           LiquidGlassCard(
             strong: true,
@@ -336,43 +343,79 @@ class _GamesHubState extends State<GamesHub> {
               ],
             ),
           ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: kGames.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.92,
-          ),
-          itemBuilder: (_, i) {
-            final g = kGames[i];
-            return LiquidGlassCard(
-              padding: const EdgeInsets.all(14),
-              radius: 22,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(g.emoji, style: const TextStyle(fontSize: 28)),
-                  const SizedBox(height: 8),
-                  Text(g.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  const SizedBox(height: 4),
-                  Expanded(child: Text(g.blurb, style: TextStyle(fontSize: 12, color: c.ink3))),
-                  PairzeeGradientButton(
-                    height: 36,
-                    label: 'Invite',
-                    onPressed: _invite != null || _busy ? null : () => _sendInvite(g.id),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+        LayoutBuilder(builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final columns = scale > 1.28 || constraints.maxWidth < 268
+              ? 1
+              : constraints.maxWidth >= 560
+                  ? 3
+                  : 2;
+          return GridView.builder(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: kGames.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              mainAxisExtent: 187 + (scale - 1).clamp(0.0, 2.0) * 120,
+            ),
+            itemBuilder: (_, i) {
+              final g = kGames[i];
+              return LiquidGlassCard(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                radius: 21,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 36, height: 36,
+                      decoration: BoxDecoration(
+                        gradient: c.activePillGrad,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(_arcadeIcon(g.id), color: c.activePillInk, size: 20),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(g.label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Expanded(child: Text(g.blurb, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall)),
+                    const SizedBox(height: 4),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: _invite != null || _busy ? null : () => _sendInvite(g.id),
+                      child: Text('Invite', semanticsLabel: 'Invite to ${g.label}'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        }),
       ],
     );
   }
 }
+
+IconData _arcadeIcon(String game) => switch (game) {
+  'tictactoe' => Icons.tag_rounded,
+  'connect4' => Icons.grid_view_rounded,
+  'chess' => Icons.workspace_premium_outlined,
+  'pong' => Icons.sports_tennis_rounded,
+  'reversi' => Icons.flip_camera_android_outlined,
+  'checkers' => Icons.dashboard_outlined,
+  'dots' => Icons.more_horiz_rounded,
+  'mancala' => Icons.grain_rounded,
+  'battleship' => Icons.directions_boat_outlined,
+  _ => Icons.sports_esports_outlined,
+};
 
 class PairzeeGameBoard extends StatelessWidget {
   const PairzeeGameBoard({
@@ -411,9 +454,20 @@ class PairzeeGameBoard extends StatelessWidget {
       _ => null,
     };
     if (board == null) return Text('Unsupported game: $type');
+    final c = PairzeeColors.of(context);
     return Column(
       children: [
-        KeyedSubtree(key: const ValueKey('game-play-area'), child: board),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.isDark ? c.bg : c.glass2,
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: c.edge),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: KeyedSubtree(key: const ValueKey('game-play-area'), child: board),
+          ),
+        ),
         const SizedBox(height: 12),
         GameScorePanel(
           type: type, state: state, me: me, partnerName: partnerName,

@@ -2,12 +2,23 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/media_decode.dart';
 import '../../theme/pairzee_theme.dart';
 
 /// Mobile Moderator & Platform Analytics dashboard (for `user.role == 'admin'`).
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key, required this.appState});
+  const AdminScreen({
+    super.key,
+    required this.appState,
+    this.readAnalytics = ApiClient.adminAnalytics,
+    this.readVerifications = ApiClient.adminVerifications,
+    this.readReports = ApiClient.adminReports,
+  });
+
   final AppState appState;
+  final Future<Map<String, dynamic>> Function() readAnalytics;
+  final Future<List<Map<String, dynamic>>> Function() readVerifications;
+  final Future<List<Map<String, dynamic>>> Function() readReports;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -26,7 +37,8 @@ class _AdminScreenState extends State<AdminScreen> {
   void initState() {
     super.initState();
     _loadAll();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => _loadAnalytics());
+    _refreshTimer =
+        Timer.periodic(const Duration(seconds: 30), (_) => _loadAnalytics());
   }
 
   @override
@@ -37,7 +49,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Future<void> _loadAnalytics() async {
     try {
-      final a = await ApiClient.adminAnalytics();
+      final a = await widget.readAnalytics();
       if (mounted) setState(() => _analytics = a);
     } catch (_) {}
   }
@@ -49,9 +61,9 @@ class _AdminScreenState extends State<AdminScreen> {
     });
     try {
       final results = await Future.wait([
-        ApiClient.adminAnalytics(),
-        ApiClient.adminVerifications(),
-        ApiClient.adminReports(),
+        widget.readAnalytics(),
+        widget.readVerifications(),
+        widget.readReports(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -74,12 +86,19 @@ class _AdminScreenState extends State<AdminScreen> {
     try {
       await ApiClient.adminReviewVerification(userId, approve);
       if (!mounted) return;
-      setState(() => _verifications = _verifications.where((v) => (v['user'] as Map?)?['id'] != userId).toList());
+      setState(() => _verifications = _verifications
+          .where((v) => (v['user'] as Map?)?['id'] != userId)
+          .toList());
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(approve ? 'Verification approved.' : 'Verification rejected.')),
+        SnackBar(
+            content: Text(
+                approve ? 'Verification approved.' : 'Verification rejected.')),
       );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -92,10 +111,16 @@ class _AdminScreenState extends State<AdminScreen> {
       if (!mounted) return;
       setState(() => _reports = _reports.where((r) => r['id'] != id).toList());
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(hideTarget ? 'Report reviewed & user hidden from Discover.' : 'Report marked reviewed.')),
+        SnackBar(
+            content: Text(hideTarget
+                ? 'Report reviewed & user hidden from Discover.'
+                : 'Report marked reviewed.')),
       );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -120,23 +145,40 @@ class _AdminScreenState extends State<AdminScreen> {
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                 child: Row(
                   children: [
-                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
+                    IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.arrow_back_rounded)),
                     const SizedBox(width: 4),
                     Expanded(
-                      child: Text('Moderator', style: Theme.of(context).textTheme.headlineMedium),
+                      child: Text('Moderator',
+                          style: Theme.of(context).textTheme.headlineMedium),
                     ),
-                    IconButton(onPressed: _loadAll, icon: const Icon(Icons.refresh_rounded)),
+                    IconButton(
+                        tooltip: 'Refresh moderator dashboard',
+                        onPressed: _loading ? null : _loadAll,
+                        icon: const Icon(Icons.refresh_rounded)),
                   ],
                 ),
               ),
               Expanded(
                 child: _loading
-                    ? const Center(child: PairzeeDotLoader(label: 'Loading moderation queues'))
+                    ? const Center(
+                        child: PairzeeDotLoader(
+                            label: 'Loading moderation queues'))
                     : _error != null
                         ? Center(
                             child: Padding(
                               padding: const EdgeInsets.all(24),
-                              child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: c.ink2)),
+                              child: _QueueNote(
+                                icon: Icons.cloud_off_outlined,
+                                title: 'Could not load the dashboard.',
+                                caption: 'Check your connection and try again.',
+                                action: OutlinedButton(
+                                  onPressed: _loadAll,
+                                  child: const Text('Try again'),
+                                ),
+                              ),
                             ),
                           )
                         : RefreshIndicator(
@@ -145,48 +187,133 @@ class _AdminScreenState extends State<AdminScreen> {
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                               children: [
                                 if (_analytics != null) ...[
-                                  Text('Platform activity', style: Theme.of(context).textTheme.titleLarge),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 10,
-                                    runSpacing: 10,
-                                    children: [
-                                      _StatChip(label: 'Live', value: '${_analytics!['liveUsers'] ?? 0}', color: c.tide),
-                                      _StatChip(label: 'Joined', value: '${_analytics!['totalUsers'] ?? 0}', color: c.ember),
-                                      _StatChip(label: '7d new', value: '${_analytics!['newUsers'] ?? 0}', color: c.cross),
-                                      _StatChip(label: 'Today', value: '${_analytics!['activeToday'] ?? 0}', color: c.ink),
-                                      _StatChip(label: 'Opens', value: '${_analytics!['opens'] ?? 0}', color: c.ink2),
-                                      _StatChip(label: 'D1', value: _retention(_analytics!['day1'] as Map<String, dynamic>?), color: c.tide),
-                                      _StatChip(label: 'D7', value: _retention(_analytics!['day7'] as Map<String, dynamic>?), color: c.cross),
-                                    ],
+                                  const _DashboardHeading(
+                                    title: 'Platform activity',
+                                    icon: Icons.insights_rounded,
                                   ),
-                                  const SizedBox(height: 20),
+                                  const SizedBox(height: 10),
+                                  LayoutBuilder(builder: (context, limits) {
+                                    final scale =
+                                        MediaQuery.textScalerOf(context)
+                                            .scale(14);
+                                    final cellWidth =
+                                        limits.maxWidth >= 310 && scale < 22
+                                            ? (limits.maxWidth - 10) / 2
+                                            : limits.maxWidth;
+                                    return Wrap(
+                                      spacing: 10,
+                                      runSpacing: 10,
+                                      children: [
+                                        for (final (label, value, icon) in [
+                                          (
+                                            'Live users',
+                                            '${_analytics!['liveUsers'] ?? 0}',
+                                            Icons.sensors_rounded
+                                          ),
+                                          (
+                                            'Total joined',
+                                            '${_analytics!['totalUsers'] ?? 0}',
+                                            Icons.people_outline_rounded
+                                          ),
+                                          (
+                                            'New this week',
+                                            '${_analytics!['newUsers'] ?? 0}',
+                                            Icons.person_add_alt_outlined
+                                          ),
+                                          (
+                                            'Active today',
+                                            '${_analytics!['activeToday'] ?? 0}',
+                                            Icons.today_outlined
+                                          ),
+                                          (
+                                            'App opens',
+                                            '${_analytics!['opens'] ?? 0}',
+                                            Icons.open_in_new_rounded
+                                          ),
+                                          (
+                                            'Day 1 retention',
+                                            _retention(_analytics!['day1']
+                                                as Map<String, dynamic>?),
+                                            Icons.repeat_rounded
+                                          ),
+                                          (
+                                            'Day 7 retention',
+                                            _retention(_analytics!['day7']
+                                                as Map<String, dynamic>?),
+                                            Icons.update_rounded
+                                          ),
+                                        ])
+                                          SizedBox(
+                                              width: cellWidth,
+                                              child: _StatChip(
+                                                  label: label,
+                                                  value: value,
+                                                  icon: icon)),
+                                      ],
+                                    );
+                                  }),
+                                  const SizedBox(height: 22),
                                 ],
-                                Text('Verifications (${_verifications.length})', style: Theme.of(context).textTheme.titleLarge),
+                                _DashboardHeading(
+                                  title: 'Verifications',
+                                  count: _verifications.length,
+                                  icon: Icons.verified_user_outlined,
+                                ),
                                 const SizedBox(height: 8),
                                 if (_verifications.isEmpty)
-                                  LiquidGlassCard(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Text('No pending selfie verifications.', style: TextStyle(color: c.ink2)),
+                                  const _QueueNote(
+                                    icon: Icons.verified_user_outlined,
+                                    title: 'No pending selfie verifications.',
                                   )
                                 else
                                   ..._verifications.map((item) {
-                                    final u = (item['user'] as Map<String, dynamic>?) ?? const {};
+                                    final u = (item['user']
+                                            as Map<String, dynamic>?) ??
+                                        const {};
                                     final uid = '${u['id'] ?? ''}';
-                                    final selfieUrl = item['selfieUrl'] as String?;
+                                    final selfieUrl =
+                                        item['selfieUrl'] as String?;
                                     return Padding(
-                                      padding: const EdgeInsets.only(bottom: 10),
+                                      padding:
+                                          const EdgeInsets.only(bottom: 10),
                                       child: LiquidGlassCard(
                                         padding: const EdgeInsets.all(14),
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
-                                            Text('${u['name'] ?? 'User'} · ${u['city'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                                            if (selfieUrl != null && selfieUrl.isNotEmpty) ...[
+                                            Text('${u['name'] ?? 'User'}',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleMedium),
+                                            if (u['city'] is String &&
+                                                (u['city'] as String)
+                                                    .trim()
+                                                    .isNotEmpty)
+                                              Text(u['city'] as String,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall),
+                                            if (selfieUrl != null &&
+                                                selfieUrl.isNotEmpty) ...[
                                               const SizedBox(height: 10),
                                               ClipRRect(
-                                                borderRadius: BorderRadius.circular(14),
-                                                child: Image.network(selfieUrl, height: 180, width: double.infinity, fit: BoxFit.cover),
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                                child: Image.network(
+                                                  selfieUrl,
+                                                  height: 180,
+                                                  width: double.infinity,
+                                                  fit: BoxFit.contain,
+                                                  cacheWidth: mediaDecodeWidth(
+                                                      context, 340),
+                                                  errorBuilder: (_, __, ___) =>
+                                                      const Padding(
+                                                    padding: EdgeInsets.all(12),
+                                                    child: Text(
+                                                        'Selfie could not be displayed.'),
+                                                  ),
+                                                ),
                                               ),
                                             ],
                                             const SizedBox(height: 10),
@@ -194,17 +321,23 @@ class _AdminScreenState extends State<AdminScreen> {
                                               children: [
                                                 Expanded(
                                                   child: OutlinedButton(
-                                                    onPressed: _busyId == uid ? null : () => _reviewVerification(uid, false),
+                                                    onPressed: _busyId == uid
+                                                        ? null
+                                                        : () =>
+                                                            _reviewVerification(
+                                                                uid, false),
                                                     child: const Text('Reject'),
                                                   ),
                                                 ),
                                                 const SizedBox(width: 10),
                                                 Expanded(
                                                   child: PairzeeGradientButton(
-                                                    height: 42,
+                                                    height: 48,
                                                     label: 'Approve',
                                                     loading: _busyId == uid,
-                                                    onPressed: () => _reviewVerification(uid, true),
+                                                    onPressed: () =>
+                                                        _reviewVerification(
+                                                            uid, true),
                                                   ),
                                                 ),
                                               ],
@@ -215,34 +348,47 @@ class _AdminScreenState extends State<AdminScreen> {
                                     );
                                   }),
                                 const SizedBox(height: 18),
-                                Text('Safety reports (${_reports.length})', style: Theme.of(context).textTheme.titleLarge),
+                                _DashboardHeading(
+                                  title: 'Safety reports',
+                                  count: _reports.length,
+                                  icon: Icons.flag_outlined,
+                                ),
                                 const SizedBox(height: 8),
                                 if (_reports.isEmpty)
-                                  LiquidGlassCard(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Text('No open safety reports.', style: TextStyle(color: c.ink2)),
+                                  const _QueueNote(
+                                    icon: Icons.flag_outlined,
+                                    title: 'No open safety reports.',
                                   )
                                 else
                                   ..._reports.map((rep) {
                                     final rid = '${rep['id'] ?? ''}';
-                                    final reporter = rep['reporter'] as Map<String, dynamic>?;
-                                    final target = rep['target'] as Map<String, dynamic>?;
+                                    final reporter = rep['reporter']
+                                        as Map<String, dynamic>?;
+                                    final target =
+                                        rep['target'] as Map<String, dynamic>?;
                                     return Padding(
-                                      padding: const EdgeInsets.only(bottom: 10),
+                                      padding:
+                                          const EdgeInsets.only(bottom: 10),
                                       child: LiquidGlassCard(
                                         padding: const EdgeInsets.all(14),
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               '${target?['name'] ?? 'Unknown'} (${rep['reason'] ?? ''})',
-                                              style: const TextStyle(fontWeight: FontWeight.w700),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium,
                                             ),
                                             Text(
                                               'Reported by ${reporter?['name'] ?? 'Unknown'}',
-                                              style: TextStyle(color: c.ink2, fontSize: 12),
+                                              style: TextStyle(
+                                                  color: c.ink2, fontSize: 12),
                                             ),
-                                            if ((rep['details'] as String?)?.isNotEmpty == true) ...[
+                                            if ((rep['details'] as String?)
+                                                    ?.isNotEmpty ==
+                                                true) ...[
                                               const SizedBox(height: 6),
                                               Text('${rep['details']}'),
                                             ],
@@ -251,16 +397,34 @@ class _AdminScreenState extends State<AdminScreen> {
                                               children: [
                                                 Expanded(
                                                   child: OutlinedButton(
-                                                    onPressed: _busyId == rid ? null : () => _reviewReport(rid, false),
-                                                    child: const Text('Mark reviewed'),
+                                                    onPressed: _busyId == rid
+                                                        ? null
+                                                        : () => _reviewReport(
+                                                            rid, false),
+                                                    child: const Text(
+                                                        'Mark reviewed'),
                                                   ),
                                                 ),
                                                 const SizedBox(width: 10),
                                                 Expanded(
                                                   child: FilledButton(
-                                                    style: FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.isDark ? c.onAccent : Colors.white, backgroundBuilder: (_, __, child) => child!),
-                                                    onPressed: _busyId == rid ? null : () => _reviewReport(rid, true),
-                                                    child: const Text('Hide user'),
+                                                    style:
+                                                        FilledButton.styleFrom(
+                                                            backgroundColor:
+                                                                c.danger,
+                                                            foregroundColor: c
+                                                                    .isDark
+                                                                ? c.onAccent
+                                                                : Colors.white,
+                                                            backgroundBuilder:
+                                                                (_, __, child) =>
+                                                                    child!),
+                                                    onPressed: _busyId == rid
+                                                        ? null
+                                                        : () => _reviewReport(
+                                                            rid, true),
+                                                    child:
+                                                        const Text('Hide user'),
                                                   ),
                                                 ),
                                               ],
@@ -282,28 +446,113 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 }
 
-class _StatChip extends StatelessWidget {
-  const _StatChip({required this.label, required this.value, required this.color});
-  final String label;
-  final String value;
-  final Color color;
+class _DashboardHeading extends StatelessWidget {
+  const _DashboardHeading(
+      {required this.title, required this.icon, this.count});
+  final String title;
+  final int? count;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    return LiquidGlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      radius: 14,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+    return Semantics(
+      header: true,
+      child: Row(
         children: [
-          Text(label, style: TextStyle(fontSize: 11, color: c.ink2)),
-          const SizedBox(height: 2),
-          Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color)),
+          Icon(icon, color: c.ink2, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+              child:
+                  Text(title, style: Theme.of(context).textTheme.titleLarge)),
+          if (count != null) ...[
+            const SizedBox(width: 8),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.glass3,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: c.edge),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Text('$count',
+                    style: Theme.of(context).textTheme.labelMedium),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
+class _QueueNote extends StatelessWidget {
+  const _QueueNote(
+      {required this.icon, required this.title, this.caption, this.action});
+  final IconData icon;
+  final String title;
+  final String? caption;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return LiquidGlassCard(
+      padding: const EdgeInsets.all(16),
+      radius: 20,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 21, color: c.ink2),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleSmall),
+                if (caption != null) ...[
+                  const SizedBox(height: 4),
+                  Text(caption!, style: Theme.of(context).textTheme.bodySmall),
+                ],
+                if (action != null) ...[
+                  const SizedBox(height: 10),
+                  action!,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatChip extends StatelessWidget {
+  const _StatChip(
+      {required this.label, required this.value, required this.icon});
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return LiquidGlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      radius: 19,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: c.ink2, size: 17),
+          const SizedBox(height: 7),
+          Text(value, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 3),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}

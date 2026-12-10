@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/app_state.dart';
 import '../../theme/pairzee_theme.dart';
+import 'pair_surface.dart';
 
 /// Keeps the same YouTube surface attached when changing in-app tabs.
 class WatchNavigationHost extends StatefulWidget {
@@ -636,25 +637,13 @@ function syncPlayer(playing,position) {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.play_circle_outline_rounded, color: c.ember),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Watch Together',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ],
+          PairActivityHeading(
+            icon: Icons.play_circle_outline_rounded,
+            title: 'Watch Together',
+            subtitle: idle
+                ? 'Paste a YouTube link to watch and control playback together.'
+                : null,
           ),
-          if (idle) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Paste a YouTube link to watch and control playback together.',
-              style: TextStyle(color: c.ink3),
-            ),
-          ],
           const SizedBox(height: 12),
           _loadControls(_connected && !_sending),
           if (idle && _error != null) ...[
@@ -692,12 +681,12 @@ function syncPlayer(playing,position) {
               ),
             )
           : widget.playerPlaceholderBuilder?.call(context, id) ??
-                (_web == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : WebViewWidget(
-                        key: ValueKey(_playerEpoch),
-                        controller: _web!,
-                      )),
+              (_web == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : WebViewWidget(
+                      key: ValueKey(_playerEpoch),
+                      controller: _web!,
+                    )),
     );
   }
 
@@ -747,69 +736,74 @@ function syncPlayer(playing,position) {
             ),
             if (showDock && height >= 148)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        statusError ??
-                            (!_connected
-                                ? 'Connecting to your pair…'
-                                : _blocked && _playing && visiblePlayer
-                                ? 'Tap the video to play here.'
-                                : _video != null && !canFit
-                                ? 'More screen space is needed to show the video.'
-                                : 'Watch Together'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium,
-                      ),
-                    ),
-                    if (_playerError != null && _video != null)
-                      IconButton(
-                        tooltip: 'Retry player',
-                        onPressed: () => _open(_video!),
-                        icon: const Icon(Icons.refresh_rounded),
-                      ),
-                    if (visiblePlayer) ...[
-                      if (full)
-                        IconButton(
-                          tooltip: 'Back 15 seconds',
-                          onPressed: enabled ? () => _seek(-15) : null,
-                          icon: const Icon(Icons.replay_rounded),
-                        ),
-                      IconButton(
-                        tooltip: _playing ? 'Pause for both' : 'Play for both',
-                        onPressed: enabled ? _toggle : null,
-                        icon: Icon(
-                          _playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 3),
+                child: LiquidGlassCard(
+                  radius: 18,
+                  padding: const EdgeInsets.only(left: 10, right: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          statusError ??
+                              (!_connected
+                                  ? 'Connecting to your pair…'
+                                  : _blocked && _playing && visiblePlayer
+                                      ? 'Tap the video to play here.'
+                                      : _video != null && !canFit
+                                          ? 'More screen space is needed to show the video.'
+                                          : 'Watch Together'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium,
                         ),
                       ),
-                      if (full)
+                      if (_playerError != null && _video != null)
                         IconButton(
-                          tooltip: 'Forward 15 seconds',
-                          onPressed: enabled ? () => _seek(15) : null,
-                          icon: const Icon(Icons.forward_rounded),
-                        )
-                      else ...[
-                        IconButton(
-                          tooltip: 'Open Watch Together',
-                          onPressed: () {
-                            app.setPairSubTab(3);
-                            app.setTab(1);
-                          },
-                          icon: const Icon(Icons.open_in_full_rounded),
+                          tooltip: 'Retry player',
+                          onPressed: () => _open(_video!),
+                          icon: const Icon(Icons.refresh_rounded),
                         ),
-                        IconButton(
-                          tooltip: 'Hide video on this phone',
-                          onPressed: () => setState(() => _dismissed = true),
-                          icon: const Icon(Icons.close_rounded),
+                      if (visiblePlayer) ...[
+                        if (full)
+                          IconButton(
+                            tooltip: 'Back 15 seconds',
+                            onPressed: enabled ? () => _seek(-15) : null,
+                            icon: const Icon(Icons.replay_rounded),
+                          ),
+                        PairzeeAccentIconButton(
+                          tooltip:
+                              _playing ? 'Pause for both' : 'Play for both',
+                          onPressed: enabled ? _toggle : null,
+                          icon: Icon(
+                            _playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
                         ),
+                        if (full)
+                          IconButton(
+                            tooltip: 'Forward 15 seconds',
+                            onPressed: enabled ? () => _seek(15) : null,
+                            icon: const Icon(Icons.forward_rounded),
+                          )
+                        else ...[
+                          IconButton(
+                            tooltip: 'Open Watch Together',
+                            onPressed: () {
+                              app.setPairSubTab(3);
+                              app.setTab(1);
+                            },
+                            icon: const Icon(Icons.open_in_full_rounded),
+                          ),
+                          IconButton(
+                            tooltip: 'Hide video on this phone',
+                            onPressed: () => setState(() => _dismissed = true),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
                       ],
                     ],
-                  ],
+                  ),
                 ),
               ),
           ],
@@ -833,11 +827,10 @@ function syncPlayer(playing,position) {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Watch Together', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 4),
-          Text(
-            'Share a YouTube video and control playback together.',
-            style: TextStyle(color: c.ink3),
+          const PairActivityHeading(
+            icon: Icons.play_circle_outline_rounded,
+            title: 'Watch Together',
+            subtitle: 'Share a YouTube video and control playback together.',
           ),
           const SizedBox(height: 12),
           _loadControls(enabled),
@@ -879,25 +872,26 @@ function syncPlayer(playing,position) {
           ],
           if (id != null) ...[
             const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
+            Row(
               children: [
-                OutlinedButton(
+                IconButton.outlined(
+                  tooltip: 'Back 15 seconds',
                   onPressed: enabled ? () => _seek(-15) : null,
-                  child: const Text('−15 sec'),
+                  icon: const Icon(Icons.replay_rounded),
                 ),
-                FilledButton.tonalIcon(
-                  onPressed: enabled ? _toggle : null,
-                  icon: Icon(
-                    _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: enabled ? _toggle : null,
+                    child: Text(_playing ? 'Pause for both' : 'Play for both',
+                        textAlign: TextAlign.center),
                   ),
-                  label: Text(_playing ? 'Pause for both' : 'Play for both'),
                 ),
-                OutlinedButton(
+                const SizedBox(width: 6),
+                IconButton.outlined(
+                  tooltip: 'Forward 15 seconds',
                   onPressed: enabled ? () => _seek(15) : null,
-                  child: const Text('+15 sec'),
+                  icon: const Icon(Icons.forward_rounded),
                 ),
               ],
             ),

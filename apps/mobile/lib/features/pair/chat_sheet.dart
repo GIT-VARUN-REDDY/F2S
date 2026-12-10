@@ -14,8 +14,12 @@ import 'chat_typing_indicator.dart';
 import 'chat_voice_recorder.dart';
 
 class ChatSheet extends StatefulWidget {
-  const ChatSheet({super.key, required this.appState});
+  const ChatSheet({
+    super.key, required this.appState, this.loadMessages = ApiClient.chatMessages,
+  });
   final AppState appState;
+  final Future<({List<ChatMessageDto> items, String? nextCursor, bool deliveryPreview})>
+      Function({String? before}) loadMessages;
 
   @override
   State<ChatSheet> createState() => _ChatSheetState();
@@ -49,7 +53,11 @@ class ChatMessageBubble extends StatelessWidget {
                 ? const Color(0xFF2A2342)
                 : const Color(0xFFF4E6F3),
         border: mine ? null : Border.all(color: colors.edgeStrong),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadiusDirectional.only(
+          topStart: const Radius.circular(19), topEnd: const Radius.circular(19),
+          bottomStart: Radius.circular(mine ? 19 : 7),
+          bottomEnd: Radius.circular(mine ? 7 : 19),
+        ),
       ),
       child: child,
     );
@@ -365,7 +373,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     }
     final knownText = _messages.where((m) => m.kind == 'text').map((m) => m.id).toSet();
     try {
-      final res = await ApiClient.chatMessages();
+      final res = await widget.loadMessages();
       if (!mounted || !_samePair) return;
       setState(() {
         if (res.deliveryPreview && res.nextCursor == null) {
@@ -408,7 +416,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     if (_loadingMore || _nextCursor == null) return;
     setState(() => _loadingMore = true);
     try {
-      final res = await ApiClient.chatMessages(before: _nextCursor);
+      final res = await widget.loadMessages(before: _nextCursor);
       if (!mounted) return;
       setState(() {
         for (final m in res.items.reversed) { _putMessage(m); }
@@ -755,18 +763,39 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     final messagesById = {for (final message in _messages) message.id: message};
     final partnerName = widget.appState.pair?.partner.name ?? 'Partner';
 
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final screen = MediaQuery.sizeOf(context);
+    final top = MediaQuery.viewPaddingOf(context).top;
+    final available = (screen.height - keyboard - top - 16).clamp(0.0, screen.height);
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: keyboard),
       child: LiquidGlassCard(
         solid: true,
         radius: 28,
         margin: const EdgeInsets.all(8),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
         child: SizedBox(
-          height: MediaQuery.of(context).size.height * 0.78,
+          height: available * (keyboard > 0 ? 1.0 : 0.89),
           child: Column(
             children: [
-              Row(
+              Container(
+                width: 28,
+                height: 3,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: c.edgeStrong,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.glass2,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: c.edge),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
+                  child: Row(
                 children: [
                   AvatarBadge(
                     name: partnerName,
@@ -780,7 +809,8 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(partnerName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                        Text(partnerName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium),
                         if (_partnerTyping)
                           ChatTypingIndicator(color: c.ink3)
                         else
@@ -792,10 +822,16 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
-                  IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+                  IconButton(
+                    tooltip: 'Close chat',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
                 ],
+                  ),
+                ),
               ),
-              const Divider(height: 16),
+              const SizedBox(height: 8),
               if (_failedSend case final failed?)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -997,10 +1033,19 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                   ),
                 ),
               const SizedBox(height: 6),
-              Row(
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.glass2,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: c.edge),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+                  child: Row(
                 children: [
+                  if (!_voice.hasVoice)
                   IconButton(
-                    onPressed: _voice.hasVoice ? null : _sendPhoto,
+                    onPressed: _sendPhoto,
                     tooltip: 'Attach photo',
                     icon: const Icon(Icons.photo_outlined),
                   ),
@@ -1062,6 +1107,8 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                     icon: const Icon(Icons.send_rounded),
                   ),
                 ],
+                  ),
+                ),
               ),
             ],
           ),

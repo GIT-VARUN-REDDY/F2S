@@ -1,0 +1,219 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pairzee/core/app_state.dart';
+import 'package:pairzee/core/models.dart';
+import 'package:pairzee/features/admin/admin_screen.dart';
+import 'package:pairzee/features/calls/call_alert_access.dart';
+import 'package:pairzee/features/calls/call_screen.dart';
+import 'package:pairzee/features/notifications/notifications_sheet.dart';
+import 'package:pairzee/theme/pairzee_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUpAll(() async {
+    final artifacts = File(Platform.resolvedExecutable).parent.parent.parent;
+    final fonts = Platform.environment['PAIRZEE_SCREENSHOT_FONT_DIR'] ??
+        '${artifacts.path}/material_fonts';
+    if (!File('$fonts/Roboto-Regular.ttf').existsSync()) return;
+    final roboto = FontLoader('Roboto');
+    for (final weight in ['Regular', 'Medium', 'Bold', 'Black']) {
+      roboto.addFont(File('$fonts/Roboto-$weight.ttf')
+          .readAsBytes()
+          .then(ByteData.sublistView));
+    }
+    await roboto.load();
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(File('$fonts/MaterialIcons-Regular.otf')
+          .readAsBytes()
+          .then(ByteData.sublistView));
+    await icons.load();
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('system screens fit at 320dp, ${brightness.name}',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final boundaryKey = GlobalKey();
+      Future<void> show(Widget child, {double scale = 1.15}) async {
+        await tester.pumpWidget(RepaintBoundary(
+          key: boundaryKey,
+          child: MaterialApp(
+            theme: buildPairzeeTheme(brightness),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: child,
+          ),
+        ));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
+      Future<void> capture(String label) async {
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: label);
+        final output = Platform.environment['PAIRZEE_SYSTEM_SCREENSHOTS'];
+        if (output == null) return;
+        await tester.runAsync(() async {
+          final boundary = boundaryKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            await Directory(output).create(recursive: true);
+            await File('$output/${brightness.name}-$label.png')
+                .writeAsBytes(data!.buffer.asUint8List());
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+
+      var answered = 0;
+      await show(PairzeeCallScreen(
+        phase: PairzeeCallPhase.incoming,
+        partnerName: 'Nila',
+        video: false,
+        elapsed: '',
+        onEnd: () {},
+        onAccept: () => answered++,
+      ));
+      expect(find.text('Incoming voice call'), findsOneWidget);
+      await capture('incoming-voice');
+      await tester.tap(find.byTooltip('Accept'));
+      expect(answered, 1);
+
+      await show(PairzeeCallScreen(
+        phase: PairzeeCallPhase.active,
+        partnerName: 'Nila',
+        video: true,
+        elapsed: '0:27',
+        remoteVideo: const ColoredBox(color: Color(0xFFF5DDB0)),
+        localVideo: const ColoredBox(color: Color(0xFF7E576F)),
+        onEnd: () {},
+        onMute: () {},
+        onCamera: () {},
+        onSpeaker: () {},
+        onSwitchCamera: () {},
+        onMinimize: () {},
+      ));
+      for (final control in [
+        'Mute',
+        'Camera off',
+        'Flip camera',
+        'Earpiece',
+        'End call'
+      ]) {
+        expect(tester.getSize(find.byTooltip(control)).shortestSide,
+            greaterThanOrEqualTo(48),
+            reason: control);
+      }
+      await capture('active-video-mock-feeds');
+
+      await show(Scaffold(
+          body: PairzeeMinimizedCall(
+        partnerName: 'Nila',
+        status: '0:27',
+        video: false,
+        onRestore: () {},
+      )));
+      expect(find.byTooltip('Return to call'), findsOneWidget);
+      await capture('minimized-voice');
+
+      await show(Scaffold(
+          body: CallAlertAccess(
+        readNotifications: () async => false,
+        readAccess: () async => false,
+      )));
+      expect(find.text('Allow notifications'), findsOneWidget);
+      await capture('alerts-permission');
+
+      final at = DateTime.now().toIso8601String();
+      final app = AppState(
+          loadCurrentNotifications: () async => (
+                unread: 2,
+                items: [
+                  NotificationDto(
+                    id: 'request',
+                    type: 'pair_request',
+                    readAt: null,
+                    createdAt: at,
+                    actor: const {'name': 'Aria'},
+                    data: const {
+                      'requestId': 'aria-request',
+                      'message': 'Up for chess?'
+                    },
+                  ),
+                  NotificationDto(
+                    id: 'game',
+                    type: 'game_invite',
+                    readAt: null,
+                    createdAt: at,
+                    actor: const {'name': 'Nila'},
+                    data: const {'game': 'chess'},
+                  ),
+                ],
+              ))
+        ..user = UserMe.fromJson({'id': 'fixture'});
+      addTearDown(app.dispose);
+      await show(
+          Builder(
+              builder: (context) => Scaffold(
+                    body: TextButton(
+                      onPressed: () =>
+                          unawaited(showNotificationsSheet(context, app)),
+                      child: const Text('Open inbox'),
+                    ),
+                  )),
+          scale: 1.35);
+      await tester.tap(find.text('Open inbox'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 unread'), findsOneWidget);
+      expect(find.text('Invite expired or unavailable'), findsOneWidget);
+      await capture('notification-inbox');
+      await tester.tap(find.text('Alert settings'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Close notifications'));
+      await tester.pumpAndSettle();
+
+      await show(AdminScreen(
+        appState: app,
+        readAnalytics: () async => {
+          'liveUsers': 18,
+          'totalUsers': 150,
+          'newUsers': 24,
+          'activeToday': 31,
+          'opens': 82,
+          'day1': {'eligible': 18, 'returned': 9},
+          'day7': <String, dynamic>{},
+        },
+        readVerifications: () async => const [],
+        readReports: () async => const [],
+      ));
+      expect(find.text('Live users'), findsOneWidget);
+      expect(find.text('50.0% (9/18)'), findsOneWidget);
+      await capture('moderator-overview');
+      await tester.scrollUntilVisible(
+          find.text('No open safety reports.'), 120);
+      expect(find.text('No pending selfie verifications.'), findsOneWidget);
+      await capture('moderator-queues');
+      // Dispose the moderator's periodic refresh within this test.
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+}

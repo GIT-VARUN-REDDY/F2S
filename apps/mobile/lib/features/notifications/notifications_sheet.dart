@@ -69,6 +69,9 @@ Future<void> showNotificationsSheet(
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => AnimatedBuilder(
@@ -170,10 +173,15 @@ Future<void> showNotificationsSheet(
           return LiquidGlassCard(
             solid: true,
             radius: 28,
-            margin: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+            margin: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+            padding: EdgeInsets.fromLTRB(
+              14,
+              8,
+              14,
+              8 + MediaQuery.viewPaddingOf(ctx).bottom,
+            ),
             child: SizedBox(
-              height: MediaQuery.of(ctx).size.height * 0.74,
+              height: MediaQuery.sizeOf(ctx).height * .77,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -195,7 +203,7 @@ Future<void> showNotificationsSheet(
                           header: true,
                           child: Text(
                             'Notifications',
-                            style: Theme.of(ctx).textTheme.titleLarge,
+                            style: Theme.of(ctx).textTheme.headlineMedium,
                           ),
                         ),
                       ),
@@ -222,15 +230,32 @@ Future<void> showNotificationsSheet(
                       ),
                     ],
                   ),
-                  Text(
-                    appState.unreadNotifs == 0
-                        ? 'Your Pairzee activity'
-                        : '${appState.unreadNotifs} unread',
-                    style: TextStyle(color: c.ink2),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: appState.unreadNotifs == 0 ? c.glass2 : c.glass3,
+                        border: Border.all(color: c.edge),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 5),
+                        child: Text(
+                          appState.unreadNotifs == 0
+                              ? 'Your Pairzee activity'
+                              : '${appState.unreadNotifs} unread',
+                          style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                                color: c.ink2,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   _AlertSettings(key: ValueKey(accountId)),
-                  Divider(color: c.edge, height: 14),
+                  const SizedBox(height: 8),
                   Expanded(
                     child: items.isEmpty
                         ? _InboxStatus(
@@ -302,13 +327,37 @@ Future<void> showNotificationsSheet(
 
                                 final focused =
                                     focusedId != null && reqId == focusedId;
+                                final (kind, symbol) = switch (n.type) {
+                                  'pair_request' ||
+                                  'pair_accepted' ||
+                                  'unpaired' =>
+                                    ('Pairing', Icons.people_outline_rounded),
+                                  'game_invite' => (
+                                      'Games',
+                                      Icons.sports_esports_outlined
+                                    ),
+                                  'chat' => (
+                                      'Chat',
+                                      Icons.chat_bubble_outline_rounded
+                                    ),
+                                  'reaction' => (
+                                      'Reaction',
+                                      Icons.favorite_outline_rounded
+                                    ),
+                                  'invite_joined' => (
+                                      'Invite',
+                                      Icons.person_add_alt_outlined
+                                    ),
+                                  _ => ('Update', Icons.notifications_outlined),
+                                };
                                 final shape = RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: BorderRadius.circular(20),
                                   side: BorderSide(
                                       color: focused ? c.cross : c.edge),
                                 );
                                 return Material(
-                                  color: focused || n.isUnread ? c.bg2 : c.bg,
+                                  color:
+                                      focused || n.isUnread ? c.bg2 : c.glass2,
                                   shape: shape,
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
@@ -343,11 +392,25 @@ Future<void> showNotificationsSheet(
                                         children: [
                                           Row(
                                             children: [
-                                              AvatarBadge(
-                                                name: actorName,
-                                                photoUrl: actorPhoto,
-                                                size: 38,
-                                              ),
+                                              if (actor == null)
+                                                Container(
+                                                  width: 38,
+                                                  height: 38,
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color: c.glass3,
+                                                    border: Border.all(
+                                                        color: c.edge),
+                                                  ),
+                                                  child: Icon(symbol,
+                                                      size: 18, color: c.ink2),
+                                                )
+                                              else
+                                                AvatarBadge(
+                                                  name: actorName,
+                                                  photoUrl: actorPhoto,
+                                                  size: 38,
+                                                ),
                                               const SizedBox(width: 10),
                                               Expanded(
                                                 child: Column(
@@ -355,20 +418,34 @@ Future<void> showNotificationsSheet(
                                                       CrossAxisAlignment.start,
                                                   children: [
                                                     Text(
-                                                      title,
-                                                      style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
+                                                      ago.isEmpty
+                                                          ? kind
+                                                          : '$kind · $ago',
+                                                      style: Theme.of(ctx)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: c.ink2,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
                                                     ),
-                                                    if (ago.isNotEmpty)
-                                                      Text(
-                                                        ago,
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: c.ink3,
-                                                        ),
-                                                      ),
+                                                    const SizedBox(height: 3),
+                                                    Text(
+                                                      title,
+                                                      style: Theme.of(ctx)
+                                                          .textTheme
+                                                          .bodyMedium
+                                                          ?.copyWith(
+                                                            color: c.ink,
+                                                            fontWeight:
+                                                                n.isUnread
+                                                                    ? FontWeight
+                                                                        .w700
+                                                                    : FontWeight
+                                                                        .w500,
+                                                          ),
+                                                    ),
                                                   ],
                                                 ),
                                               ),
@@ -451,7 +528,7 @@ Future<void> showNotificationsSheet(
                                                   Expanded(
                                                     child:
                                                         PairzeeGradientButton(
-                                                      height: 40,
+                                                      height: 48,
                                                       label: 'Accept',
                                                       onPressed: () =>
                                                           respond(reqId, true),
@@ -487,12 +564,36 @@ class _AlertSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: c.edge),
+    );
     return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      childrenPadding: EdgeInsets.zero,
+      expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+            ),
+      shape: shape,
+      collapsedShape: shape,
+      backgroundColor: c.glass2,
+      collapsedBackgroundColor: c.glass,
+      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
       leading: const Icon(Icons.tune_rounded, size: 20),
       title: const Text('Alert settings'),
-      children: const [CallAlertAccess(settingsEntry: true)],
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .25,
+          ),
+          child: const SingleChildScrollView(
+            child: CallAlertAccess(settingsEntry: true),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -539,7 +640,15 @@ class _InboxStatus extends StatelessWidget {
                         ? 'Could not load notifications.'
                         : 'You are all caught up.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: c.ink2),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    failed
+                        ? 'Check your connection and give it another try.'
+                        : 'Pair requests and game invites will appear here.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   TextButton(
                     onPressed: onRetry,

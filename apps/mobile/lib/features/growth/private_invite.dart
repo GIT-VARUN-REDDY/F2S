@@ -95,13 +95,13 @@ class _PrivateInviteEntryState extends State<PrivateInviteEntry>
     final l10n = MaterialLocalizations.of(context);
     final use24h = MediaQuery.alwaysUse24HourFormatOf(context);
     String clock(DateTime value) => l10n.formatTimeOfDay(
-      TimeOfDay.fromDateTime(value),
-      alwaysUse24HourFormat: use24h,
-    );
+          TimeOfDay.fromDateTime(value),
+          alwaysUse24HourFormat: use24h,
+        );
     final window = matching
         ? live
-              ? 'Matching now · ends ${l10n.formatShortDate(end)} at ${clock(end)}'
-              : 'Next matching hour · ${l10n.formatShortDate(start)} at ${clock(start)}'
+            ? 'Matching now · ends ${l10n.formatShortDate(end)} at ${clock(end)}'
+            : 'Next matching hour · ${l10n.formatShortDate(start)} at ${clock(start)}'
         : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -244,7 +244,24 @@ class _PrivateInviteSheetState extends State<PrivateInviteSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Private invite', style: theme.headlineSmall),
+            Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: color.activePillGrad,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Icon(Icons.link_rounded,
+                        color: color.activePillInk, size: 21),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Text('Private invite', style: theme.headlineSmall)),
+              ],
+            ),
             const SizedBox(height: 8),
             Text(
               'Invite someone you know to try Same Brain? together. '
@@ -260,11 +277,19 @@ class _PrivateInviteSheetState extends State<PrivateInviteSheet> {
                 onPressed: _busy || _sent ? null : _create,
               )
             else ...[
-              SelectableText(
-                code,
-                style: theme.titleLarge,
-                textAlign: TextAlign.center,
+              LiquidGlassCard(
+                strong: true,
+                padding:
+                    const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                child: SelectableText(
+                  code,
+                  style: theme.titleLarge?.copyWith(
+                      letterSpacing: 3,
+                      fontFeatures: const [FontFeature.tabularFigures()]),
+                  textAlign: TextAlign.center,
+                ),
               ),
+              const SizedBox(height: 6),
               Text(
                 'Single-use code, valid for up to 24 hours.',
                 style: theme.bodySmall?.copyWith(color: color.ink2),

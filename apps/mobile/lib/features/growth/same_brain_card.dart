@@ -37,8 +37,7 @@ class _SameBrainCardState extends State<SameBrainCard>
     super.initState();
     final binding = WidgetsBinding.instance;
     binding.addObserver(this);
-    _foreground =
-        binding.lifecycleState == null ||
+    _foreground = binding.lifecycleState == null ||
         binding.lifecycleState == AppLifecycleState.resumed;
     unawaited(_refresh());
   }
@@ -202,8 +201,12 @@ class _SameBrainCardState extends State<SameBrainCard>
               onPressed: () => setState(() => _expanded = true),
             ),
           ] else ...[
-            Text(today.prompt, style: theme.titleMedium),
-            const SizedBox(height: 8),
+            LiquidGlassCard(
+              padding: const EdgeInsets.all(12),
+              radius: 18,
+              child: Text(today.prompt, style: theme.titleLarge),
+            ),
+            const SizedBox(height: 10),
             if (mine == null) ...[
               _choiceRow(
                 'Your pick',
@@ -229,8 +232,8 @@ class _SameBrainCardState extends State<SameBrainCard>
                 loading: _saving,
                 onPressed:
                     _choice != null && _guess != null && !_saving && !_loading
-                    ? () => _send(today)
-                    : null,
+                        ? () => _send(today)
+                        : null,
               ),
             ] else if (reveal != null) ...[
               Text('Your pick: ${today.choices[mine.choice]}'),
@@ -246,10 +249,10 @@ class _SameBrainCardState extends State<SameBrainCard>
                 mine.guess == reveal.choice && reveal.guess == mine.choice
                     ? 'You both guessed right!'
                     : mine.guess == reveal.choice
-                    ? 'You guessed their pick!'
-                    : reveal.guess == mine.choice
-                    ? 'They guessed your pick!'
-                    : 'Two surprises today. Try again tomorrow.',
+                        ? 'You guessed their pick!'
+                        : reveal.guess == mine.choice
+                            ? 'They guessed your pick!'
+                            : 'Two surprises today. Try again tomorrow.',
                 style: theme.titleSmall,
               ),
             ] else
@@ -278,22 +281,23 @@ class _SameBrainCardState extends State<SameBrainCard>
     List<String> choices,
     int? selected,
     ValueChanged<int> update,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 4),
-      Wrap(
-        spacing: 8,
+  ) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var index = 0; index < choices.length; index++)
-            ChoiceChip(
-              label: Text(choices[index]),
-              selected: selected == index,
-              onSelected: _saving ? null : (_) => update(index),
-            ),
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (var index = 0; index < choices.length; index++)
+                ChoiceChip(
+                  label: Text(choices[index]),
+                  selected: selected == index,
+                  onSelected: _saving ? null : (_) => update(index),
+                ),
+            ],
+          ),
         ],
-      ),
-    ],
-  );
+      );
 }

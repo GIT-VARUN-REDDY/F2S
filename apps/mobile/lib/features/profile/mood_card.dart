@@ -25,8 +25,26 @@ class MoodCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Your mood', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: c.activePillGrad,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(Icons.face_retouching_natural_rounded,
+                        color: c.activePillInk, size: 21),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text('Your mood',
+                        style: Theme.of(context).textTheme.titleLarge),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
               Text(
                 'Share how you feel. Your pair sees changes live.',
                 style: TextStyle(color: c.ink3),
@@ -47,8 +65,15 @@ class MoodCard extends StatelessWidget {
                       avatar: ExcludeSemantics(child: Text(option.emoji)),
                       label: Text(option.label),
                       selected: mood == option.id,
-                      selectedColor: c.ember.withValues(
-                        alpha: c.isDark ? 0.22 : 0.13,
+                      selectedColor: c.isDark
+                          ? Color.alphaBlend(
+                              c.ember.withValues(alpha: .22), c.bg2)
+                          : c.activePillGrad.colors.first,
+                      labelStyle: TextStyle(
+                        fontWeight: mood == option.id
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: mood == option.id ? c.activePillInk : c.ink2,
                       ),
                       backgroundColor: c.glass2,
                       onSelected: enabled

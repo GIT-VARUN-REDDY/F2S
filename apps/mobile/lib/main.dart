@@ -25,7 +25,8 @@ void main() {
 }
 
 class PairzeeApp extends StatefulWidget {
-  const PairzeeApp({super.key, required this.appState, this.checkForUpdates = true});
+  const PairzeeApp(
+      {super.key, required this.appState, this.checkForUpdates = true});
   final AppState appState;
   final bool checkForUpdates;
 
@@ -68,14 +69,18 @@ class _PairzeeAppState extends State<PairzeeApp> {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return MaterialApp(
+      themeAnimationDuration:
+          reduce ? Duration.zero : const Duration(milliseconds: 210),
       title: 'Pairzee',
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: _lightTheme,
       darkTheme: _darkTheme,
       home: LiquidBackdrop(
-        child: _RootGate(appState: widget.appState, checkForUpdates: widget.checkForUpdates),
+        child: _RootGate(
+            appState: widget.appState, checkForUpdates: widget.checkForUpdates),
       ),
     );
   }
@@ -98,7 +103,8 @@ class _RootGateState extends State<_RootGate> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: () => unawaited(widget.appState.onResume()));
+    _lifecycle = AppLifecycleListener(
+        onResume: () => unawaited(widget.appState.onResume()));
     if (widget.checkForUpdates) {
       _updateTimer = Timer(const Duration(seconds: 2), () {
         if (mounted) UpdateService.checkAndPrompt(context);
@@ -121,108 +127,115 @@ class _RootGateState extends State<_RootGate> {
         final c = PairzeeColors.of(context);
         final sec = widget.appState.securityReport;
         if (sec != null && !sec.passed) {
-      return Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: LiquidGlassCard(
-              solid: true,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.security_rounded, color: c.danger, size: 46),
-                  const SizedBox(height: 12),
-                  Text('Build Verification Failed', style: Theme.of(context).textTheme.headlineMedium),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Please install the official Pairzee release.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: c.ink2),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    final u = widget.appState.user;
-    final Widget screen;
-    if (!widget.appState.booted || (u == null && widget.appState.recoveringSession)) {
-      screen = const Scaffold(
-        key: ValueKey('splash'),
-        backgroundColor: Colors.transparent,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PairzeeLogo(height: 50, showSub: true),
-              SizedBox(height: 24),
-              PairzeeDotLoader(),
-            ],
-          ),
-        ),
-      );
-    } else if (widget.appState.sessionError case final message?) {
-      screen = Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
                 child: LiquidGlassCard(
                   solid: true,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(Icons.cloud_off_outlined, size: 36),
+                      Icon(Icons.security_rounded, color: c.danger, size: 46),
                       const SizedBox(height: 12),
-                      Text('Connection interrupted',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleLarge),
+                      Text('Build Verification Failed',
+                          style: Theme.of(context).textTheme.headlineMedium),
                       const SizedBox(height: 8),
-                      Text(message, textAlign: TextAlign.center),
-                      const SizedBox(height: 18),
-                      PairzeeGradientButton(
-                        label: 'Try again',
-                        onPressed: () => ApiClient.hasSession
-                            ? widget.appState.refreshSession()
-                            : widget.appState.boot(),
+                      Text(
+                        'Please install the official Pairzee release.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: c.ink2),
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-      );
-    } else if (u == null) {
-      screen = KeyedSubtree(key: const ValueKey('auth'), child: AuthScreen(appState: widget.appState));
-    } else if (!u.onboarded) {
-      screen = KeyedSubtree(key: const ValueKey('onboard'), child: OnboardingScreen(appState: widget.appState));
-    } else {
-      if (widget.appState.pushNotificationsRequested) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && widget.appState.user?.onboarded == true &&
-              widget.appState.takePushNotificationsRequest()) {
-            showNotificationsSheet(context, widget.appState);
-          }
-        });
-      }
-      screen = KeyedSubtree(
-        key: ValueKey(('shell', u.id)),
-        child: _MainShell(appState: widget.appState, callKey: _callKey),
-      );
-    }
+          );
+        }
 
-    // Never hold an outgoing signed-in screen after its user is cleared.
-    return screen;
+        final u = widget.appState.user;
+        final Widget screen;
+        if (!widget.appState.booted ||
+            (u == null && widget.appState.recoveringSession)) {
+          screen = const Scaffold(
+            key: ValueKey('splash'),
+            backgroundColor: Colors.transparent,
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PairzeeLogo(height: 50, showSub: true),
+                  SizedBox(height: 24),
+                  PairzeeDotLoader(),
+                ],
+              ),
+            ),
+          );
+        } else if (widget.appState.sessionError case final message?) {
+          screen = Scaffold(
+            backgroundColor: Colors.transparent,
+            body: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: LiquidGlassCard(
+                      solid: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Icon(Icons.cloud_off_outlined, size: 36),
+                          const SizedBox(height: 12),
+                          Text('Connection interrupted',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleLarge),
+                          const SizedBox(height: 8),
+                          Text(message, textAlign: TextAlign.center),
+                          const SizedBox(height: 18),
+                          PairzeeGradientButton(
+                            label: 'Try again',
+                            onPressed: () => ApiClient.hasSession
+                                ? widget.appState.refreshSession()
+                                : widget.appState.boot(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        } else if (u == null) {
+          screen = KeyedSubtree(
+              key: const ValueKey('auth'),
+              child: AuthScreen(appState: widget.appState));
+        } else if (!u.onboarded) {
+          screen = KeyedSubtree(
+              key: const ValueKey('onboard'),
+              child: OnboardingScreen(appState: widget.appState));
+        } else {
+          if (widget.appState.pushNotificationsRequested) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted &&
+                  widget.appState.user?.onboarded == true &&
+                  widget.appState.takePushNotificationsRequest()) {
+                showNotificationsSheet(context, widget.appState);
+              }
+            });
+          }
+          screen = KeyedSubtree(
+            key: ValueKey(('shell', u.id)),
+            child: _MainShell(appState: widget.appState, callKey: _callKey),
+          );
+        }
+
+        // Never hold an outgoing signed-in screen after its user is cleared.
+        return screen;
       },
     );
   }
@@ -266,54 +279,62 @@ class _MainShellState extends State<_MainShell> {
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8 * _navSize, 10, 4 * _navSize),
+                padding: const EdgeInsets.fromLTRB(
+                    10, 8 * _navSize, 10, 4 * _navSize),
                 child: LiquidGlassCard(
                   radius: 20 * _navSize,
-                  padding: const EdgeInsets.symmetric(horizontal: 12 * _navSize, vertical: 6 * _navSize),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12 * _navSize, vertical: 3 * _navSize),
                   child: Row(
                     children: [
-                      const PairzeeLogo(
-                        key: ValueKey('navbar-brand'),
-                        height: 24 * _navSize,
-                        markOffset: Offset(2.5, 0),
-                        wordGap: 0,
-                      ),
-                      const Spacer(),
-                      SpringTap(
-                        onTap: () => appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6 * _navSize),
-                          child: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20 * _navSize, color: c.ink2),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      SpringTap(
-                        onTap: () => showNotificationsSheet(context, appState),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6 * _navSize),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Icon(Icons.notifications_outlined, size: 22 * _navSize, color: c.ink),
-                              if (appState.unreadNotifs > 0)
-                                Positioned(
-                                  right: -5,
-                                  top: -4,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                    decoration: BoxDecoration(color: c.ember, borderRadius: BorderRadius.circular(99)),
-                                    child: Text(
-                                      '${appState.unreadNotifs}',
-                                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                      const Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: PairzeeLogo(
+                              key: ValueKey('navbar-brand'),
+                              height: 24 * _navSize,
+                              markOffset: Offset(2.5, 0),
+                              wordGap: 0,
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip:
+                            c.isDark ? 'Use light theme' : 'Use dark theme',
+                        onPressed: () => appState.setThemeMode(
+                          c.isDark ? ThemeMode.light : ThemeMode.dark,
+                        ),
+                        icon: Icon(
+                            c.isDark
+                                ? Icons.light_mode_rounded
+                                : Icons.dark_mode_rounded,
+                            size: 21,
+                            color: c.ink2),
+                      ),
+                      IconButton(
+                        tooltip: appState.unreadNotifs == 0
+                            ? 'Notifications'
+                            : 'Notifications, ${appState.unreadNotifs} unread',
+                        onPressed: () =>
+                            showNotificationsSheet(context, appState),
+                        icon: Badge(
+                          isLabelVisible: appState.unreadNotifs > 0,
+                          backgroundColor: c.danger,
+                          textColor: c.isDark ? c.bg : Colors.white,
+                          label: Text(appState.unreadNotifs > 99
+                              ? '99+'
+                              : '${appState.unreadNotifs}'),
+                          child: Icon(Icons.notifications_outlined,
+                              size: 22, color: c.ink),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
                       PopupMenuButton<String>(
+                        tooltip: 'Account options',
                         offset: const Offset(0, 48 * _navSize),
                         color: c.glassSolid,
                         surfaceTintColor: Colors.transparent,
@@ -324,11 +345,15 @@ class _MainShellState extends State<_MainShell> {
                         onSelected: (v) async {
                           if (v == 'dnd') {
                             try {
-                              final next = await ApiClient.setSettings(dnd: !u.dnd);
-                              if (appState.user?.id == u.id) appState.setUser(next);
+                              final next =
+                                  await ApiClient.setSettings(dnd: !u.dnd);
+                              if (appState.user?.id == u.id) {
+                                appState.setUser(next);
+                              }
                             } on ApiError catch (error) {
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(error.message)));
                               }
                             }
                           } else if (v == 'logout') {
@@ -341,14 +366,20 @@ class _MainShellState extends State<_MainShell> {
                             child: Row(
                               children: [
                                 Icon(
-                                  u.dnd ? Icons.notifications_active_outlined : Icons.do_not_disturb_on_outlined,
+                                  u.dnd
+                                      ? Icons.notifications_active_outlined
+                                      : Icons.do_not_disturb_on_outlined,
                                   size: 18,
                                   color: c.ink2,
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
-                                  u.dnd ? 'Turn off Do Not Disturb' : 'Do Not Disturb',
-                                  style: TextStyle(color: c.ink, fontWeight: FontWeight.w600),
+                                  u.dnd
+                                      ? 'Turn off Do Not Disturb'
+                                      : 'Do Not Disturb',
+                                  style: TextStyle(
+                                      color: c.ink,
+                                      fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -358,14 +389,25 @@ class _MainShellState extends State<_MainShell> {
                             value: 'logout',
                             child: Row(
                               children: [
-                                Icon(Icons.logout_rounded, size: 18, color: c.danger),
+                                Icon(Icons.logout_rounded,
+                                    size: 18, color: c.danger),
                                 const SizedBox(width: 10),
-                                Text('Sign out', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
+                                Text('Sign out',
+                                    style: TextStyle(
+                                        color: c.danger,
+                                        fontWeight: FontWeight.w600)),
                               ],
                             ),
                           ),
                         ],
-                        child: AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 34 * _navSize),
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: Center(
+                              child: AvatarBadge(
+                                  name: u.name,
+                                  photoUrl: u.photos.firstOrNull?.thumb,
+                                  size: 34 * _navSize)),
+                        ),
                       ),
                     ],
                   ),
@@ -376,19 +418,24 @@ class _MainShellState extends State<_MainShell> {
           body: Column(
             children: [
               const CallAlertAccess(),
-              Expanded(child: WatchNavigationHost(
+              Expanded(
+                  child: WatchNavigationHost(
                 appState: appState,
                 obscuresWatch: _callObscuresWatch,
                 page: AnimatedSwitcher(
                   duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero : const Duration(milliseconds: 260),
+                      ? Duration.zero
+                      : const Duration(milliseconds: 250),
                   reverseDuration: Duration.zero,
-                  layoutBuilder: (active, _) => active ?? const SizedBox.shrink(),
+                  layoutBuilder: (active, _) =>
+                      active ?? const SizedBox.shrink(),
                   switchInCurve: const Cubic(0.22, 1, 0.36, 1),
                   transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: Tween<double>(begin: 0.28, end: 1).animate(anim),
+                    opacity: Tween<double>(begin: 0.76, end: 1).animate(anim),
                     child: SlideTransition(
-                      position: Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim),
+                      position: Tween<Offset>(
+                              begin: const Offset(0, 0.009), end: Offset.zero)
+                          .animate(anim),
                       child: child,
                     ),
                   ),
@@ -398,7 +445,8 @@ class _MainShellState extends State<_MainShell> {
                       1 => PairSpaceScreen(
                           appState: appState,
                           watchDocked: true,
-                          onStartCall: (mode) => callKey.currentState?.startCall(mode),
+                          onStartCall: (mode) =>
+                              callKey.currentState?.startCall(mode),
                         ),
                       2 => ProfileScreen(appState: appState),
                       _ => DiscoverScreen(appState: appState),
@@ -416,34 +464,10 @@ class _MainShellState extends State<_MainShell> {
                 solid: true,
                 radius: 34 * _navSize,
                 padding: const EdgeInsets.all(6 * _navSize),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _WebTabItem(
-                        icon: Icons.explore_rounded,
-                        label: 'Find Pair',
-                        active: tab == 0,
-                        onTap: () => appState.setTab(0),
-                      ),
-                    ),
-                    Expanded(
-                      child: _WebTabItem(
-                        icon: Icons.link_rounded,
-                        label: 'Pair Space',
-                        active: tab == 1,
-                        dot: appState.unreadChat > 0,
-                        onTap: () => appState.setTab(1),
-                      ),
-                    ),
-                    Expanded(
-                      child: _WebTabItem(
-                        icon: Icons.person_rounded,
-                        label: 'Profile',
-                        active: tab == 2,
-                        onTap: () => appState.setTab(2),
-                      ),
-                    ),
-                  ],
+                child: _RoseglassNavigation(
+                  index: tab,
+                  hasUnreadChat: appState.unreadChat > 0,
+                  onSelect: appState.setTab,
                 ),
               ),
             ),
@@ -468,72 +492,119 @@ class _MainShellState extends State<_MainShell> {
   }
 }
 
-class _WebTabItem extends StatelessWidget {
-  const _WebTabItem({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onTap,
-    this.dot = false,
+class _RoseglassNavigation extends StatelessWidget {
+  const _RoseglassNavigation({
+    required this.index,
+    required this.hasUnreadChat,
+    required this.onSelect,
   });
 
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-  final bool dot;
+  final int index;
+  final bool hasUnreadChat;
+  final ValueChanged<int> onSelect;
+  static const _labels = ['Find Pair', 'Pair Space', 'Profile'];
+  static const _icons = [
+    Icons.explore_outlined,
+    Icons.link_rounded,
+    Icons.person_outline_rounded
+  ];
+  static const _selectedIcons = [
+    Icons.explore_rounded,
+    Icons.link_rounded,
+    Icons.person_rounded
+  ];
 
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    return Semantics(
-      button: true,
-      selected: active,
-      child: SpringTap(
-        onTap: onTap,
-        child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        height: 52 * _navSize,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26 * _navSize),
-          gradient: active ? c.activePillGrad : null,
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(icon, size: 21 * _navSize, color: active ? c.activePillInk : c.ink3),
-                    if (dot)
-                      const PositionedDirectional(
-                        top: -2,
-                        end: -6,
-                        child: ChatUnreadDot(),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11 * _navSize,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                    color: active ? c.activePillInk : c.ink3,
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+    final extent = 52 * _navSize + (scale > 1.3 ? 16.0 : 0.0);
+    final selectedIndex = index.clamp(0, 2);
+    return SizedBox(
+      height: extent,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            child: AnimatedAlign(
+              duration: duration,
+              curve: const Cubic(0.22, 1, 0.36, 1),
+              alignment: AlignmentDirectional(selectedIndex - 1.0, 0),
+              child: FractionallySizedBox(
+                widthFactor: 1 / 3,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  key: const ValueKey('roseglass-nav-indicator'),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    gradient: c.activePillGrad,
+                    border: Border.all(
+                        color: c.isDark
+                            ? const Color(0x33FFFFFF)
+                            : const Color(0xAAFFFFFF)),
                   ),
                 ),
-              ],
+              ),
             ),
-
-          ],
-        ),
-      ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: List.generate(_labels.length, (i) {
+              final selected = i == selectedIndex;
+              final fg = selected ? c.activePillInk : c.ink2;
+              final unread = i == 1 && hasUnreadChat;
+              void select() => onSelect(i);
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: selected,
+                  label: unread ? '${_labels[i]}, unread chat' : _labels[i],
+                  onTap: select,
+                  excludeSemantics: true,
+                  child: SpringTap(
+                    onTap: select,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Icon(selected ? _selectedIcons[i] : _icons[i],
+                                size: 22, color: fg),
+                            if (unread)
+                              const PositionedDirectional(
+                                end: -6,
+                                top: -2,
+                                child: ChatUnreadDot(),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(_labels[i],
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: fg,
+                                  height: 1.13,
+                                  fontSize: 11.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w800
+                                      : FontWeight.w600)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
       ),
     );
   }

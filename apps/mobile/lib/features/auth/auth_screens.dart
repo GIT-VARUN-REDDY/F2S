@@ -81,14 +81,18 @@ class _AuthScreenState extends State<AuthScreen> {
       await operation();
     } on ApiError catch (error) {
       if (mounted) {
-        setState(() => _error = error.statusCode == 404
-            ? 'Email sign-in isn’t available on this server yet. Try Google.'
-            : error.message);
+        setState(
+          () => _error = error.statusCode == 404
+              ? 'Email sign-in isn’t available on this server yet. Try Google.'
+              : error.message,
+        );
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error =
-            'Couldn’t finish signing in. Check your connection and try again.');
+        setState(
+          () => _error =
+              'Couldn’t finish signing in. Check your connection and try again.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -130,7 +134,8 @@ class _AuthScreenState extends State<AuthScreen> {
     await widget.appState.refreshSession();
     if (mounted && widget.appState.user == null) {
       throw ApiError(
-          'You’re verified, but Pairzee couldn’t open your session. Tap Try again.');
+        'You’re verified, but Pairzee couldn’t open your session. Tap Try again.',
+      );
     }
   }
 
@@ -155,7 +160,8 @@ class _AuthScreenState extends State<AuthScreen> {
         await ApiClient.googleClientId() ?? AppConfig.defaultGoogleClientId;
     if (clientId.isEmpty) {
       throw ApiError(
-          'Google sign-in is unavailable right now. Try email instead.');
+        'Google sign-in is unavailable right now. Try email instead.',
+      );
     }
     try {
       final accounts = GoogleSignIn(
@@ -167,7 +173,8 @@ class _AuthScreenState extends State<AuthScreen> {
       final id = (await account.authentication).idToken;
       if (id == null || id.isEmpty) {
         throw ApiError(
-            'Google couldn’t verify this sign-in. Try again or use email.');
+          'Google couldn’t verify this sign-in. Try again or use email.',
+        );
       }
       await ApiClient.googleSignIn(id, ref: ref);
       return true;
@@ -190,6 +197,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final t = Theme.of(context).textTheme;
+    final isWelcome = _step == _AccessStep.choose && !_sessionPending;
     final title = _sessionPending
         ? 'Opening Pairzee'
         : switch (_step) {
@@ -221,55 +229,81 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(children: [
-                      if (_step != _AccessStep.choose && !_sessionPending)
-                        IconButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _changeStep(
-                                    _step == _AccessStep.code
-                                        ? _AccessStep.email
-                                        : _AccessStep.choose,
-                                  ),
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          tooltip: 'Back',
-                        ),
-                      const Expanded(
-                        child: FittedBox(
+                    Row(
+                      children: [
+                        if (_step != _AccessStep.choose && !_sessionPending)
+                          IconButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _changeStep(
+                                      _step == _AccessStep.code
+                                          ? _AccessStep.email
+                                          : _AccessStep.choose,
+                                    ),
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            tooltip: 'Back',
+                          ),
+                        const Expanded(
+                          child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: PairzeeLogo(height: 26)),
-                      ),
-                      IconButton(
-                        tooltip: 'Toggle theme',
-                        onPressed: () => widget.appState.setThemeMode(
-                          c.isDark ? ThemeMode.light : ThemeMode.dark,
+                            child: PairzeeLogo(height: 26),
+                          ),
                         ),
-                        icon: Icon(c.isDark
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined),
+                        IconButton(
+                          tooltip: 'Toggle theme',
+                          onPressed: () => widget.appState.setThemeMode(
+                            c.isDark ? ThemeMode.light : ThemeMode.dark,
+                          ),
+                          icon: Icon(
+                            c.isDark
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (isWelcome) const _AuthOrbit(),
+                    if (isWelcome) const SizedBox(height: 18),
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey((_step, _sessionPending)),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 290),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, progress, child) =>
+                          Transform.translate(
+                        offset: Offset(0, 9 * (1 - progress)),
+                        child: child,
                       ),
-                    ]),
-                    const SizedBox(height: 20),
-                    Text(title,
-                        style: t.headlineMedium
-                            ?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 7),
-                    Text(subtitle, style: t.bodyMedium),
-                    const SizedBox(height: 22),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: t.headlineLarge),
+                          const SizedBox(height: 7),
+                          Text(subtitle, style: t.bodyMedium),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
                     if (_error case final String error) ...[
                       Semantics(
                         liveRegion: true,
-                        child: Text(error,
-                            style: t.bodyMedium?.copyWith(color: c.danger)),
+                        child: Text(
+                          error,
+                          style: t.bodyMedium?.copyWith(color: c.danger),
+                        ),
                       ),
                       const SizedBox(height: 14),
                     ],
                     if (_sessionPending)
                       _AuthPrimaryButton(
-                          label: 'Try again',
-                          loading: _busy,
-                          onPressed: () => _perform(_refreshSession))
+                        label: 'Try again',
+                        loading: _busy,
+                        onPressed: () => _perform(_refreshSession),
+                      )
                     else if (_step == _AccessStep.choose) ...[
                       OutlinedButton(
                         onPressed: _busy ? null : _continueGoogle,
@@ -279,51 +313,61 @@ class _AuthScreenState extends State<AuthScreen> {
                           minimumSize: const Size.fromHeight(50),
                           side: const BorderSide(color: Color(0xFF747775)),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18)),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Image.asset('assets/google-sign-in-logo.png',
-                                width: 18,
-                                height: 18,
-                                fit: BoxFit.contain,
-                                excludeFromSemantics: true),
+                            Image.asset(
+                              'assets/google-sign-in-logo.png',
+                              width: 18,
+                              height: 18,
+                              fit: BoxFit.contain,
+                              excludeFromSemantics: true,
+                            ),
                             const SizedBox(width: 10),
                             const Flexible(
-                                child: Text('Continue with Google',
-                                    textAlign: TextAlign.center)),
+                              child: Text(
+                                'Continue with Google',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 12),
                       _AuthPrimaryButton(
-                          label: 'Continue with email',
-                          icon: Icons.mail_outline_rounded,
-                          onPressed: _busy
-                              ? null
-                              : () => _changeStep(_AccessStep.email)),
+                        label: 'Continue with email',
+                        icon: Icons.mail_outline_rounded,
+                        onPressed:
+                            _busy ? null : () => _changeStep(_AccessStep.email),
+                      ),
                       if (_busy) ...[
                         const SizedBox(height: 10),
                         const LinearProgressIndicator(
-                            semanticsLabel: 'Signing in'),
+                          semanticsLabel: 'Signing in',
+                        ),
                       ],
                       const SizedBox(height: 12),
                       if (_inviteOpen)
                         TextField(
-                            controller: _invite,
-                            enabled: !_busy,
-                            maxLength: 40,
-                            textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(
-                                labelText: 'Invite code (optional)',
-                                counterText: ''))
+                          controller: _invite,
+                          enabled: !_busy,
+                          maxLength: 40,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(
+                            labelText: 'Invite code (optional)',
+                            counterText: '',
+                          ),
+                        )
                       else
                         TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => setState(() => _inviteOpen = true),
-                            child: const Text('Have an invite code?')),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _inviteOpen = true),
+                          child: const Text('Have an invite code?'),
+                        ),
                     ] else if (_step == _AccessStep.email) ...[
                       TextField(
                         key: const ValueKey('sign-in-email'),
@@ -333,14 +377,17 @@ class _AuthScreenState extends State<AuthScreen> {
                         autofillHints: const [AutofillHints.email],
                         textInputAction: TextInputAction.go,
                         onSubmitted: (_) => _sendCode(),
-                        decoration:
-                            const InputDecoration(labelText: 'Email address'),
+                        decoration: const InputDecoration(
+                          labelText: 'Email address',
+                          prefixIcon: Icon(Icons.alternate_email_rounded),
+                        ),
                       ),
                       const SizedBox(height: 16),
                       _AuthPrimaryButton(
-                          label: 'Send sign-in code',
-                          loading: _busy,
-                          onPressed: _sendCode),
+                        label: 'Send sign-in code',
+                        loading: _busy,
+                        onPressed: _sendCode,
+                      ),
                     ] else ...[
                       TextField(
                         key: const ValueKey('sign-in-code'),
@@ -349,32 +396,41 @@ class _AuthScreenState extends State<AuthScreen> {
                         keyboardType: TextInputType.number,
                         autofillHints: const [AutofillHints.oneTimeCode],
                         inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly
+                          FilteringTextInputFormatter.digitsOnly,
                         ],
                         maxLength: 6,
                         textInputAction: TextInputAction.go,
                         onSubmitted: (_) => _verify(),
                         decoration: const InputDecoration(
-                            labelText: 'Sign-in code', counterText: ''),
+                          labelText: 'Sign-in code',
+                          counterText: '',
+                          prefixIcon: Icon(Icons.pin_outlined),
+                        ),
                       ),
                       const SizedBox(height: 16),
                       _AuthPrimaryButton(
-                          label: 'Sign in', loading: _busy, onPressed: _verify),
+                        label: 'Sign in',
+                        loading: _busy,
+                        onPressed: _verify,
+                      ),
                       const SizedBox(height: 5),
                       OverflowBar(
                         alignment: MainAxisAlignment.spaceBetween,
                         children: [
                           TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _changeStep(_AccessStep.email),
-                              child: const Text('Change email')),
+                            onPressed: _busy
+                                ? null
+                                : () => _changeStep(_AccessStep.email),
+                            child: const Text('Change email'),
+                          ),
                           TextButton(
                             onPressed:
                                 _busy || _resendSeconds > 0 ? null : _sendCode,
-                            child: Text(_resendSeconds > 0
-                                ? 'Resend in ${_resendSeconds}s'
-                                : 'Resend code'),
+                            child: Text(
+                              _resendSeconds > 0
+                                  ? 'Resend in ${_resendSeconds}s'
+                                  : 'Resend code',
+                            ),
                           ),
                         ],
                       ),
@@ -388,6 +444,94 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+}
+
+/// A brand illustration made of two overlapping surfaces. No live backdrop
+/// blur or perpetual animation while the keyboard or account chooser is open.
+class _AuthOrbit extends StatelessWidget {
+  const _AuthOrbit();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final tint = c.isDark ? c.cross : const Color(0xFFEBA8CE);
+    return ExcludeSemantics(
+      child: Container(
+        height: 114,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(23),
+          border: Border.all(color: c.edge),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.alphaBlend(tint.withValues(alpha: .25), c.bg2),
+              c.bg2,
+              Color.alphaBlend(c.ember.withValues(alpha: .1), c.bg2),
+            ],
+          ),
+        ),
+        child: Center(
+          child: SizedBox(
+            width: 162,
+            height: 92,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(left: 18, child: _loop(c, angle: -.25, tint: tint)),
+                Positioned(
+                  right: 18,
+                  child: _loop(c, angle: .25, tint: c.ember),
+                ),
+                Positioned(
+                  left: 7,
+                  top: 19,
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 14,
+                    color: c.ink2,
+                  ),
+                ),
+                Positioned(
+                  bottom: 12,
+                  right: 8,
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 11,
+                    color: c.ink2,
+                  ),
+                ),
+                Icon(Icons.favorite_rounded, color: c.ink, size: 28),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _loop(PairzeeColors c, {required double angle, required Color tint}) =>
+      Transform.rotate(
+        angle: angle,
+        child: Container(
+          width: 74,
+          height: 56,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(40),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: c.isDark ? .16 : .63),
+                tint.withValues(alpha: .12),
+              ],
+            ),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: c.isDark ? .42 : .88),
+            ),
+          ),
+        ),
+      );
 }
 
 class _AuthPrimaryButton extends StatelessWidget {
@@ -415,11 +559,12 @@ class _AuthPrimaryButton extends StatelessWidget {
         onPressed: loading ? null : onPressed,
         style: TextButton.styleFrom(
           minimumSize: const Size.fromHeight(50),
-          foregroundColor: c.activePillInk,
-          disabledForegroundColor: c.activePillInk.withValues(alpha: .65),
+          foregroundColor: c.onAccent,
+          disabledForegroundColor: c.onAccent.withValues(alpha: .65),
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
         ),
         child: loading
             ? const PairzeeDotLoader(compact: true)
@@ -428,7 +573,7 @@ class _AuthPrimaryButton extends StatelessWidget {
                 children: [
                   if (icon != null) ...[
                     Icon(icon, size: 18),
-                    const SizedBox(width: 8)
+                    const SizedBox(width: 8),
                   ],
                   Flexible(child: Text(label, textAlign: TextAlign.center)),
                 ],
@@ -437,6 +582,7 @@ class _AuthPrimaryButton extends StatelessWidget {
     );
   }
 }
+
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, required this.appState});
   final AppState appState;
@@ -465,7 +611,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void initState() {
     super.initState();
     final u = widget.appState.user!;
-    _nameCtrl = TextEditingController(text: u.name == 'New member' ? '' : u.name);
+    _nameCtrl = TextEditingController(
+      text: u.name == 'New member' ? '' : u.name,
+    );
     _bioCtrl = TextEditingController(text: u.bio);
     _cityCtrl = TextEditingController(text: u.city);
     if (u.gender != null) _gender = u.gender!;
@@ -497,7 +645,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _pickPhoto() async {
     final picker = ImagePicker();
-    final x = await picker.pickImage(source: ImageSource.gallery, maxWidth: 2000, imageQuality: 85);
+    final x = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 2000,
+      imageQuality: 85,
+    );
     if (x == null) return;
     setState(() {
       _busy = true;
@@ -517,8 +669,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _busy = true);
     try {
       var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
-      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
         throw Exception('Location permission denied');
       }
       final pos = await Geolocator.getCurrentPosition();
@@ -553,7 +708,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _error = null;
     });
     try {
-      final dobIso = '${_dob.year}-${_dob.month.toString().padLeft(2, '0')}-${_dob.day.toString().padLeft(2, '0')}';
+      final dobIso =
+          '${_dob.year}-${_dob.month.toString().padLeft(2, '0')}-${_dob.day.toString().padLeft(2, '0')}';
       final updated = await ApiClient.saveProfile({
         'name': _nameCtrl.text.trim(),
         'dob': dobIso,
@@ -564,7 +720,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         'city': _cityCtrl.text.trim(),
         'photos': _photos.map((p) => p.toInput()).toList(),
         'discoverable': _discoverable,
-        if (_lat != null && _lng != null) 'location': {'lat': _lat, 'lng': _lng},
+        if (_lat != null && _lng != null)
+          'location': {'lat': _lat, 'lng': _lng},
       });
       widget.appState.needsDiscoverTutorial = true;
       widget.appState.setUser(updated);
@@ -583,208 +740,337 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       backgroundColor: Colors.transparent,
       body: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: LiquidGlassCard(
                 strong: true,
                 radius: 30,
-                padding: const EdgeInsets.all(22),
+                padding: const EdgeInsets.all(18),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: List.generate(
-                        4,
-                        (i) => Expanded(
-                          child: Container(
-                            height: 4,
-                            margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(4),
-                              gradient: i <= _step ? c.brandGrad : null,
-                              color: i <= _step ? null : c.glass2,
+                    Flexible(
+                      child: SingleChildScrollView(
+                        key: ValueKey(_step),
+                        primary: false,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                const Expanded(child: PairzeeLogo(height: 24)),
+                                Text(
+                                  'STEP ${_step + 1} OF 4',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        color: c.ink2,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.2,
+                                      ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      ['The basics', 'Your photos', 'Interests & bio', 'Location'][_step],
-                      style: Theme.of(context).textTheme.headlineLarge,
-                    ),
-                    const SizedBox(height: 14),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(_error!, style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
-                      ),
-                    if (_step == 0) ...[
-                      TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Name')),
-                      const SizedBox(height: 12),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Birthday (18+ required)'),
-                        subtitle: Text('${_dob.year}-${_dob.month.toString().padLeft(2, '0')}-${_dob.day.toString().padLeft(2, '0')}'),
-                        trailing: const Icon(Icons.calendar_today_rounded, size: 18),
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: _dob,
-                            firstDate: DateTime(1945),
-                            lastDate: DateTime.now().subtract(const Duration(days: 365 * 18 + 5)),
-                          );
-                          if (picked != null) setState(() => _dob = picked);
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      const Text('I am', style: TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: kGenders
-                            .map(
-                              (g) => PairzeeChip(
-                                label: g.$2,
-                                selected: _gender == g.$1,
-                                onTap: () => setState(() => _gender = g.$1),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                      const SizedBox(height: 14),
-                      const Text('Looking to meet', style: TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: kGenders
-                            .map(
-                              (g) => PairzeeChip(
-                                label: g.$2,
-                                selected: _lookingFor.contains(g.$1),
-                                onTap: () => setState(() {
-                                  if (_lookingFor.contains(g.$1)) {
-                                    if (_lookingFor.length > 1) _lookingFor.remove(g.$1);
-                                  } else {
-                                    _lookingFor.add(g.$1);
-                                  }
-                                }),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ] else if (_step == 1) ...[
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          ..._photos.asMap().entries.map(
-                                (e) => Stack(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(16),
-                                      child: Image.network(e.value.url, width: 96, height: 120, fit: BoxFit.cover),
+                            const SizedBox(height: 16),
+                            ExcludeSemantics(
+                              child: Row(
+                                children: List.generate(
+                                  4,
+                                  (i) => Expanded(
+                                    child: Container(
+                                      height: 4,
+                                      margin:
+                                          EdgeInsets.only(right: i < 3 ? 6 : 0),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(4),
+                                        gradient:
+                                            i <= _step ? c.brandGrad : null,
+                                        color: i <= _step ? null : c.glass2,
+                                      ),
                                     ),
-                                    Positioned(
-                                      top: 4,
-                                      right: 4,
-                                      child: GestureDetector(
-                                        onTap: () => setState(() => _photos.removeAt(e.key)),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(4),
-                                          decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                                          child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            Text(
+                              [
+                                'The basics',
+                                'Your photos',
+                                'Interests & bio',
+                                'Location',
+                              ][_step],
+                              style: Theme.of(context).textTheme.headlineLarge,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              [
+                                'Tell us how to introduce you.',
+                                'Put a face to your name. Your first photo is the one people see first.',
+                                'A few details make it easier to start a real conversation.',
+                                'Choose what you share and how new people can find you.',
+                              ][_step],
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 20),
+                            if (_error != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Text(
+                                  _error!,
+                                  style: TextStyle(
+                                    color: c.danger,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            if (_step == 0) ...[
+                              TextField(
+                                controller: _nameCtrl,
+                                decoration:
+                                    const InputDecoration(labelText: 'Name'),
+                              ),
+                              const SizedBox(height: 12),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Birthday (18+ required)'),
+                                subtitle: Text(
+                                  '${_dob.year}-${_dob.month.toString().padLeft(2, '0')}-${_dob.day.toString().padLeft(2, '0')}',
+                                ),
+                                trailing: const Icon(
+                                  Icons.calendar_today_rounded,
+                                  size: 18,
+                                ),
+                                onTap: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: _dob,
+                                    firstDate: DateTime(1945),
+                                    lastDate: DateTime.now().subtract(
+                                      const Duration(days: 365 * 18 + 5),
+                                    ),
+                                  );
+                                  if (picked != null) {
+                                    setState(() => _dob = picked);
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'I am',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: kGenders
+                                    .map(
+                                      (g) => PairzeeChip(
+                                        label: g.$2,
+                                        selected: _gender == g.$1,
+                                        onTap: () =>
+                                            setState(() => _gender = g.$1),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                              const SizedBox(height: 14),
+                              const Text(
+                                'Looking to meet',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: kGenders
+                                    .map(
+                                      (g) => PairzeeChip(
+                                        label: g.$2,
+                                        selected: _lookingFor.contains(g.$1),
+                                        onTap: () => setState(() {
+                                          if (_lookingFor.contains(g.$1)) {
+                                            if (_lookingFor.length > 1) {
+                                              _lookingFor.remove(g.$1);
+                                            }
+                                          } else {
+                                            _lookingFor.add(g.$1);
+                                          }
+                                        }),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ] else if (_step == 1) ...[
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  ..._photos.asMap().entries.map(
+                                        (e) => Stack(
+                                          children: [
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(16),
+                                              child: Image.network(
+                                                e.value.url,
+                                                width: 96,
+                                                height: 120,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            ),
+                                            Positioned(
+                                              top: 4,
+                                              right: 4,
+                                              child: IconButton(
+                                                tooltip:
+                                                    'Remove photo ${e.key + 1}',
+                                                style: IconButton.styleFrom(
+                                                  backgroundColor:
+                                                      Colors.black87,
+                                                  foregroundColor: Colors.white,
+                                                ),
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () => setState(
+                                                          () => _photos
+                                                              .removeAt(e.key),
+                                                        ),
+                                                icon: const Icon(
+                                                  Icons.close_rounded,
+                                                  size: 18,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  if (_photos.length < 6)
+                                    SpringTap(
+                                      onTap: _busy ? null : _pickPhoto,
+                                      child: Container(
+                                        width: 96,
+                                        height: 120,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          border: Border.all(color: c.edge),
+                                          color: c.glass2,
+                                        ),
+                                        child: const Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.add_a_photo_outlined),
+                                            SizedBox(height: 6),
+                                            Text(
+                                              'Add photo',
+                                              style: TextStyle(fontSize: 12),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
-                                  ],
+                                ],
+                              ),
+                            ] else if (_step == 2) ...[
+                              TextField(
+                                controller: _bioCtrl,
+                                maxLines: 3,
+                                maxLength: 300,
+                                decoration: const InputDecoration(
+                                  labelText: 'Short bio',
                                 ),
                               ),
-                          if (_photos.length < 6)
-                            GestureDetector(
-                              onTap: _busy ? null : _pickPhoto,
-                              child: Container(
-                                width: 96,
-                                height: 120,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: c.edge),
-                                  color: c.glass2,
-                                ),
-                                child: const Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.add_a_photo_outlined),
-                                    SizedBox(height: 6),
-                                    Text('Add photo', style: TextStyle(fontSize: 12)),
-                                  ],
-                                ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Interests (${_interests.length}/10 — pick at least 3)',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600),
                               ),
-                            ),
-                        ],
-                      ),
-                    ] else if (_step == 2) ...[
-                      TextField(
-                        controller: _bioCtrl,
-                        maxLines: 3,
-                        maxLength: 300,
-                        decoration: const InputDecoration(labelText: 'Short bio'),
-                      ),
-                      const SizedBox(height: 10),
-                      Text('Interests (${_interests.length}/10 — pick at least 3)', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 220,
-                        child: SingleChildScrollView(
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: kInterests
-                                .map(
-                                  (i) => PairzeeChip(
-                                    label: '${i.emoji} ${i.label}',
-                                    selected: _interests.contains(i.id),
-                                    onTap: () => setState(() {
-                                      if (_interests.contains(i.id)) {
-                                        _interests.remove(i.id);
-                                      } else if (_interests.length < 10) {
-                                        _interests.add(i.id);
-                                      }
-                                    }),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                height: 170,
+                                child: Scrollbar(
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    padding: const EdgeInsets.only(bottom: 5),
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: kInterests
+                                          .map(
+                                            (i) => PairzeeChip(
+                                              label: '${i.emoji} ${i.label}',
+                                              selected:
+                                                  _interests.contains(i.id),
+                                              onTap: () => setState(() {
+                                                if (_interests.contains(i.id)) {
+                                                  _interests.remove(i.id);
+                                                } else if (_interests.length <
+                                                    10) {
+                                                  _interests.add(i.id);
+                                                }
+                                              }),
+                                            ),
+                                          )
+                                          .toList(),
+                                    ),
                                   ),
-                                )
-                                .toList(),
-                          ),
+                                ),
+                              ),
+                            ] else ...[
+                              TextField(
+                                controller: _cityCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'City (optional)',
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _detectGps,
+                                icon: const Icon(Icons.my_location_rounded),
+                                label: Text(
+                                  _lat != null
+                                      ? 'Location pinned ✓'
+                                      : 'Use my GPS location',
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Show me in Discover'),
+                                subtitle: const Text(
+                                  'You can pause this any time in Settings.',
+                                ),
+                                value: _discoverable,
+                                onChanged: (v) =>
+                                    setState(() => _discoverable = v),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                    ] else ...[
-                      TextField(controller: _cityCtrl, decoration: const InputDecoration(labelText: 'City (optional)')),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _detectGps,
-                        icon: const Icon(Icons.my_location_rounded),
-                        label: Text(_lat != null ? 'Location pinned ✓' : 'Use my GPS location'),
-                      ),
-                      const SizedBox(height: 8),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Show me in Discover'),
-                        subtitle: const Text('You can pause this any time in Settings.'),
-                        value: _discoverable,
-                        onChanged: (v) => setState(() => _discoverable = v),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
+                    ),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         if (_step > 0) ...[
                           Expanded(
                             child: OutlinedButton(
-                              onPressed: () => setState(() => _step--),
+                              onPressed: _busy
+                                  ? null
+                                  : () {
+                                      FocusScope.of(context).unfocus();
+                                      setState(() => _step--);
+                                    },
                               child: const Text('Back'),
                             ),
                           ),
@@ -795,7 +1081,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: PairzeeGradientButton(
                             label: _step < 3 ? 'Continue' : 'Finish profile',
                             loading: _busy,
-                            onPressed: _step < 3 ? () => setState(() => _step++) : _finish,
+                            onPressed: _step < 3
+                                ? () {
+                                    FocusScope.of(context).unfocus();
+                                    setState(() => _step++);
+                                  }
+                                : _finish,
                           ),
                         ),
                       ],
@@ -810,4 +1101,3 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 }
-

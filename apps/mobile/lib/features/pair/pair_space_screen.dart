@@ -13,6 +13,7 @@ import 'games_hub.dart';
 import 'resume_chess_card.dart';
 import 'watch_tab.dart';
 import 'whiteboard_tab.dart';
+import 'pair_surface.dart';
 
 class PairSpaceScreen extends StatefulWidget {
   const PairSpaceScreen({
@@ -211,9 +212,13 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.lock_outline_rounded, size: 44),
+                Container(
+                  width: 62, height: 62,
+                  decoration: BoxDecoration(gradient: c.activePillGrad, borderRadius: BorderRadius.circular(21)),
+                  child: Icon(Icons.lock_outline_rounded, size: 29, color: c.activePillInk),
+                ),
                 const SizedBox(height: 12),
-                Text('Your Pair Space is locked', style: Theme.of(context).textTheme.headlineMedium),
+                Text('Your Pair Space is locked', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: 8),
                 Text(
                   'Meet someone in Discover or accept a pair request from your notification bell to unlock your shared space.',
@@ -275,7 +280,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     return Stack(
       children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             ResumeChessCard(
               key: ValueKey((me.id, pair.id, partner.id)),
@@ -321,6 +326,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                             Text(
                               '${me.name.split(' ').first} & $partnerFirst',
                               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17, fontWeight: FontWeight.w800),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                             Text(
                               '${partner.isOnline ? 'Online now' : 'Offline'} · Day $daysTogether',
@@ -329,20 +336,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           ],
                         ),
                       ),
-                      PairzeeAccentIconButton(
-                        tonal: true,
-                        onPressed: () => widget.onStartCall('audio'),
-                        icon: const Icon(Icons.call_rounded, size: 19),
-                        tooltip: 'Voice call',
-                      ),
-                      const SizedBox(width: 4),
-                      PairzeeAccentIconButton(
-                        tonal: true,
-                        onPressed: () => widget.onStartCall('video'),
-                        icon: const Icon(Icons.videocam_rounded, size: 19),
-                        tooltip: 'Video call',
-                      ),
                       PopupMenuButton<String>(
+                        tooltip: 'Pair safety and options',
                         onSelected: (v) async {
                           if (v == 'report') await _openReportPartner(partner.id, partner.name);
                           if (v == 'block') await _confirmBlock(partner.id, partner.name);
@@ -388,7 +383,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         Expanded(
                           child: Column(
                             children: [
-                              Text('Games', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                              Text('Played', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
                               const SizedBox(height: 2),
                               Text('${pair.stats.games}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                             ],
@@ -420,9 +415,48 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // Emoji burst quick bar + Open Chat button
                   Row(
                     children: [
+                      PairzeeAccentIconButton(
+                        tonal: true,
+                        onPressed: () => widget.onStartCall('audio'),
+                        icon: const Icon(Icons.call_rounded, size: 19),
+                        tooltip: 'Voice call',
+                      ),
+                      const SizedBox(width: 4),
+                      PairzeeAccentIconButton(
+                        tonal: true,
+                        onPressed: () => widget.onStartCall('video'),
+                        icon: const Icon(Icons.videocam_rounded, size: 19),
+                        tooltip: 'Video call',
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          PairzeeGradientButton(
+                              height: 48,
+                              icon: Icons.chat_bubble_rounded,
+                              label: widget.appState.unreadChat > 0
+                                  ? 'Chat'
+                                  : (daysTogether <= 1 && pair.stats.games == 0 ? 'Say hi' : 'Chat'),
+                              onPressed: _openChat,
+                          ),
+                          if (widget.appState.unreadChat > 0)
+                            const PositionedDirectional(
+                              top: -3,
+                              end: -2,
+                              child: ChatUnreadDot(),
+                            ),
+                        ],
+                      )),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Icon(Icons.bolt_rounded, size: 17, color: c.ink3),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
@@ -433,7 +467,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                                     onTap: () => widget.appState.socket?.emit('emoji:send', {'emoji': e}),
                                     child: Container(
                                       margin: const EdgeInsets.only(right: 6),
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                       decoration: BoxDecoration(color: c.glass2, borderRadius: BorderRadius.circular(99), border: Border.all(color: c.edge)),
                                       child: Text(e, style: const TextStyle(fontSize: 15)),
                                     ),
@@ -442,29 +476,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                                 .toList(),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          SizedBox(
-                            width: 112,
-                            child: PairzeeGradientButton(
-                              height: 36,
-                              icon: Icons.chat_bubble_rounded,
-                              label: widget.appState.unreadChat > 0
-                                  ? 'Chat'
-                                  : (daysTogether <= 1 && pair.stats.games == 0 ? 'Say hi' : 'Chat'),
-                              onPressed: _openChat,
-                            ),
-                          ),
-                          if (widget.appState.unreadChat > 0)
-                            const PositionedDirectional(
-                              top: -3,
-                              end: -2,
-                              child: ChatUnreadDot(),
-                            ),
-                        ],
                       ),
                     ],
                   ),
@@ -479,43 +490,17 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               load: widget.loadGrowth,
               submit: widget.submitGrowth,
             ),
-            LiquidGlassCard(
-              radius: 99,
-              padding: const EdgeInsets.all(5),
-              child: Row(
-                children: [
-                  for (final entry in [(0, 'Games'), (2, 'Draw'), (3, 'Watch')])
-                    Expanded(
-                      child: SpringTap(
-                        onTap: () => widget.appState.setPairSubTab(entry.$1),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(99),
-                            gradient: tabIdx == entry.$1 ? c.brandGrad : null,
-                          ),
-                          child: Text(
-                            entry.$2,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                              color: tabIdx == entry.$1 ? c.onAccent : c.ink2,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            PairActivityTabs(
+              selected: tabIdx,
+              onSelected: widget.appState.setPairSubTab,
             ),
             const SizedBox(height: 12),
 
             SizedBox(key: _gamesAnchor),
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 210),
               reverseDuration: Duration.zero,
               switchInCurve: const Cubic(0.22, 1, 0.36, 1),
               transitionBuilder: (child, anim) => FadeTransition(
@@ -546,9 +531,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             bottom: 92,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 1400),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? const Duration(milliseconds: 400)
+                  : const Duration(milliseconds: 1400),
               builder: (_, v, __) => Transform.translate(
-                offset: Offset(-v * 20, -v * 180),
+                offset: MediaQuery.disableAnimationsOf(context) ? Offset.zero : Offset(-v * 20, -v * 180),
                 child: Opacity(opacity: (1 - v).clamp(0.0, 1.0), child: Text(b.emoji, style: const TextStyle(fontSize: 34))),
               ),
             ),

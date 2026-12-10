@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/app_state.dart';
 import '../../core/temporary_media.dart';
 import '../../theme/pairzee_theme.dart';
+import 'pair_surface.dart';
 
 class _Stroke {
   _Stroke({
@@ -69,13 +70,14 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
 
 
   static const _palette = [
-    '#f6f5ff',
-    '#46e3d2',
-    '#9a86ff',
-    '#ff7e95',
-    '#ffc866',
-    '#5fe3a1',
-    '#15133a',
+    ('Porcelain', '#f6f5ff'),
+    ('Mint', '#46e3d2'),
+    ('Lavender', '#9a86ff'),
+    ('Petal', '#ff7e95'),
+    ('Rose', '#ee4a73'),
+    ('Honey', '#ffc866'),
+    ('Leaf', '#5fe3a1'),
+    ('Ink', '#15133a'),
   ];
 
   @override
@@ -237,6 +239,12 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const PairActivityHeading(
+            icon: Icons.brush_outlined,
+            title: 'Draw Together',
+            subtitle: 'A canvas you both can draw on.',
+          ),
+          const SizedBox(height: 12),
           if (!_online || _syncError != null)
             Row(
               children: [
@@ -255,33 +263,59 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              ..._palette.map((hex) {
+              ..._palette.map((swatch) {
+                final (name, hex) = swatch;
                 final on = _colorHex == hex && _brush != 'eraser';
-                return GestureDetector(
-                  onTap: () => setState(() {
-                    _colorHex = hex;
-                    if (_brush == 'eraser') _brush = 'pen';
-                  }),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _fromHex(hex),
-                      border: Border.all(color: on ? Colors.white : Colors.white30, width: on ? 2.5 : 1),
+                return Semantics(
+                  button: true,
+                  selected: on,
+                  label: '$name color',
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => setState(() {
+                      _colorHex = hex;
+                      if (_brush == 'eraser') _brush = 'pen';
+                    }),
+                    child: SizedBox.square(
+                      dimension: 42,
+                      child: Center(
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _fromHex(hex),
+                            border: Border.all(color: on ? c.ink : c.edgeStrong, width: on ? 2 : 1),
+                          ),
+                          child: on ? Center(
+                            child: Icon(Icons.check, size: 16,
+                              color: _fromHex(hex).computeLuminance() > 0.46 ? Colors.black : Colors.white),
+                          ) : null,
+                        ),
+                      ),
                     ),
                   ),
                 );
               }),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
               ActionChip(
+                avatar: const Icon(Icons.undo_rounded, size: 16),
                 label: const Text('Undo'),
                 onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:undo') : null,
               ),
               ActionChip(
+                avatar: const Icon(Icons.delete_outline_rounded, size: 16),
                 label: const Text('Clear'),
                 onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:clear') : null,
               ),
               ActionChip(
+                avatar: const Icon(Icons.ios_share_rounded, size: 16),
                 label: const Text('Save PNG'),
                 onPressed: _exporting ? null : () async {
                   setState(() => _exporting = true);
@@ -324,46 +358,48 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
           ),
           const SizedBox(height: 8),
           // Brush & Fill section
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
                 ...['pen', 'marker', 'neon', 'eraser'].map(
-                  (b) => Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(b[0].toUpperCase() + b.substring(1)),
-                      selected: _mode == 'stroke' && _brush == b,
-                      onSelected: (_) => setState(() {
-                        _mode = 'stroke';
-                        _brush = b;
-                      }),
-                    ),
+                  (b) => ChoiceChip(
+                    label: Text(b[0].toUpperCase() + b.substring(1)),
+                    labelStyle: TextStyle(color: _mode == 'stroke' && _brush == b
+                        ? c.activePillInk : c.ink),
+                    selected: _mode == 'stroke' && _brush == b,
+                    onSelected: (_) => setState(() {
+                      _mode = 'stroke';
+                      _brush = b;
+                    }),
                   ),
                 ),
                 ChoiceChip(
                   label: const Text('Fill loop'),
+                  labelStyle: TextStyle(color: _mode == 'fill' ? c.activePillInk : c.ink),
                   selected: _mode == 'fill',
                   onSelected: (_) => setState(() => _mode = 'fill'),
                 ),
-                const SizedBox(width: 8),
-                ...[3.0, 6.0, 12.0].map(
-                  (sz) => IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => _size = sz),
-                    icon: Container(
-                      width: sz + 4,
-                      height: sz + 4,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _size == sz ? c.tide : c.ink2,
+                PopupMenuButton<double>(
+                  tooltip: 'Stroke width',
+                  initialValue: _size,
+                  icon: const Icon(Icons.line_weight_rounded, size: 21),
+                  onSelected: (size) => setState(() => _size = size),
+                  itemBuilder: (_) => [
+                    for (final size in [3.0, 6.0, 12.0])
+                      PopupMenuItem(
+                        value: size,
+                        child: Row(children: [
+                          Icon(Icons.circle, size: size + 3, color: c.ink2),
+                          const SizedBox(width: 12),
+                          Text('${size.round()} points'),
+                        ]),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
               ],
-            ),
           ),
+
           const SizedBox(height: 10),
           AspectRatio(
             aspectRatio: 4 / 4.4,

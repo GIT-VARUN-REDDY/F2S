@@ -49,7 +49,10 @@ void main() {
       }, 'a')
       ..socketConnected = true;
     final key = GlobalKey();
-    final theme = buildPairzeeTheme(Brightness.light);
+    final theme = buildPairzeeTheme(
+        Platform.environment['PAIRZEE_WATCH_DARK'] == '1'
+            ? Brightness.dark
+            : Brightness.light);
     await tester.pumpWidget(RepaintBoundary(
       key: key,
       child: MaterialApp(

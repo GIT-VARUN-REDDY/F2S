@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/native_call_bridge.dart';
 import '../../core/push_service.dart';
+import '../../theme/pairzee_theme.dart';
 
 /// First-open guidance lives in Pairzee. Android shows the regular notification
 /// consent dialog here; only the optional full-screen special access uses Settings.
@@ -58,7 +59,7 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
       try {
         dismissed =
             (await SharedPreferences.getInstance()).getBool(_dismissKey) ??
-            false;
+                false;
       } catch (_) {
         // Storage failure must not prevent calls or permission setup.
       }
@@ -135,7 +136,11 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
           if (notifications != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.notifications_outlined),
+              leading: Icon(
+                notificationsOff
+                    ? Icons.notifications_outlined
+                    : Icons.check_circle_outline_rounded,
+              ),
               title: Text(
                 notificationsOff
                     ? 'Allow notifications'
@@ -153,9 +158,9 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
                 notificationsOff
                     ? 'Allow notifications first.'
                     : settingsFallback ??
-                          (fullScreen
-                              ? 'Enabled on this device'
-                              : 'Optional in Android settings. Calls can still ring as notifications.'),
+                        (fullScreen
+                            ? 'Enabled on this device'
+                            : 'Optional in Android settings. Calls can still ring as notifications.'),
               ),
               trailing: const Icon(Icons.open_in_new_rounded),
               onTap: _busy || notificationsOff ? null : _open,
@@ -167,89 +172,94 @@ class _CallAlertAccessState extends State<CallAlertAccess> {
       return const SizedBox.shrink();
     }
     if (!notificationsOff) {
-      return Card(
+      return LiquidGlassCard(
         margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.phone_in_talk_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Show calls on the lock screen',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  settingsFallback ??
-                      'Allow Pairzee to show incoming calls in full screen. '
-                          'You’ll confirm in Android Settings.',
-                ),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: _busy ? null : _dismiss,
-                      child: const Text('Not now'),
-                    ),
-                    FilledButton.tonal(
-                      onPressed: _busy ? null : _open,
-                      child: const Text('Allow in Settings'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Card(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        radius: 24,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Turn on notifications',
-              style: Theme.of(context).textTheme.titleSmall,
+            Row(
+              children: [
+                Icon(
+                  Icons.phone_in_talk_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Show calls on the lock screen',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
-            Text(notificationHelp),
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                settingsFallback ??
+                    'Allow Pairzee to show incoming calls in full screen. '
+                        'You’ll confirm in Android Settings.',
+              ),
+            ),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: Wrap(
-                spacing: 4,
+                spacing: 8,
                 children: [
                   TextButton(
                     onPressed: _busy ? null : _dismiss,
                     child: const Text('Not now'),
                   ),
-                  TextButton(
-                    onPressed: _busy ? null : _requestNotifications,
-                    child: const Text('Allow notifications'),
+                  FilledButton.tonal(
+                    onPressed: _busy ? null : _open,
+                    child: const Text('Allow in Settings'),
                   ),
                 ],
               ),
             ),
           ],
         ),
+      );
+    }
+    return LiquidGlassCard(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      radius: 24,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.notifications_outlined,
+                  color: PairzeeColors.of(context).ink2),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text(
+                'Turn on notifications',
+                style: Theme.of(context).textTheme.titleSmall,
+              )),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(notificationHelp),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  onPressed: _busy ? null : _dismiss,
+                  child: const Text('Not now'),
+                ),
+                FilledButton.tonal(
+                  onPressed: _busy ? null : _requestNotifications,
+                  child: const Text('Allow notifications'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

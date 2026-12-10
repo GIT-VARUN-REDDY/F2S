@@ -13,11 +13,12 @@ void main() {
           (light.onAccent.computeLuminance() + 0.05);
       expect(ratio, greaterThan(4.5));
     }
-    expect(PairzeeColors.dark.brandGrad.colors, [
-      PairzeeColors.dark.tide,
-      PairzeeColors.dark.cross,
-      PairzeeColors.dark.ember,
-    ]);
+    const dark = PairzeeColors.dark;
+    for (final color in dark.brandGrad.colors) {
+      final ratio = (color.computeLuminance() + 0.05) /
+          (dark.onAccent.computeLuminance() + 0.05);
+      expect(ratio, greaterThan(4.5));
+    }
   });
 
   testWidgets('switching theme preserves the element hosting a live call',
@@ -85,12 +86,13 @@ void main() {
           find.byWidgetPredicate((widget) =>
               widget is DecoratedBox &&
               widget.key is ValueKey<String> &&
-              (widget.key! as ValueKey<String>).value
+              (widget.key! as ValueKey<String>)
+                  .value
                   .startsWith('light-call-video-glass-')),
         )
         .map((layer) => (layer.decoration as BoxDecoration).color!)
         .toList();
-    expect(glass, hasLength(4));
+    expect(glass, hasLength(3));
     for (final tint in glass) {
       expect(tint.a, greaterThan(0));
       expect(tint.a, lessThan(.75));
