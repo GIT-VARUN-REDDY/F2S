@@ -62,8 +62,8 @@ export interface FaceControlStats {
   otherFaces: number;
 }
 
-export function aSingleClearFace(boxes: readonly FaceBox[], width: number, height: number,
-  observeControl?: (stats: FaceControlStats) => void): boolean {
+function assessClearFace(boxes: readonly FaceBox[], width: number, height: number,
+  observeControl?: (stats: FaceControlStats) => void): { single: boolean; group: boolean } {
   const shortSide = Math.min(width, height);
   const sorted = boxes.filter((b) => {
     if (!Number.isFinite(b.w * b.h) || b.w <= 0 || b.h <= 0 || b.score < 0.78) return false;
@@ -82,8 +82,11 @@ export function aSingleClearFace(boxes: readonly FaceBox[], width: number, heigh
     bestShortSidePixels: first ? Math.round(Math.min(first.w, first.h)) : 0,
     otherFaces,
   });
-  return Boolean(first && first.score >= 0.88 &&
-    Math.min(first.w, first.h) >= Math.max(48, shortSide * 0.20) && !otherFaces);
+  return {
+    single: Boolean(first && first.score >= 0.88 &&
+      Math.min(first.w, first.h) >= Math.max(48, shortSide * 0.20) && !otherFaces),
+    group: otherFaces > 0,
+  };
 }
 
 /** YuNet face presence only. No identity, liveness, face embeddings, or similarity comparison. */
@@ -104,20 +107,50 @@ export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: De
   if (width > SIZE || height > SIZE || Math.min(width, height) < 48) return false;
   diagnostic?.('model-load');
   const [ort, session] = await loadDetector();
-  diagnostic?.('model-inference');
+  // Most photos arrive upright after Cloudinary's normal EXIF handling. If
+  // the pixels are still sideways, retry bounded quarter-turns without
+  // lowering thresholds, cropping, resampling, or saving any new image.
+  // A group result in any fallback pass vetoes approval. Two different
+  // plausible upright orientations are ambiguous, not proof of one person.
   const input = new Float32Array(PLANE * 3);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const source = (y * width + x) * 3;
-      const destination = y * SIZE + x;
-      // OpenCV's reference uses a BGR image, scale 1 and zero-padding.
-      input[destination] = data[source + 2]!;
-      input[PLANE + destination] = data[source + 1]!;
-      input[PLANE * 2 + destination] = data[source]!;
+  let found = false;
+  for (const rotation of [0, 270, 90, 180] as const) {
+    const rotatedWidth = rotation === 90 || rotation === 270 ? height : width;
+    const rotatedHeight = rotation === 90 || rotation === 270 ? width : height;
+    if (rotation) input.fill(0);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const source = (y * width + x) * 3;
+        const destination = rotation === 90 ? x * SIZE + height - 1 - y
+          : rotation === 270 ? (width - 1 - x) * SIZE + y
+            : rotation === 180 ? (height - 1 - y) * SIZE + width - 1 - x
+              : y * SIZE + x;
+        // OpenCV's reference uses a BGR image, scale 1 and zero-padding.
+        input[destination] = data[source + 2]!;
+        input[PLANE + destination] = data[source + 1]!;
+        input[PLANE * 2 + destination] = data[source]!;
+      }
     }
+    const assessment = await infer(ort, session, input, rotatedWidth, rotatedHeight, diagnostic,
+      rotation === 0 ? observeControl : undefined);
+    if (assessment.group) return false;
+    if (assessment.single) {
+      if (rotation === 0) return true;
+      if (found) return false;
+      found = true;
+    }
+    // An exactly flat image is identical under rotation.
+    if (rotation === 0 && data.every((value, i) => value === data[i % 3])) return false;
   }
+  return found;
+}
 
-  const outputs = await session.run({ input: new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]) });
+async function infer(ort: Runtime, session: Session, input: Float32Array, width: number, height: number,
+  diagnostic?: (stage: DetectorStage) => void, observeControl?: (stats: FaceControlStats) => void) {
+  diagnostic?.('model-inference');
+  const tensor = new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]);
+
+  const outputs = await session.run({ input: tensor }).finally(() => tensor.dispose());
   try {
     const boxes: FaceBox[] = [];
     for (const step of STRIDES) {
@@ -141,7 +174,7 @@ export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: De
       }
     }
     diagnostic?.('face-criteria');
-    return aSingleClearFace(boxes, width, height, observeControl);
+    return assessClearFace(boxes, width, height, observeControl);
   } finally {
     for (const tensor of Object.values(outputs)) tensor.dispose();
   }

@@ -47,6 +47,37 @@ test('cropped positive portrait survives bounded downsize and JPEG recompression
   }
 });
 
+test('same strict face decision for sideways and upside-down delivered JPEGs', async () => {
+  const image = decode(await portrait(), { useTArray: true });
+  function rotated(source: typeof image, turn: 90 | 180 | 270) {
+    const width = turn === 180 ? source.width : source.height;
+    const height = turn === 180 ? source.height : source.width;
+    const data = new Uint8Array(width * height * 4);
+    for (let y = 0; y < source.height; y++) {
+      for (let x = 0; x < source.width; x++) {
+        const from = (y * source.width + x) * 4;
+        const to = turn === 90 ? (x * width + width - y - 1) * 4
+          : turn === 270 ? ((height - x - 1) * width + y) * 4
+            : ((height - y - 1) * width + width - x - 1) * 4;
+        data.set(source.data.subarray(from, from + 4), to);
+      }
+    }
+    return encode({ width, height, data }, 80).data;
+  }
+
+  const groupWidth = image.width * 2;
+  const group = { width: groupWidth, height: image.height, data: new Uint8Array(groupWidth * image.height * 4) };
+  for (let y = 0; y < image.height; y++) {
+    const row = image.data.subarray(y * image.width * 4, (y + 1) * image.width * 4);
+    group.data.set(row, y * groupWidth * 4);
+    group.data.set(row, (y * groupWidth + image.width) * 4);
+  }
+  for (const turn of [90, 180, 270] as const) {
+    assert.equal(await checkProfileJpeg(rotated(image, turn)), true, `Portrait rotated ${turn}°`);
+    assert.equal(await checkProfileJpeg(rotated(group, turn)), false, `Group rotated ${turn}°`);
+  }
+});
+
 const uri = process.env.PAIRZEE_TEST_MONGO;
 
 test('legacy photo gate isolates discovery and requests, then repairs without changing account or pair',

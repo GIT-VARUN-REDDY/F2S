@@ -19,7 +19,8 @@ async function readPhoto(publicId: string, version: number, diagnostic?: FaceChe
     version,
     sign_url: true,
     format: 'jpg',
-    transformation: [{ width: 640, height: 640, crop: 'limit', angle: 'auto', quality: 85 }],
+    // Cloudinary honors image EXIF by default. Explicit a_auto rotated our untagged portrait.
+    transformation: [{ width: 640, height: 640, crop: 'limit', quality: 85 }],
   }));
   if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com' ||
       !url.pathname.startsWith(`/${env.CLOUDINARY_CLOUD_NAME}/image/upload/`)) throw new Error('Invalid media host');

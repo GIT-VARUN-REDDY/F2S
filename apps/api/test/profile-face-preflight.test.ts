@@ -54,6 +54,8 @@ test('disabled or enabled gate skips preflight; otherwise verifies and cleans tw
   });
   t.mock.method(globalThis, 'fetch', async (url: URL) => {
     assert.equal(url.hostname, 'res.cloudinary.com');
+    assert.doesNotMatch(url.pathname, /(?:\/|,)a_auto(?:,|\/)/);
+    assert.match(url.pathname, /c_limit,h_640,q_85,w_640/);
     assert.match(url.pathname, /\/v11\/f2s\/diagnostics\/profile-face-preflight-/);
     if (url.pathname.endsWith('-negative.jpg')) {
       if (unavailableNegative) return new Response('', { status: 502 });

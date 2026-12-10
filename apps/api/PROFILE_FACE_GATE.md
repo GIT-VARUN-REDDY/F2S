@@ -33,8 +33,13 @@ unpair, and account deletion remain possible. No email is sent for this rule.
   available to retry. Do not mark a failed infrastructure check as a bad photo.
 
 Only an owner-scoped, versioned and signed Cloudinary JPEG is read and checked by
-the API. No additional service, liveness test, face identity template, or model
-network download is involved. The single-face model can make mistakes and can
+the API. Use Cloudinary's default EXIF orientation normalization rather than
+forcing `a_auto`; the latter rotated the untagged test portrait on the hosted
+path. If pixels still arrive sideways, the same detector, size cutoffs and
+confidence run on bounded 90-degree in-memory rotations as a fallback. No
+derived rotation is uploaded, stored or shown to another user. No additional
+service, liveness test, face identity template, or model network download is
+involved. The single-face model can make mistakes and can
 pass photos of other people or realistic synthetic photos; the account holder
 must follow the original-photo instruction. This is separate from the optional
 moderator-reviewed selfie badge.
