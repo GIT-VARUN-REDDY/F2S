@@ -24,6 +24,7 @@ const schema = z
     REDIS_URL: z.string().optional(),
     // Keep disabled until a matching repair-capable app is publicly available.
     PROFILE_FACE_GATE_ENABLED: bool.default('false'),
+    PROFILE_FACE_PREFLIGHT: bool.default('false'),
     CHAT_DELIVERY_PREVIEW: bool.optional(),
     /** Irreversible: expires existing notifications and legacy chat rows after 24h. */
     CHAT_NOTIFICATION_RETENTION_24H: bool.default('false'),

@@ -7,6 +7,7 @@ import { initRealtime } from './realtime';
 import { OfflineChatDelivery, ensureOfflineChatIndexes } from './lib/chat-delivery';
 import { ensureDatabaseIndexes } from './lib/database-indexes';
 import { scheduleContentRetention } from './lib/content-retention';
+import { startProfileFacePreflight } from './lib/profile-face-preflight';
 
 async function main() {
   mongoose.set('strictQuery', true);
@@ -30,7 +31,10 @@ async function main() {
   const realtime = await initRealtime(server);
   const stopContentRetention = env.CHAT_NOTIFICATION_RETENTION_24H ? scheduleContentRetention() : undefined;
 
-  server.listen(env.PORT, () => logger.info(`Pairzee API listening on :${env.PORT} (${env.NODE_ENV})`));
+  server.listen(env.PORT, () => {
+    logger.info(`Pairzee API listening on :${env.PORT} (${env.NODE_ENV})`);
+    startProfileFacePreflight();
+  });
 
   let closing = false;
   const shutdown = async (signal: string) => {

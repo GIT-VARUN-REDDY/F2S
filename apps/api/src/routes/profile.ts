@@ -124,7 +124,7 @@ profileRouter.put(
     const known = new Map<string, Candidate>(user.photos.map((p) => [p.publicId, {
       publicId: p.publicId, width: p.width, height: p.height, faceCheckRevision: p.faceCheckRevision,
     }]));
-    const added = await Promise.all(ids.filter((id) => !known.has(id)).map(verifyImageUpload));
+    const added = await Promise.all(ids.filter((id) => !known.has(id)).map((id) => verifyImageUpload(id)));
     for (const p of added) known.set(p.publicId, p);
     const photos = ids.map((id) => known.get(id)!);
     photos[0] = await approvedMainPhoto(photos[0]!, photos[0]!.uploadVersion);

@@ -38,3 +38,27 @@ network download is involved. The single-face model can make mistakes and can
 pass photos of other people or realistic synthetic photos; the account holder
 must follow the original-photo instruction. This is separate from the optional
 moderator-reviewed selfie badge.
+
+## Optional deployment preflight
+
+Temporarily set `PROFILE_FACE_PREFLIGHT=true` with
+`PROFILE_FACE_GATE_ENABLED=false` on the persistent API service, redeploy,
+and wait until that deployment logs `Profile photo preflight` with
+`status: passed` and `cleanup: ok`. This is required before any global gate
+activation, in addition to the two real-app account tests above. This check
+starts at most once per process after listen, does not block health checks,
+and is skipped entirely if the gate is on. Do not leave preflight on across
+routine restarts. After confirming the expected release, turn it off before
+enabling the gate; no automatic change to the gate is made on either result.
+
+The check uploads only the checked-in public-domain NASA fixture to one randomly
+named asset in `f2s/diagnostics`, validates Cloudinary metadata and the exact
+production signed JPEG/inference pipeline, and also checks a blank fixture
+locally. It performs no database writes and never accesses customer photos.
+Only that exact asset is removed, in a final cleanup step. Logs contain
+status and stage only, not URLs, cloud keys, raw photos, or SDK errors.
+If a network timeout or service termination leaves cleanup unconfirmed,
+inspect only the `f2s/diagnostics/profile-face-preflight-*` diagnostic
+assets in Cloudinary, then rerun preflight; do not enable the gate on a
+failed, missing, or stale result. This does not prove profile upload
+permissions, identity, or handset behavior.

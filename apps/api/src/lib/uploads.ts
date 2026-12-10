@@ -17,10 +17,10 @@ interface CloudinaryResource {
  * Confirms a client-reported upload really exists in Cloudinary, reads its true dimensions
  * (never trust the client's), and rejects anything the moderation add-on flagged.
  */
-export async function verifyImageUpload(publicId: string): Promise<{ publicId: string; width: number; height: number; uploadVersion?: number }> {
+export async function verifyImageUpload(publicId: string, options?: { timeout: number }): Promise<{ publicId: string; width: number; height: number; uploadVersion?: number }> {
   let res: CloudinaryResource | null;
   try {
-    res = (await cloudinary.api.resource(publicId, { resource_type: 'image' })) as CloudinaryResource;
+    res = (await cloudinary.api.resource(publicId, { ...options, resource_type: 'image' })) as CloudinaryResource;
   } catch {
     res = null;
   }
