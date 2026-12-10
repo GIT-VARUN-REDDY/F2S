@@ -51,17 +51,22 @@ and is skipped entirely if the gate is on. Do not leave preflight on across
 routine restarts. After confirming the expected release, turn it off before
 enabling the gate; no automatic change to the gate is made on either result.
 
-The check uploads only the checked-in public-domain NASA fixture to one randomly
-named asset in `f2s/diagnostics`, validates Cloudinary metadata and the exact
-production signed JPEG/inference pipeline, and also checks a blank fixture
-locally. It performs no database writes and never accesses customer photos.
-Only that exact asset is removed, in a final cleanup step. Logs contain
+The check accepts the checked-in public-domain NASA portrait and rejects a
+generated blank image locally, then requires the same results through the
+exact production signed JPEG/Cloudinary metadata/inference pipeline. Each
+control has its own isolated, randomly named asset in `f2s/diagnostics`;
+both exact assets are removed in a final cleanup step. It performs no
+database writes and never accesses customer photos. Logs contain
 status, fixed stage labels and, for failed delivery HTTP responses, the
 numeric HTTP status only. They never contain URLs, cloud keys, raw photos,
 or SDK errors. `delivery-*` identifies the signed JPEG fetch (not the
 upload); `jpeg-decode` or `jpeg-dimensions` identifies the delivered image;
 `model-load` and `model-inference` identify local detector infrastructure;
-`face-criteria` means inference ran but rejected the positive control.
+`face-criteria` means inference ran and returned a verdict. If only the
+positive delivery fails face criteria, logs compare source and delivered
+control dimensions, candidate counts and best qualifying score/size; no
+coordinates, face data or raw image are logged. A local-positive failure is
+a packaged model/runtime/fixture problem, not a Cloudinary diagnosis.
 If a network timeout or service termination leaves cleanup unconfirmed,
 inspect only the `f2s/diagnostics/profile-face-preflight-*` diagnostic
 assets in Cloudinary, then rerun preflight; do not enable the gate on a

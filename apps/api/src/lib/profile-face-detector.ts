@@ -52,7 +52,18 @@ function overlap(a: FaceBox, b: FaceBox): number {
   return intersection / (a.w * a.h + b.w * b.h - intersection);
 }
 
-export function aSingleClearFace(boxes: readonly FaceBox[], width: number, height: number): boolean {
+export interface FaceControlStats {
+  width: number;
+  height: number;
+  aboveFloor: number;
+  usable: number;
+  bestScorePermille: number;
+  bestShortSidePixels: number;
+  otherFaces: number;
+}
+
+export function aSingleClearFace(boxes: readonly FaceBox[], width: number, height: number,
+  observeControl?: (stats: FaceControlStats) => void): boolean {
   const shortSide = Math.min(width, height);
   const sorted = boxes.filter((b) => {
     if (!Number.isFinite(b.w * b.h) || b.w <= 0 || b.h <= 0 || b.score < 0.78) return false;
@@ -64,15 +75,22 @@ export function aSingleClearFace(boxes: readonly FaceBox[], width: number, heigh
     return insideW > b.w * 0.85 && insideH > b.h * 0.85;
   }).sort((a, b) => b.score - a.score);
   const first = sorted[0];
+  const otherFaces = first ? sorted.slice(1).reduce((total, box) => total + Number(overlap(first, box) < 0.30), 0) : 0;
+  if (observeControl) observeControl({
+    width, height, aboveFloor: boxes.length, usable: sorted.length,
+    bestScorePermille: first ? Math.round(first.score * 1_000) : 0,
+    bestShortSidePixels: first ? Math.round(Math.min(first.w, first.h)) : 0,
+    otherFaces,
+  });
   return Boolean(first && first.score >= 0.88 &&
-    Math.min(first.w, first.h) >= Math.max(48, shortSide * 0.20) &&
-    !sorted.slice(1).some((box) => overlap(first, box) < 0.30));
+    Math.min(first.w, first.h) >= Math.max(48, shortSide * 0.20) && !otherFaces);
 }
 
 /** YuNet face presence only. No identity, liveness, face embeddings, or similarity comparison. */
 type DetectorStage = 'jpeg-decode' | 'jpeg-dimensions' | 'model-load' | 'model-inference' | 'face-criteria';
 
-export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: DetectorStage) => void): Promise<boolean> {
+export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: DetectorStage) => void,
+  observeControl?: (stats: FaceControlStats) => void): Promise<boolean> {
   diagnostic?.('jpeg-decode');
   const image = decode(jpeg, {
     useTArray: true,
@@ -123,7 +141,7 @@ export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: De
       }
     }
     diagnostic?.('face-criteria');
-    return aSingleClearFace(boxes, width, height);
+    return aSingleClearFace(boxes, width, height, observeControl);
   } finally {
     for (const tensor of Object.values(outputs)) tensor.dispose();
   }
