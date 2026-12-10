@@ -4,6 +4,10 @@ on:
     branches: ['dot/pairzee-roseglass-preview']
     paths: ['.github/workflows/pairzee-roseglass-preview.yml']
 
+concurrency:
+  group: pairzee-roseglass-package
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
