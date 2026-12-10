@@ -55,7 +55,8 @@ class ApiClient {
               !alreadyRetried &&
               !path.contains('/auth/refresh') &&
               !path.contains('/auth/login') &&
-              !path.contains('/auth/register')) {
+              !path.contains('/auth/register') &&
+              !path.startsWith('/auth/email/')) {
             bool ok;
             try {
               ok = await refreshTokens();
@@ -259,6 +260,27 @@ class ApiClient {
     });
     await saveTokens(res['tokens'] as Map<String, dynamic>?);
     return res;
+  }
+
+  static Future<int> startEmailSignIn(String email) async {
+    final body = await _post('/auth/email/start', {'email': email.trim()});
+    return ((body['resendAfterSeconds'] as num?)?.toInt() ?? 60)
+        .clamp(1, 120)
+        .toInt();
+  }
+
+  static Future<void> verifyEmailSignIn(String email, String code, String ref) async {
+    final body = await _post('/auth/email/verify', {
+      'email': email.trim(),
+      'code': code.trim(),
+      if (ref.trim().isNotEmpty) 'ref': ref.trim(),
+    });
+    final tokens = body['tokens'] as Map<String, dynamic>?;
+    if (tokens?['accessToken'] is! String ||
+        tokens?['refreshToken'] is! String) {
+      throw ApiError('Could not start a session. Try signing in again.');
+    }
+    await saveTokens(tokens);
   }
 
   static Future<UserMe> verifyEmailCode(String email, String code) async {

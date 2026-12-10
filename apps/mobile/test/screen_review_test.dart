@@ -79,15 +79,13 @@ void main() {
     state.booted = true;
     state.setTab(0);
     await capture('02-sign-in');
-    await tester.tap(find.text('Forgot password?'));
-    await capture('02b-password-recovery');
-    expect(find.text('Send link'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Get started free'));
-    await capture('03-sign-up');
-    expect(find.text('Create account'), findsWidgets);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Continue with email'));
+    await capture('02b-email-sign-in');
+    expect(find.text('Email address'), findsOneWidget);
+    expect(find.text('Send sign-in code'), findsOneWidget);
+    expect(find.text('Password'), findsNothing);
 
     state.user = UserMe.fromJson({'id': 'fixture', 'name': 'Ari'});
     state.setTab(0);

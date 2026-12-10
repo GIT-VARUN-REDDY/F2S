@@ -1,241 +1,211 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/config.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
 
+enum _AccessStep { choose, email, code }
+
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, required this.appState});
+  const AuthScreen({
+    super.key,
+    required this.appState,
+    this.startEmail = ApiClient.startEmailSignIn,
+    this.verifyEmail = ApiClient.verifyEmailSignIn,
+    this.signInWithGoogle,
+  });
+
   final AppState appState;
+  final Future<int> Function(String email) startEmail;
+  final Future<void> Function(String email, String code, String ref)
+      verifyEmail;
+  final Future<bool> Function(String ref)? signInWithGoogle;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  bool _isSignup = false;
-  bool _verifying = false;
+  static final _validEmail = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  final _email = TextEditingController();
+  final _code = TextEditingController();
+  final _invite = TextEditingController();
+  _AccessStep _step = _AccessStep.choose;
   bool _busy = false;
+  bool _inviteOpen = false;
+  bool _sessionPending = false;
   String? _error;
-  String? _info;
-  String? _googleClientId;
+  String? _sentTo;
+  DateTime? _resendAt;
+  Timer? _countdown;
 
-  final _nameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  final _refCtrl = TextEditingController();
-  final _codeCtrl = TextEditingController();
-  bool _obscure = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadGoogleConfig();
-  }
-
-  Future<void> _loadGoogleConfig() async {
-    try {
-      final cid = await ApiClient.googleClientId();
-      if (mounted) {
-        setState(() => _googleClientId = cid ?? (AppConfig.defaultGoogleClientId.isNotEmpty ? AppConfig.defaultGoogleClientId : null));
-      }
-    } catch (_) {}
+  int get _resendSeconds {
+    final remaining = _resendAt?.difference(DateTime.now()).inMilliseconds ?? 0;
+    return remaining > 0 ? (remaining + 999) ~/ 1000 : 0;
   }
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
-    _refCtrl.dispose();
-    _codeCtrl.dispose();
+    _countdown?.cancel();
+    _email.dispose();
+    _code.dispose();
+    _invite.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  void _changeStep(_AccessStep step) {
+    if (_busy || _sessionPending) return;
+    setState(() {
+      _step = step;
+      _error = null;
+      _code.clear();
+    });
+  }
+
+  Future<void> _perform(Future<void> Function() operation) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
-      _info = null;
     });
     try {
-      if (_verifying) {
-        await ApiClient.verifyEmailCode(_emailCtrl.text, _codeCtrl.text);
-        await widget.appState.refreshSession();
-        return;
+      await operation();
+    } on ApiError catch (error) {
+      if (mounted) {
+        setState(() => _error = error.statusCode == 404
+            ? 'Email sign-in isn’t available on this server yet. Try Google.'
+            : error.message);
       }
-      if (_isSignup) {
-        final res = await ApiClient.register(_nameCtrl.text, _emailCtrl.text, _passCtrl.text, ref: _refCtrl.text);
-        if (!mounted) return;
-        if (res['requiresVerification'] == true) {
-          setState(() {
-            _verifying = true;
-            _info = (res['message'] as String?) ?? 'Enter the 6-digit code sent to your email.';
-          });
-        } else {
-          await widget.appState.refreshSession();
-        }
-      } else {
-        await ApiClient.login(_emailCtrl.text, _passCtrl.text);
-        await widget.appState.refreshSession();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            'Couldn’t finish signing in. Check your connection and try again.');
       }
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      if (e.code == 'EMAIL_UNVERIFIED') {
-        setState(() {
-          _verifying = true;
-          _info = e.message;
-        });
-      } else {
-        setState(() => _error = e.message);
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _googleAuth() async {
-    if (_googleClientId == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final gs = GoogleSignIn(serverClientId: _googleClientId, scopes: const ['email', 'profile']);
-      final acc = await gs.signIn();
-      final auth = await acc?.authentication;
-      final idToken = auth?.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw ApiError('Google sign-in did not return an ID token.');
-      }
-      await ApiClient.googleSignIn(idToken, ref: _refCtrl.text);
-      await widget.appState.refreshSession();
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _forgotPassword() async {
-    var email = _emailCtrl.text;
-    final res = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset password'),
-        content: TextFormField(initialValue: email, onChanged: (value) => email = value, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, '__token__'), child: const Text('Have a token?')),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, email), child: const Text('Send link')),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    if (res == '__token__') {
-      await _resetWithTokenDialog();
+  Future<void> _sendCode() async {
+    final address = _email.text.trim();
+    if (address.length > 254 || !_validEmail.hasMatch(address)) {
+      setState(() => _error = 'Enter a valid email address.');
       return;
     }
-    if (res == null || res.trim().isEmpty) return;
+    if (_sentTo == address && _resendSeconds > 0) {
+      setState(() {
+        _step = _AccessStep.code;
+        _error = null;
+      });
+      return;
+    }
+    await _perform(() async {
+      final seconds = await widget.startEmail(address);
+      if (!mounted) return;
+      FocusScope.of(context).unfocus();
+      setState(() {
+        _sentTo = address;
+        _resendAt = DateTime.now().add(Duration(seconds: seconds));
+        _code.clear();
+        _step = _AccessStep.code;
+      });
+      _countdown?.cancel();
+      _countdown = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted || _resendSeconds == 0) timer.cancel();
+        if (mounted) setState(() {});
+      });
+    });
+  }
+
+  Future<void> _refreshSession() async {
+    await widget.appState.refreshSession();
+    if (mounted && widget.appState.user == null) {
+      throw ApiError(
+          'You’re verified, but Pairzee couldn’t open your session. Tap Try again.');
+    }
+  }
+
+  Future<void> _verify() async {
+    final address = _sentTo;
+    if (address == null) return;
+    if (_code.text.length != 6) {
+      setState(() => _error = 'Enter the 6-digit code from your email.');
+      return;
+    }
+    await _perform(() async {
+      await widget.verifyEmail(address, _code.text, _invite.text);
+      if (!mounted) return;
+      FocusScope.of(context).unfocus();
+      setState(() => _sessionPending = true);
+      await _refreshSession();
+    });
+  }
+
+  Future<bool> _google(String ref) async {
+    final clientId =
+        await ApiClient.googleClientId() ?? AppConfig.defaultGoogleClientId;
+    if (clientId.isEmpty) {
+      throw ApiError(
+          'Google sign-in is unavailable right now. Try email instead.');
+    }
     try {
-      final msg = await ApiClient.forgotPassword(res);
-      if (mounted) setState(() => _info = msg);
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    }
-  }
-
-  Future<void> _resetWithTokenDialog() async {
-    var token = '';
-    var password = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Enter reset token'),
-        scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(onChanged: (value) => token = value, decoration: const InputDecoration(labelText: 'Reset token')),
-            const SizedBox(height: 10),
-            TextField(onChanged: (value) => password = value, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Reset password')),
-        ],
-      ),
-    );
-    if (mounted && ok == true && token.trim().isNotEmpty && password.isNotEmpty) {
-      try {
-        final msg = await ApiClient.resetPassword(token.trim(), password);
-        if (mounted) setState(() => _info = msg);
-      } catch (e) {
-        if (mounted) setState(() => _error = e.toString());
+      final accounts = GoogleSignIn(
+        serverClientId: clientId,
+        scopes: const ['email', 'profile'],
+      );
+      final account = await accounts.signIn();
+      if (account == null) return false;
+      final id = (await account.authentication).idToken;
+      if (id == null || id.isEmpty) {
+        throw ApiError(
+            'Google couldn’t verify this sign-in. Try again or use email.');
       }
+      await ApiClient.googleSignIn(id, ref: ref);
+      return true;
+    } on PlatformException catch (error) {
+      if (error.code == 'sign_in_canceled') return false;
+      throw ApiError('Google sign-in didn’t complete. Try again or use email.');
     }
   }
 
-  Future<void> _editServerDialog() async {
-    final ctrl = TextEditingController(text: AppConfig.apiUrl);
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('API Server URL'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Default connects to the live Pairzee backend.', style: TextStyle(fontSize: 13)),
-            const SizedBox(height: 12),
-            TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'https://your-api.onrender.com')),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await AppConfig.resetApiUrl();
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Reset'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                await AppConfig.setApiUrl(ctrl.text);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _loadGoogleConfig();
-              } catch (e) {
-                if (mounted) setState(() => _error = e.toString());
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    ctrl.dispose();
-  }
+  Future<void> _continueGoogle() => _perform(() async {
+        final approved =
+            await (widget.signInWithGoogle ?? _google)(_invite.text);
+        if (approved && mounted) {
+          setState(() => _sessionPending = true);
+          await _refreshSession();
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    InputDecoration field(String label, {Widget? suffix}) => InputDecoration(
-      labelText: label,
-      labelStyle: TextStyle(color: c.ink2, fontWeight: FontWeight.w600),
-      floatingLabelStyle: TextStyle(color: c.ink),
-      suffixIcon: suffix,
-      suffixIconColor: c.ink2,
-    );
+    final t = Theme.of(context).textTheme;
+    final title = _sessionPending
+        ? 'Opening Pairzee'
+        : switch (_step) {
+            _AccessStep.choose => 'Welcome to Pairzee',
+            _AccessStep.email => 'Continue with email',
+            _AccessStep.code => 'Check your inbox',
+          };
+    final subtitle = _sessionPending
+        ? 'You’re verified. We’re opening your account.'
+        : switch (_step) {
+            _AccessStep.choose => 'One real person. One private space.',
+            _AccessStep.email =>
+              'Use the same email to get back into your account. We’ll send a one-time code.',
+            _AccessStep.code =>
+              'Enter the 6-digit code sent to $_sentTo. It expires in 10 minutes.',
+          };
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -246,156 +216,169 @@ class _AuthScreenState extends State<AuthScreen> {
               constraints: const BoxConstraints(maxWidth: 420),
               child: LiquidGlassCard(
                 strong: true,
-                radius: 30,
-                padding: const EdgeInsets.all(24),
+                radius: 28,
+                padding: const EdgeInsets.all(22),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const PairzeeLogo(height: 28),
-                        Row(
+                    Row(children: [
+                      if (_step != _AccessStep.choose && !_sessionPending)
+                        IconButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _changeStep(
+                                    _step == _AccessStep.code
+                                        ? _AccessStep.email
+                                        : _AccessStep.choose,
+                                  ),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          tooltip: 'Back',
+                        ),
+                      const Expanded(
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: PairzeeLogo(height: 26)),
+                      ),
+                      IconButton(
+                        tooltip: 'Toggle theme',
+                        onPressed: () => widget.appState.setThemeMode(
+                          c.isDark ? ThemeMode.light : ThemeMode.dark,
+                        ),
+                        icon: Icon(c.isDark
+                            ? Icons.light_mode_outlined
+                            : Icons.dark_mode_outlined),
+                      ),
+                    ]),
+                    const SizedBox(height: 20),
+                    Text(title,
+                        style: t.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 7),
+                    Text(subtitle, style: t.bodyMedium),
+                    const SizedBox(height: 22),
+                    if (_error case final String error) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(error,
+                            style: t.bodyMedium?.copyWith(color: c.danger)),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    if (_sessionPending)
+                      _AuthPrimaryButton(
+                          label: 'Try again',
+                          loading: _busy,
+                          onPressed: () => _perform(_refreshSession))
+                    else if (_step == _AccessStep.choose) ...[
+                      OutlinedButton(
+                        onPressed: _busy ? null : _continueGoogle,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: const Color(0xFF1F1F1F),
+                          minimumSize: const Size.fromHeight(50),
+                          side: const BorderSide(color: Color(0xFF747775)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            IconButton(
-                              icon: Icon(c.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, color: c.ink2, size: 20),
-                              onPressed: () => widget.appState.setThemeMode(c.isDark ? ThemeMode.light : ThemeMode.dark),
-                              tooltip: 'Toggle theme',
-                            ),
-                            IconButton(
-                              icon: Icon(Icons.dns_outlined, color: c.ink2, size: 20),
-                              onPressed: _editServerDialog,
-                              tooltip: 'Server endpoint',
-                            ),
+                            Image.asset('assets/google-sign-in-logo.png',
+                                width: 18,
+                                height: 18,
+                                fit: BoxFit.contain,
+                                excludeFromSemantics: true),
+                            const SizedBox(width: 10),
+                            const Flexible(
+                                child: Text('Continue with Google',
+                                    textAlign: TextAlign.center)),
                           ],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      _verifying
-                          ? 'Verify your email'
-                          : _isSignup
-                              ? 'Create your account'
-                              : 'Welcome back',
-                      style: Theme.of(context).textTheme.headlineLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _verifying
-                          ? 'Enter the 6-digit activation code from your inbox.'
-                          : _isSignup
-                              ? 'One real person, one private shared space.'
-                              : 'Sign in to check your pair or Discover deck.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 20),
-                    if (_error != null)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 14),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: c.danger.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: c.danger.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(_error!, style: TextStyle(color: c.danger, fontSize: 13, fontWeight: FontWeight.w600)),
-                      ),
-                    if (_info != null)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 14),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: c.tide.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: c.tide.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(_info!, style: TextStyle(color: c.tide, fontSize: 13, fontWeight: FontWeight.w600)),
-                      ),
-                    if (_verifying) ...[
-                      TextField(
-                        controller: _codeCtrl,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        decoration: const InputDecoration(labelText: '6-digit code', hintText: '123456', counterText: ''),
                       ),
                       const SizedBox(height: 12),
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                final msg = await ApiClient.resendVerification(_emailCtrl.text);
-                                if (mounted) setState(() => _info = msg);
-                              },
-                        child: const Text('Resend verification code'),
-                      ),
-                    ] else ...[
-                      if (_isSignup) ...[
-                        TextField(controller: _nameCtrl, decoration: field('First name')),
-                        const SizedBox(height: 12),
+                      _AuthPrimaryButton(
+                          label: 'Continue with email',
+                          icon: Icons.mail_outline_rounded,
+                          onPressed: _busy
+                              ? null
+                              : () => _changeStep(_AccessStep.email)),
+                      if (_busy) ...[
+                        const SizedBox(height: 10),
+                        const LinearProgressIndicator(
+                            semanticsLabel: 'Signing in'),
                       ],
-                      TextField(
-                        controller: _emailCtrl,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: field('Email'),
-                      ),
                       const SizedBox(height: 12),
-                      TextField(
-                        controller: _passCtrl,
-                        obscureText: _obscure,
-                        decoration: field(
-                          'Password',
-                          suffix: IconButton(
-                            tooltip: _obscure ? 'Show password' : 'Hide password',
-                            icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20, color: c.ink2),
-                            onPressed: () => setState(() => _obscure = !_obscure),
-                          ),
-                        ),
-                      ),
-                      if (_isSignup) ...[
-                        const SizedBox(height: 12),
-                        TextField(controller: _refCtrl, decoration: field('Invite code (optional)')),
-                      ] else ...[
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(onPressed: _forgotPassword, child: const Text('Forgot password?')),
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: 16),
-                    PairzeeGradientButton(
-                      label: _verifying ? 'Verify & Sign In' : (_isSignup ? 'Create account' : 'Sign in'),
-                      loading: _busy,
-                      onPressed: _submit,
-                    ),
-                    if (!_verifying && _googleClientId != null) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _googleAuth,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          side: BorderSide(color: c.edge),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        ),
-                        icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
-                        label: const Text('Continue with Google'),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(_isSignup ? 'Already have an account?' : 'New to Pairzee?', style: TextStyle(color: c.ink3, fontSize: 13)),
+                      if (_inviteOpen)
+                        TextField(
+                            controller: _invite,
+                            enabled: !_busy,
+                            maxLength: 40,
+                            textCapitalization: TextCapitalization.characters,
+                            decoration: const InputDecoration(
+                                labelText: 'Invite code (optional)',
+                                counterText: ''))
+                      else
                         TextButton(
-                          onPressed: () => setState(() {
-                            _verifying = false;
-                            _isSignup = !_isSignup;
-                            _error = null;
-                          }),
-                          child: Text(_isSignup ? 'Sign in' : 'Get started free'),
-                        ),
-                      ],
-                    ),
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _inviteOpen = true),
+                            child: const Text('Have an invite code?')),
+                    ] else if (_step == _AccessStep.email) ...[
+                      TextField(
+                        key: const ValueKey('sign-in-email'),
+                        controller: _email,
+                        enabled: !_busy,
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
+                        textInputAction: TextInputAction.go,
+                        onSubmitted: (_) => _sendCode(),
+                        decoration:
+                            const InputDecoration(labelText: 'Email address'),
+                      ),
+                      const SizedBox(height: 16),
+                      _AuthPrimaryButton(
+                          label: 'Send sign-in code',
+                          loading: _busy,
+                          onPressed: _sendCode),
+                    ] else ...[
+                      TextField(
+                        key: const ValueKey('sign-in-code'),
+                        controller: _code,
+                        enabled: !_busy,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly
+                        ],
+                        maxLength: 6,
+                        textInputAction: TextInputAction.go,
+                        onSubmitted: (_) => _verify(),
+                        decoration: const InputDecoration(
+                            labelText: 'Sign-in code', counterText: ''),
+                      ),
+                      const SizedBox(height: 16),
+                      _AuthPrimaryButton(
+                          label: 'Sign in', loading: _busy, onPressed: _verify),
+                      const SizedBox(height: 5),
+                      OverflowBar(
+                        alignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _changeStep(_AccessStep.email),
+                              child: const Text('Change email')),
+                          TextButton(
+                            onPressed:
+                                _busy || _resendSeconds > 0 ? null : _sendCode,
+                            child: Text(_resendSeconds > 0
+                                ? 'Resend in ${_resendSeconds}s'
+                                : 'Resend code'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -407,6 +390,53 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
+class _AuthPrimaryButton extends StatelessWidget {
+  const _AuthPrimaryButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.loading = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: c.brandGrad,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: TextButton(
+        onPressed: loading ? null : onPressed,
+        style: TextButton.styleFrom(
+          minimumSize: const Size.fromHeight(50),
+          foregroundColor: c.activePillInk,
+          disabledForegroundColor: c.activePillInk.withValues(alpha: .65),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        ),
+        child: loading
+            ? const PairzeeDotLoader(compact: true)
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 18),
+                    const SizedBox(width: 8)
+                  ],
+                  Flexible(child: Text(label, textAlign: TextAlign.center)),
+                ],
+              ),
+      ),
+    );
+  }
+}
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, required this.appState});
   final AppState appState;
@@ -435,7 +465,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void initState() {
     super.initState();
     final u = widget.appState.user!;
-    _nameCtrl = TextEditingController(text: u.name);
+    _nameCtrl = TextEditingController(text: u.name == 'New member' ? '' : u.name);
     _bioCtrl = TextEditingController(text: u.bio);
     _cityCtrl = TextEditingController(text: u.city);
     if (u.gender != null) _gender = u.gender!;
