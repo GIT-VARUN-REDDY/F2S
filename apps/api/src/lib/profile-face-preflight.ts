@@ -4,7 +4,7 @@ import { encode } from 'jpeg-js';
 import { cloudinary } from '../config/cloudinary';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
-import { verifyProfileFace } from './profile-face';
+import { verifyProfileFace, type FaceCheckStage } from './profile-face';
 import { checkProfileJpeg } from './profile-face-detector';
 import { verifyImageUpload } from './uploads';
 
@@ -33,6 +33,12 @@ export async function runPreflight(): Promise<void> {
   let uploaded = false;
   let uploadSettled = false;
   let stage = 'fixture';
+  let substage: FaceCheckStage | undefined;
+  let httpStatus: number | undefined;
+  const diagnose = (next: FaceCheckStage, status?: number) => {
+    substage = next;
+    httpStatus = status !== undefined && Number.isInteger(status) && status >= 300 && status <= 599 ? status : undefined;
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let expired = false;
   const deadline = new Promise<never>((_, reject) => {
@@ -59,11 +65,11 @@ export async function runPreflight(): Promise<void> {
     const { uploadVersion } = await verifyImageUpload(publicId, { timeout: TIMEOUT });
     expectActive();
     stage = 'positive';
-    await verifyProfileFace(publicId, uploadVersion);
+    await verifyProfileFace(publicId, uploadVersion, diagnose);
     expectActive();
     stage = 'negative';
     const blank = encode({ width: 192, height: 192, data: Buffer.alloc(192 ** 2 * 4, 180) }, 85).data;
-    if (await checkProfileJpeg(blank)) throw new Error('Negative control accepted');
+    if (await checkProfileJpeg(blank, diagnose)) throw new Error('Negative control accepted');
   };
 
   let failedAt: string | undefined;
@@ -94,7 +100,11 @@ export async function runPreflight(): Promise<void> {
     }
   }
   if (failedAt || cleanupFailed) {
-    logger.warn({ status: 'failed', stage: failedAt ?? 'cleanup', cleanup: cleanupFailed ? 'unconfirmed' : 'ok' },
+    logger.warn({
+      status: 'failed', stage: failedAt ?? 'cleanup', cleanup: cleanupFailed ? 'unconfirmed' : 'ok',
+      ...((failedAt === 'positive' || failedAt === 'negative' || failedAt === 'timeout') &&
+        substage ? { substage, ...(httpStatus !== undefined ? { httpStatus } : {}) } : {}),
+    },
       'Profile photo preflight');
   } else {
     logger.info({ status: 'passed', cleanup: 'ok' }, 'Profile photo preflight');

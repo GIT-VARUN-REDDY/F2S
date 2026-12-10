@@ -6,8 +6,14 @@ import { checkProfileJpeg } from './profile-face-detector';
 const MAX_JPEG_BYTES = 1_048_576;
 let checking = false;
 
+export type FaceCheckStage = 'concurrency' | 'version' | 'delivery-url' | 'delivery-connect' |
+  'delivery-http' | 'delivery-mime' | 'delivery-size' | 'delivery-body' | 'jpeg-decode' |
+  'jpeg-dimensions' | 'model-load' | 'model-inference' | 'face-criteria';
+type FaceCheckDiagnostic = (stage: FaceCheckStage, httpStatus?: number) => void;
+
 /** Read only an existing, versioned photo transformed to a small JPEG by our media host. */
-async function readPhoto(publicId: string, version: number): Promise<Uint8Array> {
+async function readPhoto(publicId: string, version: number, diagnostic?: FaceCheckDiagnostic): Promise<Uint8Array> {
+  diagnostic?.('delivery-url');
   const url = new URL(cloudinary.url(publicId, {
     secure: true,
     version,
@@ -17,13 +23,19 @@ async function readPhoto(publicId: string, version: number): Promise<Uint8Array>
   }));
   if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com' ||
       !url.pathname.startsWith(`/${env.CLOUDINARY_CLOUD_NAME}/image/upload/`)) throw new Error('Invalid media host');
+  diagnostic?.('delivery-connect');
   const response = await fetch(url, { signal: AbortSignal.timeout(6_500), redirect: 'error' });
-  if (!response.ok || !response.body || !/^image\/jpeg(?:;|$)/i.test(response.headers.get('content-type') ?? '') ||
-      Number(response.headers.get('content-length')) > MAX_JPEG_BYTES) {
+  const responseIssue = !response.ok ? 'delivery-http'
+    : !/^image\/jpeg(?:;|$)/i.test(response.headers.get('content-type') ?? '') ? 'delivery-mime'
+      : Number(response.headers.get('content-length')) > MAX_JPEG_BYTES ? 'delivery-size'
+        : !response.body ? 'delivery-body' : undefined;
+  if (responseIssue) {
+    diagnostic?.(responseIssue, responseIssue === 'delivery-http' ? response.status : undefined);
     await response.body?.cancel().catch(() => undefined);
     throw new Error('Unexpected media response');
   }
-  const reader = response.body.getReader();
+  diagnostic?.('delivery-body');
+  const reader = response.body!.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -31,7 +43,10 @@ async function readPhoto(publicId: string, version: number): Promise<Uint8Array>
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_JPEG_BYTES) throw new Error('Photo exceeds face check limit');
+      if (size > MAX_JPEG_BYTES) {
+        diagnostic?.('delivery-size');
+        throw new Error('Photo exceeds face check limit');
+      }
       chunks.push(value);
     }
     return Buffer.concat(chunks, size);
@@ -48,12 +63,16 @@ function unavailable() {
 export async function verifyProfileFace(
   publicId: string,
   version: number | undefined,
+  diagnostic?: FaceCheckDiagnostic,
 ): Promise<void> {
-  if (checking || typeof version !== 'number' || !Number.isSafeInteger(version) || version <= 0) throw unavailable();
+  diagnostic?.('concurrency');
+  if (checking) throw unavailable();
+  diagnostic?.('version');
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version <= 0) throw unavailable();
   checking = true;
   let pass: boolean;
   try {
-    pass = await checkProfileJpeg(await readPhoto(publicId, version));
+    pass = await checkProfileJpeg(await readPhoto(publicId, version, diagnostic), diagnostic);
   } catch {
     throw unavailable();
   } finally {

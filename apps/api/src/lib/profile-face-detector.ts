@@ -70,7 +70,10 @@ export function aSingleClearFace(boxes: readonly FaceBox[], width: number, heigh
 }
 
 /** YuNet face presence only. No identity, liveness, face embeddings, or similarity comparison. */
-export async function checkProfileJpeg(jpeg: Uint8Array): Promise<boolean> {
+type DetectorStage = 'jpeg-decode' | 'jpeg-dimensions' | 'model-load' | 'model-inference' | 'face-criteria';
+
+export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: DetectorStage) => void): Promise<boolean> {
+  diagnostic?.('jpeg-decode');
   const image = decode(jpeg, {
     useTArray: true,
     formatAsRGBA: false,
@@ -79,8 +82,11 @@ export async function checkProfileJpeg(jpeg: Uint8Array): Promise<boolean> {
     maxMemoryUsageInMB: 16,
   });
   const { width, height, data } = image;
+  diagnostic?.('jpeg-dimensions');
   if (width > SIZE || height > SIZE || Math.min(width, height) < 48) return false;
+  diagnostic?.('model-load');
   const [ort, session] = await loadDetector();
+  diagnostic?.('model-inference');
   const input = new Float32Array(PLANE * 3);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -116,6 +122,7 @@ export async function checkProfileJpeg(jpeg: Uint8Array): Promise<boolean> {
         boxes.push({ x: cx - w / 2, y: cy - h / 2, w, h, score });
       }
     }
+    diagnostic?.('face-criteria');
     return aSingleClearFace(boxes, width, height);
   } finally {
     for (const tensor of Object.values(outputs)) tensor.dispose();

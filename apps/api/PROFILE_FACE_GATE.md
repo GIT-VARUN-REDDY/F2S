@@ -56,7 +56,12 @@ named asset in `f2s/diagnostics`, validates Cloudinary metadata and the exact
 production signed JPEG/inference pipeline, and also checks a blank fixture
 locally. It performs no database writes and never accesses customer photos.
 Only that exact asset is removed, in a final cleanup step. Logs contain
-status and stage only, not URLs, cloud keys, raw photos, or SDK errors.
+status, fixed stage labels and, for failed delivery HTTP responses, the
+numeric HTTP status only. They never contain URLs, cloud keys, raw photos,
+or SDK errors. `delivery-*` identifies the signed JPEG fetch (not the
+upload); `jpeg-decode` or `jpeg-dimensions` identifies the delivered image;
+`model-load` and `model-inference` identify local detector infrastructure;
+`face-criteria` means inference ran but rejected the positive control.
 If a network timeout or service termination leaves cleanup unconfirmed,
 inspect only the `f2s/diagnostics/profile-face-preflight-*` diagnostic
 assets in Cloudinary, then rerun preflight; do not enable the gate on a
