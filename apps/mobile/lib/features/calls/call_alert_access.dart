@@ -277,7 +277,6 @@ class _PermissionBadge extends StatelessWidget {
           colors: [Color(0xFFFFE7F5), Color(0xFFD8C2FA)],
         ),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xBFFFFFFF)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(7),

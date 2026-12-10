@@ -250,7 +250,6 @@ class _Pill extends StatelessWidget {
     final colors = PairzeeColors.of(context);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(25),
-      side: BorderSide(color: colors.edgeStrong),
     );
     final accent =
         colors.isDark ? const Color(0xFFF8AFDE) : const Color(0xFF6D2D60);

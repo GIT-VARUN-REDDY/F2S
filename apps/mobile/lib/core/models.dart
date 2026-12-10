@@ -186,6 +186,7 @@ class UserMe {
     required this.hasPassword,
     required this.inviteCode,
     required this.verificationStatus,
+    this.profilePhotoRequired = false,
     this.dob,
     this.gender,
     this.lookingFor = const [],
@@ -209,6 +210,7 @@ class UserMe {
   final bool hasPassword;
   final String inviteCode;
   final String verificationStatus;
+  final bool profilePhotoRequired;
   final String? dob;
   final String? gender;
   final List<String> lookingFor;
@@ -236,6 +238,7 @@ class UserMe {
       hasPassword: j['hasPassword'] != false,
       inviteCode: (j['inviteCode'] as String?) ?? '',
       verificationStatus: (ver?['status'] as String?) ?? 'none',
+      profilePhotoRequired: j['profilePhotoRequired'] == true,
       dob: j['dob'] as String?,
       gender: j['gender'] as String?,
       lookingFor: (j['lookingFor'] as List?)?.map((e) => '$e').toList() ?? const [],
@@ -261,6 +264,7 @@ class UserMe {
         hasPassword: hasPassword,
         inviteCode: inviteCode,
         verificationStatus: verificationStatus,
+        profilePhotoRequired: profilePhotoRequired,
         dob: dob,
         gender: gender,
         lookingFor: lookingFor,
@@ -285,6 +289,7 @@ class UserMe {
         hasPassword: hasPassword,
         inviteCode: inviteCode,
         verificationStatus: verificationStatus,
+        profilePhotoRequired: profilePhotoRequired,
         dob: dob,
         gender: gender,
         lookingFor: lookingFor,
@@ -309,6 +314,7 @@ class UserMe {
         'hasPassword': hasPassword,
         'inviteCode': inviteCode,
         'verification': {'status': verificationStatus},
+        'profilePhotoRequired': profilePhotoRequired,
         'dob': dob,
         'gender': gender,
         'lookingFor': lookingFor,

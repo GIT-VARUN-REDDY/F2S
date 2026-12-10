@@ -195,7 +195,7 @@ void main() {
             'senderId': sender,
             'kind': 'text',
             'text': text,
-            'createdAt': '2026-12-10T13:10:00Z',
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
             if (reply != null) 'replyToId': reply,
           });
       final chat = ChatSheet(

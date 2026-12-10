@@ -12,6 +12,7 @@ import 'features/notifications/notifications_sheet.dart';
 import 'features/pair/pair_space_screen.dart';
 import 'features/pair/partner_activity_notch.dart';
 import 'features/pair/watch_tab.dart';
+import 'features/profile/profile_photo_gate.dart';
 import 'features/profile/profile_screen.dart';
 import 'theme/pairzee_theme.dart';
 
@@ -230,6 +231,11 @@ class _RootGateState extends State<_RootGate> {
             key: const ValueKey('onboard'),
             child: OnboardingScreen(appState: widget.appState),
           );
+        } else if (u.profilePhotoRequired) {
+          screen = ProfilePhotoGate(
+            key: ValueKey(('photo-repair', u.id)),
+            appState: widget.appState,
+          );
         } else {
           if (widget.appState.pushNotificationsRequested) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -364,7 +370,6 @@ class _MainShellState extends State<_MainShell> {
                         surfaceTintColor: Colors.transparent,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(22),
-                          side: BorderSide(color: c.edge, width: 1.1),
                         ),
                         onSelected: (v) async {
                           if (v == 'dnd') {
@@ -587,11 +592,6 @@ class _RoseglassNavigation extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(28),
                         gradient: c.activePillGrad,
-                        border: Border.all(
-                          color: c.isDark
-                              ? const Color(0x33FFFFFF)
-                              : const Color(0xAAFFFFFF),
-                        ),
                       ),
                     ),
                   ),

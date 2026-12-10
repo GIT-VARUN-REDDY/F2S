@@ -156,7 +156,7 @@ void main() {
       'senderId': 'partner',
       'kind': 'text',
       'text': 'Hey',
-      'createdAt': '2026-12-04T12:00:00Z',
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
     }));
     final semantics = tester.ensureSemantics();
     await capture('08b-pair-space-unread');

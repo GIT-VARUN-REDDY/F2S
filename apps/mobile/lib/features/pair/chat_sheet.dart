@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/api_client.dart';
+import '../../core/activity_retention.dart';
 import '../../core/app_state.dart';
 import '../../core/media_decode.dart';
 import '../../core/models.dart';
@@ -208,7 +209,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
   ChatMessageDto? _replyTo;
   StreamSubscription? _s1, _s2, _s3, _s4, _s5;
   StreamSubscription<Map<String, dynamic>>? _readSubscription;
-  Timer? _readTimer;
+  Timer? _readTimer, _historyTimer;
   String? _lastVisibleRead;
   static const _readableKinds = {'text', 'sticker', 'gif', 'image', 'voice'};
   late final ChatTypingActivity _typing = ChatTypingActivity(
@@ -235,6 +236,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appForeground = state == AppLifecycleState.resumed;
     if (_appForeground) {
+      _trimExpiredHistory();
       _markRead();
     } else {
       _typing.reset();
@@ -267,8 +269,29 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     }
   }
 
+  void _trimExpiredHistory() {
+    if (!mounted || !_samePair) return;
+    final now = DateTime.now();
+    final expiredIds = _messages
+        .where((m) => isExpiredPairzeeActivity(m.createdAt, now: now))
+        .map((m) => m.id).toSet();
+    if (expiredIds.isEmpty) return;
+    final stopAudio = expiredIds.contains(_playingId);
+    setState(() {
+      _messages.removeWhere((m) => expiredIds.contains(m.id));
+      _messageAnchors.removeWhere((id, _) => expiredIds.contains(id));
+      if (expiredIds.contains(_replyTo?.id)) _replyTo = null;
+      if (stopAudio) _playingId = null;
+    });
+    if (stopAudio) unawaited(_player.stop());
+    widget.appState.pruneExpiredActivity(now: now);
+  }
+
   void _putMessage(ChatMessageDto m) {
-    if (!_samePair || m.pairId != _pairAtOpen) return;
+    if (!_samePair || m.pairId != _pairAtOpen ||
+        isExpiredPairzeeActivity(m.createdAt)) {
+      return;
+    }
     final idx = _messages.indexWhere((x) => x.id == m.id ||
         (m.clientId != null && x.clientId == m.clientId && x.senderId == m.senderId));
     if (idx >= 0) {
@@ -291,6 +314,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     _userAtOpen = widget.appState.user?.id;
     _connected = widget.appState.socketConnected;
     _messages.addAll(widget.appState.recentChat);
+    _historyTimer = Timer.periodic(const Duration(minutes: 1), (_) => _trimExpiredHistory());
     _voice = ChatVoiceRecorder(
       canUse: () => mounted && _samePair && !_sending && _failedSend == null,
       send: _sendVoice,
@@ -378,6 +402,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _scroll.removeListener(_markRead);
     _readTimer?.cancel();
+    _historyTimer?.cancel();
     _readSubscription?.cancel();
     widget.appState.removeListener(_connectionChanged);
     _s1?.cancel();
@@ -859,7 +884,12 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                 ],
                   ),
               ),
-              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Text('Messages expire after 24 hours.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall),
+              ),
               if (_failedSend case final failed?)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),

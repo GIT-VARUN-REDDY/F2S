@@ -73,6 +73,16 @@ class PairzeeColors {
             : const [Color(0xFFF4BEDE), Color(0xFFCDB9FA)],
       );
 
+  /// A softly lit, low-contrast base for secondary controls without a stroke.
+  LinearGradient get quietGlassGrad => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isDark
+            ? const [Color(0xFF51385A), Color(0xFF30263D), Color(0xFF3C2B50)]
+            : const [Color(0xFFFFFBFD), Color(0xFFF7E5F0), Color(0xFFEDE2FA)],
+        stops: const [0, .56, 1],
+      );
+
   Color get activePillInk => isDark ? ink : const Color(0xFF43264F);
 
   static const dark = PairzeeColors(
@@ -206,7 +216,9 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       selectedColor: c.isDark
           ? c.ember.withValues(alpha: 0.16)
           : c.activePillGrad.colors.first,
-      side: BorderSide(color: c.edge),
+      side: BorderSide.none,
+      backgroundColor: c.quietGlassGrad.colors[1],
+      disabledColor: c.glass,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
     ),
     filledButtonTheme: c.isDark
@@ -233,20 +245,34 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
               ),
             ),
           ),
+    iconButtonTheme: const IconButtonThemeData(
+      style: ButtonStyle(side: WidgetStatePropertyAll(BorderSide.none)),
+    ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: c.ink,
+        disabledForegroundColor: c.ink4,
         backgroundColor: c.glass2,
-        side: BorderSide(color: c.edge, width: 1.0),
+        side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         textStyle: bodyTheme.labelLarge?.copyWith(
           fontWeight: FontWeight.w600,
           fontSize: 14,
         ),
+      ).copyWith(
+        backgroundBuilder: (context, states, child) => Ink(
+          decoration: BoxDecoration(
+            color: states.contains(WidgetState.disabled) ? c.glass : null,
+            gradient: states.contains(WidgetState.disabled) ? null : c.quietGlassGrad,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: child,
+        ),
       ),
     ),
     switchTheme: SwitchThemeData(
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       thumbColor: WidgetStateProperty.resolveWith(
         (states) =>
             states.contains(WidgetState.selected) ? Colors.white : c.ink3,
@@ -283,7 +309,6 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       shadowColor: c.isDark ? const Color(0xC7020110) : const Color(0x40261E78),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: c.edge, width: 1.1),
       ),
       textStyle: TextStyle(
         color: c.ink,
@@ -296,7 +321,6 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(26),
-        side: BorderSide(color: c.edge, width: 1.1),
       ),
     ),
     dividerTheme: DividerThemeData(
@@ -575,10 +599,6 @@ class PairzeeGradientButton extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: c.brandGrad,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65),
-                width: 1.0,
-              ),
               boxShadow: [
                 BoxShadow(
                   color: c.isDark
@@ -646,24 +666,7 @@ class PairzeeChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          gradient: selected
-              ? c.brandGrad
-              : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: c.isDark
-                      ? [
-                          Colors.white.withValues(alpha: 0.14),
-                          Colors.white.withValues(alpha: 0.04),
-                        ]
-                      : [Colors.white, Colors.white],
-                ),
-          border: Border.all(
-            color: selected
-                ? Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65)
-                : c.edge,
-            width: 1.0,
-          ),
+          gradient: selected ? c.brandGrad : c.quietGlassGrad,
           boxShadow: [
             if (selected)
               BoxShadow(

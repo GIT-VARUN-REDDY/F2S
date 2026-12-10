@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
@@ -659,7 +658,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       if (p.city.isNotEmpty) p.city,
       if (p.distanceKm != null)
         '${p.distanceKm! < 1 ? 'under 1' : p.distanceKm!.round()} km away',
-    ].join(' · ');
+    ];
 
     return LayoutBuilder(
       builder: (context, constraints) => LiquidGlassCard(
@@ -671,9 +670,21 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             fit: StackFit.expand,
             children: [
               if (p.photos.isNotEmpty)
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF2F233D), Color(0xFF171322)],
+                    ),
+                  ),
+                ),
+              if (p.photos.isNotEmpty)
                 Image.network(
                   front ? p.photos[idx].url : p.photos[idx].thumb,
-                  fit: BoxFit.cover,
+                  // Keep the uploaded composition intact at all card sizes.
+                  // The neutral backing fills any aspect-ratio mismatch.
+                  fit: BoxFit.contain,
                   cacheWidth: mediaDecodeWidth(context, constraints.maxWidth),
                   excludeFromSemantics: true,
                   errorBuilder: (_, __, ___) => _portraitPlaceholder(p, c),
@@ -733,26 +744,20 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     if (p.isOnline)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 11, vertical: 5),
-                        decoration: BoxDecoration(
-                            color: const Color(0x8C080618),
-                            borderRadius: BorderRadius.circular(99)),
+                      _PhotoInfoPill(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                    shape: BoxShape.circle, color: c.ok)),
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: c.ok,
+                              ),
+                            ),
                             const SizedBox(width: 6),
-                            const Text('Online',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700)),
+                            const Text('Online'),
                           ],
                         ),
                       )
@@ -812,140 +817,71 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   ),
                 ),
               Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
+                left: 14,
+                right: 14,
+                bottom: 13,
+                child: ConstrainedBox(
                   constraints:
-                      BoxConstraints(maxHeight: constraints.maxHeight * .74),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                  decoration: BoxDecoration(
-                    border: Border(
-                        top: BorderSide(
-                            color: Colors.white
-                                .withValues(alpha: c.isDark ? .22 : .86))),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: c.isDark
-                          ? const [Color(0xF02C2035), Color(0xFA130F20)]
-                          : const [Color(0xFAFFFAFD), Color(0xF9F5E8F4)],
-                    ),
-                  ),
+                      BoxConstraints(maxHeight: constraints.maxHeight * .52),
                   child: SingleChildScrollView(
-                    physics:
-                        front ? null : const NeverScrollableScrollPhysics(),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    primary: false,
+                    physics: front
+                        ? const ClampingScrollPhysics()
+                        : const NeverScrollableScrollPhysics(),
+                    // No full-width scrim: every field owns only its glass pill.
+                    child: Wrap(
+                      key: const ValueKey('discover-photo-info'),
+                      spacing: 6,
+                      runSpacing: 5,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      '${p.name}${p.age != null ? ', ${p.age}' : ''}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                        _PhotoInfoPill(
+                          featured: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '${p.name}${p.age != null ? ', ${p.age}' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
                                   ),
-                                  if (p.verified) ...[
-                                    const SizedBox(width: 6),
-                                    Icon(Icons.verified_rounded,
-                                        color: c.ember, size: 20),
-                                  ],
-                                ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            _MatchRing(value: p.compat),
-                          ],
-                        ),
-                        if (metaParts.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(metaParts,
-                                style: TextStyle(color: c.ink2, fontSize: 13)),
+                              if (p.verified) ...[
+                                const SizedBox(width: 5),
+                                const Icon(Icons.verified_rounded,
+                                    semanticLabel: 'Verified',
+                                    color: Color(0xFFFFBFE9),
+                                    size: 17),
+                              ],
+                            ],
                           ),
+                        ),
+                        _PhotoInfoPill(
+                          child: Text('Match ${p.compat}/100',
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        for (final label in metaParts)
+                          _PhotoInfoPill(child: Text(label)),
                         if (mood != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                  color: c.isDark ? Colors.white12 : c.glass2,
-                                  borderRadius: BorderRadius.circular(99)),
-                              child: Text('${mood.emoji} ${mood.label}',
-                                  style: TextStyle(
-                                      color:
-                                          c.isDark ? Colors.white : c.onAccent,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600)),
-                            ),
+                          _PhotoInfoPill(
+                            child: Text('${mood.emoji} ${mood.label}'),
                           ),
-                        if (p.bio.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(p.bio,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: c.isDark ? Colors.white : c.onAccent,
-                                  fontSize: 14)),
-                        ],
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: orderedInterests.take(4).map((id) {
-                            final meta =
-                                kInterests.where((i) => i.id == id).firstOrNull;
-                            return Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(99),
-                                color: c.isDark
-                                    ? Colors.white.withValues(alpha: 0.16)
-                                    : c.glass2,
-                                border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.28),
-                                    width: 1.0),
-                              ),
-                              child: Text(
-                                meta != null
-                                    ? '${meta.emoji} ${meta.label}'
-                                    : id,
-                                style: TextStyle(
-                                    color: c.isDark ? Colors.white : c.onAccent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600),
-                              ),
-                            );
-                          }).toList(),
-                        ),
+                        for (final id in orderedInterests.take(4))
+                          _PhotoInfoPill(child: Text(_discoverInterestLabel(id))),
+                        if (p.bio.isNotEmpty)
+                          _PhotoInfoPill(
+                            child: Text(p.bio,
+                                maxLines: 2, overflow: TextOverflow.ellipsis),
+                          ),
                         if (p.relation == 'received')
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                  color: c.isDark
-                                      ? c.ember.withValues(alpha: 0.35)
-                                      : c.glass2,
-                                  borderRadius: BorderRadius.circular(99)),
-                              child: Text('🔔 ${p.name} wants to pair with you',
-                                  style: TextStyle(
-                                      color:
-                                          c.isDark ? Colors.white : c.onAccent,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700)),
-                            ),
+                          _PhotoInfoPill(
+                            child: Text('🔔 ${p.name} wants to pair with you',
+                                maxLines: 2, overflow: TextOverflow.ellipsis),
                           ),
                       ],
                     ),
@@ -1374,68 +1310,44 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   }
 }
 
-class _MatchRing extends StatelessWidget {
-  const _MatchRing({required this.value});
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: CustomPaint(
-        painter:
-            _MatchRingPainter(value: value, color: c.ember, dark: c.isDark),
-        child: Center(
-          child: Text('$value',
-              style: TextStyle(
-                  color: c.isDark ? Colors.white : c.ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800)),
-        ),
-      ),
-    );
-  }
+String _discoverInterestLabel(String id) {
+  final interest = kInterests.where((item) => item.id == id).firstOrNull;
+  return interest == null ? id : '${interest.emoji} ${interest.label}';
 }
 
-class _MatchRingPainter extends CustomPainter {
-  const _MatchRingPainter(
-      {required this.value, required this.color, required this.dark});
-  final int value;
-  final Color color;
-  final bool dark;
+class _PhotoInfoPill extends StatelessWidget {
+  const _PhotoInfoPill({required this.child, this.featured = false});
+
+  final Widget child;
+  final bool featured;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final r = size.width / 2 - 3;
-    canvas.drawCircle(center, r,
-        Paint()..color = dark ? const Color(0x88080618) : Colors.white);
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
-        ..color = dark ? Colors.white24 : const Color(0xFFDCCDDD),
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: r),
-      -math.pi / 2,
-      (value.clamp(0, 100) / 100.0) * math.pi * 2,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
-        ..strokeCap = StrokeCap.round
-        ..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_MatchRingPainter old) =>
-      old.value != value || old.color != color || old.dark != dark;
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            // Transparent over the image but dark enough even over white.
+            colors: featured
+                ? const [Color(0xBD332339), Color(0xCC17101D)]
+                : const [Color(0xB2221B2B), Color(0xAE17101D)],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: featured ? 11 : 9, vertical: featured ? 6 : 5),
+          child: DefaultTextStyle(
+            style: Theme.of(context).textTheme.labelMedium!.copyWith(
+              color: Colors.white,
+              fontSize: 12,
+              height: 1.15,
+              fontWeight: FontWeight.w600,
+            ),
+            child: child,
+          ),
+        ),
+      );
 }
 
 class _HeartAction extends StatelessWidget {
@@ -1454,7 +1366,6 @@ class _HeartAction extends StatelessWidget {
         minimumSize: const Size(52, 52),
         backgroundColor: active ? c.ember.withValues(alpha: .18) : c.glass2,
         foregroundColor: active ? c.ember : c.ink2,
-        side: BorderSide(color: active ? c.ember : c.edgeStrong),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       icon: const Icon(Icons.favorite_border_rounded, size: 22),

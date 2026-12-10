@@ -109,9 +109,6 @@ class PairActivityTabs extends StatelessWidget {
                         decoration: BoxDecoration(
                           gradient: c.brandGrad,
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: .69),
-                          ),
                           boxShadow: [
                             BoxShadow(
                               color: c.cross.withValues(

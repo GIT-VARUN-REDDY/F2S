@@ -13,7 +13,7 @@ void main() {
           'senderId': 'sender',
           'kind': 'text',
           'text': 'Test',
-          'createdAt': '2026-12-03T00:00:00Z',
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
         });
 
     state.user = account('a', 'pair-a');

@@ -303,7 +303,6 @@ class _MoodOrbState extends State<MoodOrb> with SingleTickerProviderStateMixin {
           decoration: BoxDecoration(
             color: theme.base.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: theme.base.withValues(alpha: 0.3)),
           ),
           child: Text(
             theme.caption,

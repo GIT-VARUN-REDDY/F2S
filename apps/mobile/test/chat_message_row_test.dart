@@ -16,7 +16,7 @@ ChatMessageDto message(String id, {
   String? readAt,
 }) => ChatMessageDto(
   id: id, senderId: sender, pairId: pair, readAt: readAt,
-  kind: 'text', text: 'A chat message', createdAt: now,
+  kind: 'text', text: 'A chat message', createdAt: DateTime.now().toUtc().toIso8601String(),
 );
 
 void main() {

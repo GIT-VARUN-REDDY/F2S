@@ -14,7 +14,7 @@ void main() {
           'senderId': senderId,
           'kind': 'text',
           'text': 'Test',
-          'createdAt': '2026-12-04T00:00:00Z',
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
         });
 
     state.receiveChatMessage(message('ours', senderId: 'me'));

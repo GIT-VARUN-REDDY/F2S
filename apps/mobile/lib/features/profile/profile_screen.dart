@@ -469,7 +469,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               decoration: BoxDecoration(
                                 color: c.glass2,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: c.edgeStrong),
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.all(4),
@@ -773,9 +772,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           decoration: BoxDecoration(
                                             borderRadius: BorderRadius.circular(
                                               14,
-                                            ),
-                                            border: Border.all(
-                                              color: c.edgeStrong,
                                             ),
                                             color: c.glass2,
                                           ),
@@ -1192,9 +1188,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: c.danger,
-                                  side: BorderSide(
-                                    color: c.danger.withValues(alpha: 0.5),
-                                  ),
                                 ),
                                 onPressed: _openDeleteDialog,
                                 icon: const Icon(Icons.delete_forever_rounded),

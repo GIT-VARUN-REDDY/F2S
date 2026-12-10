@@ -218,11 +218,6 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: radius,
-            border: Border.all(
-              color: showRemote || colors.isDark
-                  ? const Color(0x65F0D3FF)
-                  : const Color(0xFFF8EAF9),
-            ),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -735,20 +730,6 @@ class _CallVideoStageState extends State<_CallVideoStage> {
                     ),
                   ),
                 ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: _CallHudFade(
-                    visible: widget.controlsVisible,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: radius,
-                        border:
-                            large ? null : Border.all(color: Colors.white70),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
               // Keep the texture's ancestor structure identical in both
               // layouts; the tap surface alone is activated for the preview.
               if (swap != null)
@@ -827,7 +808,27 @@ class _CallVideoStageState extends State<_CallVideoStage> {
             duration:
                 !large && _dragPosition != null ? Duration.zero : duration,
             curve: Curves.easeInOutCubic,
-            child: ClipRRect(borderRadius: radius, child: contents),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (!large)
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black38, blurRadius: 9, offset: Offset(0, 3)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ClipRRect(
+                  key: const ValueKey('call-video-texture-clip'),
+                  borderRadius: radius,
+                  child: contents,
+                ),
+              ],
+            ),
           );
         }
 
@@ -1133,21 +1134,6 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                                 color: renderVideo ? Colors.white : c.ink2,
                               ),
                             ),
-                          if (!renderVideo)
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: shape,
-                                    border: Border.all(
-                                      color: c.isDark
-                                          ? const Color(0x60EFD9FA)
-                                          : const Color(0xFFFDF0FB),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                           Positioned.fill(
                             child: Tooltip(
                               message: openLabel,
@@ -1178,7 +1164,6 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(24),
                         color: nearDropTarget ? c.activePillInk : c.glassSolid,
-                        border: Border.all(color: c.edgeStrong),
                       ),
                       child: Text(
                         nearDropTarget
@@ -1251,7 +1236,6 @@ class _CallAction extends StatelessWidget {
                 key: ValueKey('call-action-fill-$label'),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white38),
                   gradient: onPressed == null
                       ? null
                       : LinearGradient(

@@ -7,7 +7,7 @@ import '../../core/models.dart';
 import '../../theme/pairzee_artwork.dart';
 import '../../theme/pairzee_theme.dart';
 import '../growth/same_brain_card.dart';
-import '../notifications/notifications_sheet.dart';
+import 'pending_pair_requests.dart';
 import '../profile/mood_orb.dart';
 import 'chat_sheet.dart';
 import 'games_hub.dart';
@@ -225,7 +225,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 Text('Your Pair Space is locked', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: 8),
                 Text(
-                  'Meet someone in Discover or accept a pair request from your notification bell to unlock your shared space.',
+                  'Meet someone in Discover or accept a pair request to unlock your shared space.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: c.ink2),
                 ),
@@ -243,14 +243,12 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 ),
                 const SizedBox(height: 16),
                 PairzeeGradientButton(label: 'Find your pair', onPressed: () => widget.appState.setTab(0)),
-                if (widget.appState.notifications.any((n) => n.type == 'pair_request')) ...[
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: () => showNotificationsSheet(context, widget.appState),
-                    icon: const Icon(Icons.notifications_active_outlined, size: 18),
-                    label: const Text('View incoming pair requests'),
-                  ),
-                ],
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => showPendingPairRequests(context, widget.appState),
+                  icon: const Icon(Icons.inbox_outlined, size: 18),
+                  label: const Text('View incoming pair requests'),
+                ),
               ],
             ),
           ),
@@ -473,7 +471,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                                     child: Container(
                                       margin: const EdgeInsets.only(right: 6),
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                      decoration: BoxDecoration(color: c.glass2, borderRadius: BorderRadius.circular(99), border: Border.all(color: c.edge)),
+                                      decoration: BoxDecoration(gradient: c.quietGlassGrad, borderRadius: BorderRadius.circular(99)),
                                       child: Text(e, style: const TextStyle(fontSize: 15)),
                                     ),
                                   ),

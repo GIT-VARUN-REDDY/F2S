@@ -312,7 +312,6 @@ class _AuthScreenState extends State<AuthScreen> {
                           backgroundColor: Colors.white,
                           foregroundColor: const Color(0xFF1F1F1F),
                           minimumSize: const Size.fromHeight(50),
-                          side: const BorderSide(color: Color(0xFF747775)),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
                           ),
@@ -644,7 +643,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (_photos.isEmpty) {
       setState(() {
         _step = 1;
-        _error = 'Add at least 1 photo to continue.';
+        _error = 'Add a clear photo of yourself to continue.';
       });
       return;
     }
@@ -678,8 +677,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       widget.appState.needsDiscoverTutorial = true;
       widget.appState.setUser(updated);
       await widget.appState.refreshSession();
-    } catch (e) {
-      setState(() => _error = e.toString());
+    } on ApiError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (error.code == 'PROFILE_PHOTO_NO_CLEAR_FACE' ||
+            error.code == 'PROFILE_PHOTO_REQUIRED') {
+          _step = 1;
+          _error = 'Replace your first photo with a well-lit photo of just you.';
+        } else if (error.code == 'PROFILE_PHOTO_CHECK_UNAVAILABLE') {
+          _error = 'The photo check is temporarily unavailable. Try again shortly.';
+        } else {
+          _error = error.message;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Couldn’t save your profile. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -765,7 +777,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             Text(
                               [
                                 'Tell us how to introduce you.',
-                                'Put a face to your name. Your first photo is the one people see first.',
+                                'Use a recent photo of yourself with one clear face. Your first photo is the one people see.',
                                 'A few details make it easier to start a real conversation.',
                                 'Choose what you share and how new people can find you.',
                               ][_step],
@@ -918,7 +930,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           borderRadius: BorderRadius.circular(
                                             16,
                                           ),
-                                          border: Border.all(color: c.edge),
                                           color: c.glass2,
                                         ),
                                         child: const Column(

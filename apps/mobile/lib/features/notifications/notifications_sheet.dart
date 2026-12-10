@@ -232,7 +232,6 @@ Future<void> showNotificationsSheet(
                             : const LinearGradient(
                                 colors: [Color(0xFFFBE0F1), Color(0xFFDBC8FB)],
                               ),
-                        border: Border.all(color: c.edge),
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: Padding(
@@ -251,6 +250,11 @@ Future<void> showNotificationsSheet(
                         ),
                       ),
                     ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 2),
+                    child: Text('Notifications expire after 24 hours.',
+                        style: Theme.of(ctx).textTheme.bodySmall),
                   ),
                   const SizedBox(height: 6),
                   _AlertSettings(key: ValueKey(accountId)),
@@ -351,12 +355,6 @@ Future<void> showNotificationsSheet(
                                 };
                                 final shape = RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(20),
-                                  side: BorderSide(
-                                      color: focused
-                                          ? c.cross
-                                          : n.isUnread
-                                              ? c.edgeStrong
-                                              : c.edge),
                                 );
                                 return Material(
                                   color: c.bg2,
@@ -442,9 +440,6 @@ Future<void> showNotificationsSheet(
                                                           Color(0xFFD8C2FA)
                                                         ],
                                                       ),
-                                                      border: Border.all(
-                                                          color: const Color(
-                                                              0xBFFFFFFF)),
                                                     ),
                                                     child: Icon(symbol,
                                                         size: 18,
@@ -622,10 +617,8 @@ class _AlertSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: c.edge),
     );
     return LiquidGlassCard(
       radius: 16,

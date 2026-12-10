@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'push_intent.dart';
+import 'activity_retention.dart';
 import 'api_client.dart';
 import 'push_registration.dart';
 import 'native_call_bridge.dart';
@@ -245,6 +246,7 @@ class PushService {
       channelDescription: channel.description,
       importance: channel.importance,
       priority: Priority.high,
+      timeoutAfter: pairzeeActivityRetention.inMilliseconds,
       // The OS respects the user's lock-screen notification settings.
       visibility: channel.id == 'messages' ? NotificationVisibility.private : null,
     );

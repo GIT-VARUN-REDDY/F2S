@@ -345,6 +345,11 @@ class ApiClient {
     return UserMe.fromJson(res['user'] as Map<String, dynamic>);
   }
 
+  static Future<UserMe> repairMainProfilePhoto(String publicId) async {
+    final res = await _patch('/profile/main-photo', {'publicId': publicId});
+    return UserMe.fromJson(res['user'] as Map<String, dynamic>);
+  }
+
   static Future<UserMe> setMood(String? mood) async {
     final res = await _patch('/profile/mood', {'mood': mood});
     return UserMe.fromJson(res['user'] as Map<String, dynamic>);

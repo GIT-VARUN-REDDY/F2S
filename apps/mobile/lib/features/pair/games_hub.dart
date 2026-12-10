@@ -259,8 +259,7 @@ class _GamesHubState extends State<GamesHub> {
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(99),
-                    color: c.glass2,
-                    border: Border.all(color: c.edge),
+                    gradient: c.quietGlassGrad,
                   ),
                   child: Text(statusLabel, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: c.isDark ? (over ? c.ok : c.tide) : c.ink), maxLines: 2, overflow: TextOverflow.ellipsis),
                 )),

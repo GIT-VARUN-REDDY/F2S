@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'activity_retention.dart';
 import 'api_client.dart';
 import 'config.dart';
 import 'models.dart';
@@ -89,6 +90,7 @@ class AppState extends ChangeNotifier {
     unawaited(ApiClient.recordActivity(currentRouteLabel).catchError((_) {}));
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (user == null) return;
+      pruneExpiredActivity();
       unawaited(ApiClient.recordActivity(currentRouteLabel).catchError((_) {}));
       if (socket != null && socketConnected) {
         socket!.emit('presence:ping');
@@ -99,6 +101,25 @@ class AppState extends ChangeNotifier {
   // Live incoming signals exposed as broadcast streams so active widgets react immediately.
   // Local session cache only; no chat is written to preferences or disk.
   final _recentChat = <String, ChatMessageDto>{};
+  final _unreadChatDates = <String, String>{};
+
+  void pruneExpiredActivity({DateTime? now}) {
+    final clock = now ?? DateTime.now();
+    bool expired(String timestamp) => isExpiredPairzeeActivity(timestamp, now: clock);
+    _recentChat.removeWhere((_, message) => expired(message.createdAt));
+    final expiredUnreadCount = _unreadChatDates.length;
+    _unreadChatDates.removeWhere((_, createdAt) => expired(createdAt));
+    final expiredUnread = expiredUnreadCount - _unreadChatDates.length;
+    final staleNotifications = notifications.where((row) => expired(row.createdAt)).toList();
+    if (staleNotifications.isEmpty && expiredUnread == 0) return;
+    if (staleNotifications.isNotEmpty) {
+      notifications = notifications.where((row) => !expired(row.createdAt)).toList();
+      unreadNotifs = (unreadNotifs - staleNotifications.where((n) => n.isUnread).length)
+          .clamp(0, unreadNotifs);
+    }
+    unreadChat = (unreadChat - expiredUnread).clamp(0, unreadChat);
+    notifyListeners();
+  }
   (String, String)? _recentChatScope;
   String? _chatSeenThrough;
 
@@ -110,19 +131,24 @@ class AppState extends ChangeNotifier {
       _recentChatScope = scope;
       _chatSeenThrough = null;
       _recentChat.clear();
+      _unreadChatDates.clear();
       unreadChat = 0;
     }
   }
 
   List<ChatMessageDto> get recentChat {
     _scopeChat();
+    _recentChat.removeWhere((_, message) => isExpiredPairzeeActivity(message.createdAt));
     final list = _recentChat.values.toList()..sort((a, b) => a.id.compareTo(b.id));
     return list;
   }
 
   void rememberChat(ChatMessageDto message) {
     _scopeChat();
-    if (_recentChatScope?.$2 != message.pairId) return;
+    if (_recentChatScope?.$2 != message.pairId ||
+        isExpiredPairzeeActivity(message.createdAt)) {
+      return;
+    }
     _recentChat[message.id] = message;
     if (_recentChat.length > 200) _recentChat.remove(_recentChat.keys.first);
   }
@@ -131,14 +157,19 @@ class AppState extends ChangeNotifier {
   void receiveChatMessage(ChatMessageDto message) {
     _scopeChat();
     final scope = _recentChatScope;
-    if (scope == null || scope.$2 != message.pairId) return;
-    final alreadyReceived = _recentChat.containsKey(message.id);
+    if (scope == null || scope.$2 != message.pairId ||
+        isExpiredPairzeeActivity(message.createdAt)) {
+      return;
+    }
+    final alreadyReceived = _recentChat.containsKey(message.id) ||
+        _unreadChatDates.containsKey(message.id);
     rememberChat(message);
     _chatMsgCtrl.add(message);
     if (!alreadyReceived &&
         !chatSheetOpen &&
         message.senderId != null &&
         message.senderId != scope.$1) {
+      _unreadChatDates[message.id] = message.createdAt;
       unreadChat += 1;
       notifyListeners();
     }
@@ -233,6 +264,7 @@ class AppState extends ChangeNotifier {
     _chatSeenThrough = null;
     _recentChatScope = null;
     _recentChat.clear();
+    _unreadChatDates.clear();
   }
 
   final _chatMsgCtrl = StreamController<ChatMessageDto>.broadcast();
@@ -368,6 +400,10 @@ class AppState extends ChangeNotifier {
         unawaited(SharedPreferences.getInstance()
             .then((prefs) => prefs.setString(_cachedUserKey, jsonEncode(me.toCacheJson())))
             .then<void>((_) {}, onError: (Object _) {}));
+        if (me.onboarded && me.profilePhotoRequired) {
+          _clearPushRoute();
+          return;
+        }
         unawaited(_syncPushForCurrentAccount());
         if (me.pairId != null && activeTab == 0) activeTab = 1;
         // Socket setup is independent of REST lists; do not make calls or
@@ -418,6 +454,33 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> onResume() async {
+    pruneExpiredActivity();
+    final account = user;
+    if (account?.onboarded == true && !recoveringSession && ApiClient.hasSession) {
+      final generation = _socketGeneration;
+      try {
+        final fresh = await _loadCurrentUser();
+        if (fresh?.id == account!.id && user?.id == account.id &&
+            generation == _socketGeneration &&
+            fresh!.profilePhotoRequired != user!.profilePhotoRequired) {
+          if (fresh.profilePhotoRequired) {
+            _clearPushRoute();
+            disconnectSocket();
+            _resetChatCache();
+            chatSheetOpen = false;
+            notifications = const [];
+            unreadNotifs = 0;
+            unreadChat = 0;
+            pair = null;
+          }
+          setUser(fresh);
+          if (!fresh.profilePhotoRequired) await refreshSession();
+        }
+      } catch (_) {
+        // An offline resume should leave the last known access state intact.
+      }
+    }
+    if (user?.profilePhotoRequired == true) return;
     await Future.wait([_syncPushForCurrentAccount(), refreshPairSpace()]);
   }
 
@@ -455,7 +518,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> refreshPairSpace() {
     final account = user;
-    if (account == null || !account.onboarded || recoveringSession) {
+    if (account == null || !account.onboarded ||
+        account.profilePhotoRequired || recoveringSession) {
       return Future.value();
     }
     final scope = (account.id, _socketGeneration);
@@ -566,8 +630,13 @@ class AppState extends ChangeNotifier {
     try {
       final res = await _loadCurrentNotifications();
       if (!current()) return;
-      notifications = res.items;
-      unreadNotifs = res.unread;
+      final now = DateTime.now();
+      bool expired(NotificationDto row) =>
+          isExpiredPairzeeActivity(row.createdAt, now: now);
+      notifications = res.items.where((row) => !expired(row)).toList();
+      unreadNotifs = (res.unread -
+          res.items.where((row) => row.isUnread && expired(row)).length)
+          .clamp(0, res.unread);
     } catch (_) {
       if (current()) notificationsLoadFailed = true;
     } finally {
@@ -610,7 +679,10 @@ class AppState extends ChangeNotifier {
   void setChatOpen(bool open) {
     _scopeChat();
     chatSheetOpen = open;
-    if (open) unreadChat = 0;
+    if (open) {
+      _unreadChatDates.clear();
+      unreadChat = 0;
+    }
     notifyListeners();
   }
 
@@ -697,7 +769,7 @@ class AppState extends ChangeNotifier {
       return false;
     }
     if (!booted || recoveringSession || sessionError != null || account == null ||
-        !account.onboarded) {
+        !account.onboarded || account.profilePhotoRequired) {
       return false;
     }
     if (!intent.matchesPair(account.pairId)) {
@@ -784,7 +856,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> connectSocket() {
-    if (user == null || socketConnected || socket?.active == true) return Future.value();
+    if (user == null || user?.profilePhotoRequired == true ||
+        socketConnected || socket?.active == true) {
+      return Future.value();
+    }
     return _socketOpening ??= _connectSocket().whenComplete(() => _socketOpening = null);
   }
 
@@ -893,7 +968,10 @@ class AppState extends ChangeNotifier {
       s.on('notification:new', (raw) {
         if (socket == s && raw is Map<String, dynamic>) {
           final n = NotificationDto.fromJson(raw);
-          if (notifications.any((row) => row.id == n.id)) return;
+          if (isExpiredPairzeeActivity(n.createdAt) ||
+              notifications.any((row) => row.id == n.id)) {
+            return;
+          }
           _notificationRevision++;
           notificationsLoading = false;
           notificationsLoadFailed = false;

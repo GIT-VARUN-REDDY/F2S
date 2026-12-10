@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -95,67 +96,39 @@ class RoseglassRim extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
-    final shell =
-        RRect.fromRectAndRadius(rect.deflate(.72), Radius.circular(radius));
-    canvas.drawRRect(
-        shell,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = bright ? 1.55 : 1.10
-          ..shader = LinearGradient(
-            begin: const Alignment(-.78, -1),
-            end: const Alignment(.79, 1),
-            stops: const [0, .27, .52, .80, 1],
-            colors: [
-              Colors.white.withValues(alpha: bright ? .92 : (dark ? .59 : .84)),
-              Colors.white.withValues(alpha: dark ? .28 : .62),
-              (dark ? const Color(0xFFDA90EB) : const Color(0xFFBD71B7))
-                  .withValues(alpha: .23),
-              const Color(0xFFB79AFF).withValues(alpha: dark ? .61 : .48),
-              Colors.white.withValues(alpha: bright ? .87 : .62),
-            ],
-          ).createShader(rect));
-    // A narrow internal reflection concentrated at opposing corners. Keep
-    // the center clear; broad white overlays make text look like fog.
-    if (size.shortestSide > 32) {
-      final bevel = RRect.fromRectAndRadius(
-        rect.deflate(2.25),
-        Radius.circular(math.max(1, radius - 1.4)),
-      );
-      canvas.drawRRect(
-        bevel,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = .72
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            stops: const [0, .30, .72, 1],
-            colors: [
-              Colors.white.withValues(alpha: bright ? .52 : .37),
-              Colors.transparent,
-              Colors.transparent,
-              const Color(0xFFC3A6FF).withValues(alpha: bright ? .60 : .43),
-            ],
-          ).createShader(rect),
-      );
-    }
-    final glint = Path()
-      ..moveTo(size.width * .18, 1.3)
-      ..quadraticBezierTo(size.width * .37, .85, size.width * .63, 1.3);
-    canvas.drawPath(
-      glint,
+    // Broad, fading reflections rather than a continuous perimeter line.
+    // Keep the middle clear for text and icon legibility.
+    final top = Offset(size.width * .21, -size.height * .13);
+    final low = Offset(size.width * .91, size.height * 1.12);
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+    canvas.drawRect(
+      rect,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = bright ? 1.35 : .86
-        ..shader = LinearGradient(
-          colors: [
-            Colors.transparent,
-            Colors.white.withValues(alpha: bright ? .97 : .60),
-            Colors.transparent,
+        ..shader = ui.Gradient.radial(
+          top,
+          size.height * .65,
+          [
+            Colors.white.withValues(alpha: bright ? .36 : (dark ? .19 : .27)),
+            Colors.transparent
           ],
-        ).createShader(rect),
+          const [0, 1],
+        ),
     );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          low,
+          size.height * .55,
+          [
+            const Color(0xFFD7A7FF).withValues(alpha: dark ? .19 : .24),
+            Colors.transparent
+          ],
+          const [0, 1],
+        ),
+    );
+    canvas.restore();
   }
 
   @override
