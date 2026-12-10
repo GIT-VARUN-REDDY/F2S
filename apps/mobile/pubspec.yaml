@@ -1,7 +1,7 @@
 name: pairzee
 description: "Pairzee — meet one real person, share one private space."
 publish_to: 'none'
-version: 1.0.7+16
+version: 1.0.7+17
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -41,3 +41,4 @@ flutter:
   assets:
     - assets/pairzee-mark.png
     - assets/google-sign-in-logo.png
+    - assets/art/

@@ -352,6 +352,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final video in [false, true]) {
+    testWidgets(
+        'bottom drop hides a ${video ? 'video' : 'voice'} tile without ending',
+        (tester) async {
+      _view(tester, const Size(390, 720));
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var restored = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: PairzeeMinimizedCall(
+          partnerName: 'Nila',
+          status: '0:30',
+          video: video,
+          preview: video ? const ColoredBox(color: Colors.blue) : null,
+          onRestore: () => restored++,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final drag = find.byKey(const ValueKey('minimized-call-drag'));
+      final gesture = await tester.startGesture(tester.getCenter(drag));
+      await gesture.moveBy(const Offset(-50, 40));
+      await tester.pump();
+      expect(find.text('Drag here to hide'), findsOneWidget);
+      final x = tester.getCenter(drag).dx;
+      await gesture.moveBy(Offset(195 - x, 450));
+      await tester.pump();
+      expect(find.text('Release to hide'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(drag, findsNothing);
+      expect(restored, 0);
+      await tester.tap(find.byKey(const ValueKey('restore-dismissed-call')));
+      expect(restored, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'minimized voice call uses a portrait tile without a video feed',
     (tester) async {

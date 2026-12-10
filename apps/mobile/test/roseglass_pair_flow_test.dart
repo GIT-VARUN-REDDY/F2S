@@ -16,6 +16,8 @@ import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 class _LocalSocket extends Fake implements io.Socket {
+  final invites = <Object?>[];
+
   @override
   bool get connected => true;
 
@@ -25,6 +27,7 @@ class _LocalSocket extends Fake implements io.Socket {
     if (event == 'game:sync') {
       ack?.call({'ok': true, 'data': <String, dynamic>{}});
     } else {
+      if (event == 'game:invite') invites.add(data);
       ack?.call({'ok': true});
     }
   }
@@ -157,6 +160,22 @@ void main() {
       ));
       await capture('arcade');
       expect(find.text('Play Together'), findsOneWidget);
+      for (final game in kGames) {
+        final tile = find.byKey(ValueKey('game-cover-${game.id}'));
+        expect(tile, findsOneWidget);
+        expect(find.text(game.label), findsOneWidget);
+        final image = tester.widget<Image>(
+          find.descendant(of: tile, matching: find.byType(Image)),
+        );
+        expect((image.image as AssetImage).assetName, game.coverAsset);
+      }
+      final connect = find.bySemanticsLabel('Invite to Connect Four');
+      await tester.ensureVisible(connect);
+      await tester.tap(connect);
+      await tester.pump();
+      expect((app.socket! as _LocalSocket).invites, [
+        {'game': 'connect4'}
+      ]);
       await mount(SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: WhiteboardTab(appState: app),

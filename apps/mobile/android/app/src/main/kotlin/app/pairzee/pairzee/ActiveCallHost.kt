@@ -1,7 +1,6 @@
 package app.pairzee.pairzee
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -54,7 +53,6 @@ internal object ActiveCallHost {
                     val video = call.argument<Boolean>("video") == true
                     if (id == null || current == null || attachedEngine !== engine ||
                         !current.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                        current.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != true ||
                         current.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
                         (video && current.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
                     ) {
@@ -66,6 +64,8 @@ internal object ActiveCallHost {
                         result.success(existing.engine === engine && existing.id == id && existing.started)
                         return@setMethodCallHandler
                     }
+                    // Android still allows foreground call service and PiP
+                    // when the user has declined notification drawer access.
                     val next = Lease(engine, id, video, channel, result)
                     lease = next
                     try {

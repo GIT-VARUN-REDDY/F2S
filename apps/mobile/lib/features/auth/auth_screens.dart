@@ -11,6 +11,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/config.dart';
 import '../../core/models.dart';
+import '../../theme/pairzee_artwork.dart';
 import '../../theme/pairzee_theme.dart';
 
 enum _AccessStep { choose, email, code }
@@ -446,120 +447,28 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// Two fused glass droplets carry the Pairzee mark. This entrance runs once.
+/// The two glass links illustrate the welcome message, not a control.
 class _AuthOrbit extends StatelessWidget {
   const _AuthOrbit();
 
   @override
   Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 620);
-    return ExcludeSemantics(
-      child: LiquidGlassCard(
-        padding: EdgeInsets.zero,
-        radius: 24,
-        strong: true,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: SizedBox(
-            height: 126,
-            child: Stack(
-              fit: StackFit.expand,
-              alignment: Alignment.center,
-              children: [
-                CustomPaint(
-                  painter: RoseglassArt(dark: c.isDark, focused: true),
-                ),
-                Center(
-                  child: TweenAnimationBuilder<double>(
-                    duration: duration,
-                    curve: const Cubic(.17, .8, .25, 1),
-                    tween: Tween(begin: .84, end: 1),
-                    builder: (context, value, child) =>
-                        Transform.scale(scale: value, child: child),
-                    child: SizedBox(
-                      width: 209,
-                      height: 106,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Positioned(
-                            left: 25,
-                            child: _drop(c, angle: -.46, rose: true),
-                          ),
-                          Positioned(
-                            right: 25,
-                            child: _drop(c, angle: .46, rose: false),
-                          ),
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: c.isDark
-                                  ? const Color(0x722B193C)
-                                  : const Color(0x5BFFFFFF),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: const Color(0xAAFFFFFF),
-                              ),
-                            ),
-                            padding: const EdgeInsets.all(8),
-                            child: Image.asset(
-                              'assets/pairzee-mark.png',
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) =>
-                                  Icon(Icons.favorite_rounded, color: c.ink),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _drop(PairzeeColors c, {required double angle, required bool rose}) {
-    final tint = rose ? const Color(0xFFEB82B3) : const Color(0xFF8D78EB);
-    return Transform.rotate(
-      angle: angle,
-      child: CustomPaint(
-        foregroundPainter: RoseglassRim(
-          radius: 44,
-          dark: c.isDark,
-          bright: true,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(44),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              stops: const [0, .24, .56, .86, 1],
-              colors: [
-                const Color(0xCBFFFFFF),
-                tint.withValues(alpha: .43),
-                tint.withValues(alpha: .15),
-                tint.withValues(alpha: .76),
-                const Color(0xBCFFFFFF),
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: tint.withValues(alpha: .40),
-                blurRadius: 17,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: const SizedBox(width: 100, height: 65),
+    final reduced = MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: TweenAnimationBuilder<double>(
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 620),
+        curve: Curves.easeOutCubic,
+        tween: Tween(begin: 1.045, end: 1),
+        builder: (context, value, child) =>
+            Transform.scale(scale: value, child: child),
+        child: const PairzeeArtwork(
+          key: ValueKey('welcome-artwork'),
+          asset: 'assets/art/welcome.webp',
+          height: 132,
+          radius: 0,
+          fallback: Icons.favorite_border_rounded,
         ),
       ),
     );

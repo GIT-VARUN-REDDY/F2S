@@ -56,7 +56,6 @@ class ActiveCallService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(NOTIFICATION_CHANNEL, "Ongoing calls", NotificationManager.IMPORTANCE_LOW),
             )
-            check(manager.getNotificationChannel(NOTIFICATION_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
             Notification.Builder(this, NOTIFICATION_CHANNEL)
         } else {
             @Suppress("DEPRECATION")

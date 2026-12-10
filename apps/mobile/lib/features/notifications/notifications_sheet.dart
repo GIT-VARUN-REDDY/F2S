@@ -3,21 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/models.dart';
 import '../../core/push_intent.dart';
 import '../../theme/pairzee_theme.dart';
 import '../calls/call_alert_access.dart';
-
-const _gameLabels = {
-  'tictactoe': 'Tic-Tac-Toe',
-  'connect4': 'Connect 4',
-  'chess': 'Chess',
-  'pong': 'Pong',
-  'reversi': 'Reversi',
-  'checkers': 'Checkers',
-  'dots': 'Dots & Boxes',
-  'mancala': 'Mancala',
-  'battleship': 'Battleship',
-};
 
 String? _nonEmptyString(Object? value) =>
     value is String && value.trim().isNotEmpty ? value.trim() : null;
@@ -318,7 +307,7 @@ Future<void> showNotificationsSheet(
                                       '$actorName accepted your pair request';
                                 } else if (n.type == 'game_invite') {
                                   title =
-                                      '$actorName invited you to ${_gameLabels[n.data['game']] ?? 'a game'}';
+                                      '$actorName invited you to ${pairzeeGameMeta(n.data['game'])?.label ?? 'a game'}';
                                 } else if (n.type == 'reaction') {
                                   title = n.data['reaction'] == 'heart'
                                       ? '$actorName sent you a heart ❤️'

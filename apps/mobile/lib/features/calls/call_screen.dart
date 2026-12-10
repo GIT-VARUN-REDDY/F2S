@@ -875,9 +875,21 @@ class PairzeeMinimizedCall extends StatefulWidget {
 class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
   Offset _anchor = const Offset(1, 0);
   bool _dragging = false;
+  bool _dismissed = false;
 
-  void _settle() {
+  void _dismissPreview() {
+    setState(() {
+      _dragging = false;
+      _dismissed = true;
+    });
+  }
+
+  void _settle({bool dismiss = false}) {
     if (!_dragging) return;
+    if (dismiss) {
+      _dismissPreview();
+      return;
+    }
     setState(() {
       _dragging = false;
       _anchor = Offset(_anchor.dx < .5 ? 0 : 1, _anchor.dy);
@@ -924,6 +936,39 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
         final shape = BorderRadius.circular(20);
         final openLabel =
             widget.video ? 'Return to video call' : 'Return to call';
+        if (_dismissed) {
+          return Stack(
+            children: [
+              Positioned(
+                top: top,
+                right: right,
+                child: Material(
+                  color: c.glassSolid,
+                  elevation: 3,
+                  borderRadius: BorderRadius.circular(24),
+                  child: TextButton.icon(
+                    key: const ValueKey('restore-dismissed-call'),
+                    onPressed: widget.onRestore,
+                    icon: Icon(widget.video
+                        ? Icons.videocam_outlined
+                        : Icons.call_outlined),
+                    label: const Text('Return to call'),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        // The target uses the tile center, not the touch point. It is only
+        // active near the bottom middle, leaving both lower corners draggable.
+        bool isAtDropTarget() {
+          final tileCenterX = left + rangeX * _anchor.dx + width / 2;
+          return rangeY >= 72 &&
+              _anchor.dy >= .86 &&
+              (tileCenterX - limits.maxWidth / 2).abs() <= 46;
+        }
+
+        final nearDropTarget = isAtDropTarget();
         final info = Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -964,151 +1009,190 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                   ? Duration.zero
                   : const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
-              child: GestureDetector(
-                key: const ValueKey('minimized-call-drag'),
-                excludeFromSemantics: true,
-                behavior: HitTestBehavior.opaque,
-                dragStartBehavior: DragStartBehavior.down,
-                onPanStart: (_) => setState(() => _dragging = true),
-                onPanUpdate: (step) => setState(() {
-                  // Recover the gesture delta consumed while the pan wins
-                  // the arena and continue moving in safe normalized bounds.
-                  _anchor = Offset(
-                    rangeX <= 0
-                        ? _anchor.dx
-                        : (_anchor.dx + step.delta.dx / rangeX)
-                            .clamp(0.0, 1.0)
-                            .toDouble(),
-                    rangeY <= 0
-                        ? _anchor.dy
-                        : (_anchor.dy + step.delta.dy / rangeY)
-                            .clamp(0.0, 1.0)
-                            .toDouble(),
-                  );
-                }),
-                onPanEnd: (_) => _settle(),
-                onPanCancel: _settle,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: reduceMotion ? 1.0 : .88, end: 1.0),
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, scale, child) =>
-                      Transform.scale(scale: scale, child: child),
-                  child: Material(
-                    color: c.glassSolid,
-                    elevation: 8,
-                    shadowColor: const Color(0x66302340),
-                    borderRadius: shape,
-                    clipBehavior: Clip.antiAlias,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (renderVideo)
-                          IgnorePointer(child: widget.preview!)
-                        else
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: c.isDark
-                                    ? const [
-                                        Color(0xFF4A3455),
-                                        Color(0xFF291D38),
-                                        Color(0xFF47325F),
-                                      ]
-                                    : const [
-                                        Color(0xFFFFFBFE),
-                                        Color(0xFFFBE3F4),
-                                        Color(0xFFEBD8FC),
-                                      ],
-                              ),
-                            ),
-                          ),
-                        if (renderVideo)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: DecoratedBox(
+              child: Semantics(
+                customSemanticsActions: {
+                  const CustomSemanticsAction(label: 'Hide floating call tile'):
+                      _dismissPreview,
+                },
+                child: GestureDetector(
+                  key: const ValueKey('minimized-call-drag'),
+                  excludeFromSemantics: true,
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onPanStart: (_) => setState(() => _dragging = true),
+                  onPanUpdate: (step) => setState(() {
+                    // Recover the gesture delta consumed while the pan wins
+                    // the arena and continue moving in safe normalized bounds.
+                    _anchor = Offset(
+                      rangeX <= 0
+                          ? _anchor.dx
+                          : (_anchor.dx + step.delta.dx / rangeX)
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                      rangeY <= 0
+                          ? _anchor.dy
+                          : (_anchor.dy + step.delta.dy / rangeY)
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                    );
+                  }),
+                  onPanEnd: (_) => _settle(dismiss: isAtDropTarget()),
+                  onPanCancel: () => _settle(),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: reduceMotion ? 1.0 : .88, end: 1.0),
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, scale, child) =>
+                        Transform.scale(scale: scale, child: child),
+                    child: Material(
+                      color: c.glassSolid,
+                      elevation: 8,
+                      shadowColor: const Color(0x66302340),
+                      borderRadius: shape,
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (renderVideo)
+                            IgnorePointer(child: widget.preview!)
+                          else
+                            DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black.withValues(alpha: .55),
-                                    Colors.black87,
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: c.isDark
+                                      ? const [
+                                          Color(0xFF4A3455),
+                                          Color(0xFF291D38),
+                                          Color(0xFF47325F),
+                                        ]
+                                      : const [
+                                          Color(0xFFFFFBFE),
+                                          Color(0xFFFBE3F4),
+                                          Color(0xFFEBD8FC),
+                                        ],
+                                ),
+                              ),
+                            ),
+                          if (renderVideo)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: .55),
+                                      Colors.black87,
+                                    ],
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(6, 8, 6, 8),
+                                  child: info,
+                                ),
+                              ),
+                            )
+                          else
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (showAvatar) ...[
+                                      AvatarBadge(
+                                        name: widget.partnerName,
+                                        photoUrl: widget.photo,
+                                        size: 38,
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    info,
                                   ],
                                 ),
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
-                                child: info,
+                            ),
+                          if (height >= 114)
+                            Positioned(
+                              top: 4,
+                              left: 0,
+                              right: 0,
+                              child: Icon(
+                                Icons.drag_handle_rounded,
+                                size: 16,
+                                color: renderVideo ? Colors.white : c.ink2,
                               ),
                             ),
-                          )
-                        else
-                          Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (showAvatar) ...[
-                                    AvatarBadge(
-                                      name: widget.partnerName,
-                                      photoUrl: widget.photo,
-                                      size: 38,
+                          if (!renderVideo)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: shape,
+                                    border: Border.all(
+                                      color: c.isDark
+                                          ? const Color(0x60EFD9FA)
+                                          : const Color(0xFFFDF0FB),
                                     ),
-                                    const SizedBox(height: 8),
-                                  ],
-                                  info,
-                                ],
-                              ),
-                            ),
-                          ),
-                        if (height >= 114)
-                          Positioned(
-                            top: 4,
-                            left: 0,
-                            right: 0,
-                            child: Icon(
-                              Icons.drag_handle_rounded,
-                              size: 16,
-                              color: renderVideo ? Colors.white : c.ink2,
-                            ),
-                          ),
-                        if (!renderVideo)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: shape,
-                                  border: Border.all(
-                                    color: c.isDark
-                                        ? const Color(0x60EFD9FA)
-                                        : const Color(0xFFFDF0FB),
                                   ),
                                 ),
                               ),
                             ),
+                          Positioned.fill(
+                            child: Tooltip(
+                              message: openLabel,
+                              child: InkWell(onTap: widget.onRestore),
+                            ),
                           ),
-                        Positioned.fill(
-                          child: Tooltip(
-                            message: openLabel,
-                            child: InkWell(onTap: widget.onRestore),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
+            if (_dragging && rangeY >= 72)
+              Positioned(
+                left: left,
+                right: right,
+                bottom: bottom,
+                child: IgnorePointer(
+                  child: Center(
+                    child: AnimatedContainer(
+                      key: const ValueKey('minimized-call-dismiss-zone'),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 130),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        color: nearDropTarget ? c.activePillInk : c.glassSolid,
+                        border: Border.all(color: c.edgeStrong),
+                      ),
+                      child: Text(
+                        nearDropTarget
+                            ? 'Release to hide'
+                            : 'Drag here to hide',
+                        style: TextStyle(
+                          color: nearDropTarget ? c.glassSolid : c.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
       },

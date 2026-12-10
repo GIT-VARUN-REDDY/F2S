@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/growth.dart';
 import '../../core/models.dart';
+import '../../theme/pairzee_artwork.dart';
 import '../../theme/pairzee_theme.dart';
 import '../growth/same_brain_card.dart';
 import '../notifications/notifications_sheet.dart';
@@ -212,10 +213,13 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 62, height: 62,
-                  decoration: BoxDecoration(gradient: c.activePillGrad, borderRadius: BorderRadius.circular(21)),
-                  child: Icon(Icons.lock_outline_rounded, size: 29, color: c.activePillInk),
+                const PairzeeArtwork(
+                  key: ValueKey('locked-pair-space-artwork'),
+                  asset: 'assets/art/pair-space.webp',
+                  height: 116,
+                  maxWidth: 300,
+                  radius: 18,
+                  fallback: Icons.lock_outline_rounded,
                 ),
                 const SizedBox(height: 12),
                 Text('Your Pair Space is locked', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),

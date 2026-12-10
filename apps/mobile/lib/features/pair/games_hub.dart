@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../core/push_intent.dart';
+import '../../theme/pairzee_artwork.dart';
 import '../../theme/pairzee_theme.dart';
 import 'chess_piece.dart';
 import 'game_score_panel.dart';
@@ -229,7 +230,7 @@ class _GamesHubState extends State<GamesHub> {
       final winner = state['winner'];
       final draw = state['draw'] == true;
       final over = status == 'over' || winner != null || draw;
-      final meta = kGames.where((g) => g.id == type).firstOrNull;
+      final meta = pairzeeGameMeta(type);
 
       String statusLabel;
       if (over) {
@@ -252,7 +253,7 @@ class _GamesHubState extends State<GamesHub> {
               child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(child: Text(meta?.label ?? type, style: Theme.of(context).textTheme.titleLarge)),
+                Expanded(child: Text(meta?.label ?? 'Game', style: Theme.of(context).textTheme.titleLarge)),
                 const SizedBox(width: 8),
                 Flexible(child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -306,6 +307,8 @@ class _GamesHubState extends State<GamesHub> {
       );
     }
 
+    final invitedGame =
+        pairzeeGameMeta(_invite?['game'])?.label ?? 'a game';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -325,8 +328,8 @@ class _GamesHubState extends State<GamesHub> {
               children: [
                 Text(
                   _invite!['by'] == meId
-                      ? 'Waiting for $partnerName to accept ${_invite!['game']}...'
-                      : '$partnerName invited you to play ${_invite!['game']}!',
+                      ? 'Waiting for $partnerName to accept $invitedGame...'
+                      : '$partnerName invited you to play $invitedGame!',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
@@ -356,6 +359,8 @@ class _GamesHubState extends State<GamesHub> {
               : constraints.maxWidth >= 560
                   ? 3
                   : 2;
+          final cardWidth = (constraints.maxWidth - (columns - 1) * 10) / columns;
+          final artworkHeight = ((cardWidth - 20) * .66).clamp(65.0, 122.0);
           return GridView.builder(
             padding: EdgeInsets.zero,
             shrinkWrap: true,
@@ -365,34 +370,26 @@ class _GamesHubState extends State<GamesHub> {
               crossAxisCount: columns,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              mainAxisExtent: 193 + (scale - 1).clamp(0.0, 2.0) * 120,
+              mainAxisExtent: artworkHeight + 138 +
+                  (scale - 1).clamp(0.0, 2.0) * 132,
             ),
             itemBuilder: (_, i) {
               final g = kGames[i];
               return LiquidGlassCard(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
                 radius: 21,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    PairFocalGlass(
-                      scene: PairGlassScene.arcade,
-                      padding: EdgeInsets.zero,
+                    PairzeeArtwork(
+                      key: ValueKey('game-cover-${g.id}'),
+                      asset: g.coverAsset,
+                      height: artworkHeight,
                       radius: 14,
-                      child: SizedBox(
-                        height: 42,
-                        width: double.infinity,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 10),
-                            child: Icon(_arcadeIcon(g.id), color: c.ink, size: 21),
-                          ),
-                        ),
-                      ),
+                      fallback: _arcadeIcon(g.id),
                     ),
                     const SizedBox(height: 8),
-                    Text(g.label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    Text(g.label, maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 2),
                     Expanded(child: Text(g.blurb, maxLines: 2, overflow: TextOverflow.ellipsis,

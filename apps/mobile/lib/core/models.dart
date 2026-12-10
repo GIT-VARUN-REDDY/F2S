@@ -4,6 +4,15 @@ class GameMeta {
   final String label;
   final String emoji;
   final String blurb;
+
+  String get coverAsset => 'assets/art/game-$id.webp';
+}
+
+GameMeta? pairzeeGameMeta(Object? gameId) {
+  for (final game in kGames) {
+    if (game.id == gameId) return game;
+  }
+  return null;
 }
 
 class InterestDef {
@@ -128,15 +137,15 @@ const kReportReasons = [
 ];
 
 const kGames = <GameMeta>[
-  GameMeta(id: 'tictactoe', label: 'Tic-Tac-Toe', emoji: '⭕', blurb: 'Three in a row. Quick and classic.'),
-  GameMeta(id: 'connect4', label: 'Connect 4', emoji: '🔴', blurb: 'Drop discs, line up four.'),
-  GameMeta(id: 'chess', label: 'Chess', emoji: '♞', blurb: 'Full rules, shared board.'),
-  GameMeta(id: 'pong', label: 'Pong', emoji: '🏓', blurb: 'Real-time rally to 7.'),
-  GameMeta(id: 'reversi', label: 'Reversi', emoji: '🌗', blurb: 'Flank and flip the board.'),
-  GameMeta(id: 'checkers', label: 'Checkers', emoji: '⛀', blurb: 'Diagonal jumps & multi-captures.'),
-  GameMeta(id: 'dots', label: 'Dots & Boxes', emoji: '🟦', blurb: 'Close boxes, steal turns.'),
-  GameMeta(id: 'mancala', label: 'Mancala', emoji: '🪨', blurb: 'Sow stones, capture the pot.'),
-  GameMeta(id: 'battleship', label: 'Battleship', emoji: '⚓', blurb: 'Hunt the hidden 7×7 fleet.'),
+  GameMeta(id: 'tictactoe', label: 'Tic-Tac-Toe', emoji: '⭕', blurb: 'Get three in a row.'),
+  GameMeta(id: 'connect4', label: 'Connect Four', emoji: '🔴', blurb: 'Drop discs and line up four.'),
+  GameMeta(id: 'chess', label: 'Chess', emoji: '♞', blurb: 'Outthink your pair and checkmate.'),
+  GameMeta(id: 'pong', label: 'Paddle Rally', emoji: '🏓', blurb: 'Keep the ball in play. First to seven.'),
+  GameMeta(id: 'reversi', label: 'Reversi', emoji: '🌗', blurb: 'Trap and flip your opponent’s discs.'),
+  GameMeta(id: 'checkers', label: 'Checkers', emoji: '⛀', blurb: 'Jump pieces and crown your kings.'),
+  GameMeta(id: 'dots', label: 'Dots and Boxes', emoji: '🟦', blurb: 'Join the dots and claim the most boxes.'),
+  GameMeta(id: 'mancala', label: 'Mancala', emoji: '🪨', blurb: 'Move stones and fill your store.'),
+  GameMeta(id: 'battleship', label: 'Fleet Hunt', emoji: '⚓', blurb: 'Find and sink the hidden fleet.'),
 ];
 
 class PhotoDto {
