@@ -216,7 +216,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 const PairzeeArtwork(
                   key: ValueKey('locked-pair-space-artwork'),
                   asset: 'assets/art/pair-space.webp',
-                  height: 116,
+                  height: 144,
                   maxWidth: 300,
                   radius: 18,
                   fallback: Icons.lock_outline_rounded,
@@ -378,7 +378,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     decoration: BoxDecoration(
                       color: c.glass2,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: c.edge),
                     ),
                     child: Row(
                       children: [
@@ -564,7 +563,6 @@ class ChatUnreadDot extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: colors.isDark ? const Color(0xFFFFA8D7) : const Color(0xFFB61E68),
-          border: Border.all(color: colors.glassSolid, width: 1),
         ),
         child: const SizedBox.square(dimension: 9),
       ),

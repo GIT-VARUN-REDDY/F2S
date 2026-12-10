@@ -8,6 +8,7 @@ import 'features/auth/auth_screens.dart';
 import 'features/calls/call_overlay.dart';
 import 'features/calls/call_alert_access.dart';
 import 'features/discover/discover_screen.dart';
+import 'features/discover/mutual_likes_banner.dart';
 import 'features/notifications/notifications_sheet.dart';
 import 'features/pair/pair_space_screen.dart';
 import 'features/pair/partner_activity_notch.dart';
@@ -490,7 +491,29 @@ class _MainShellState extends State<_MainShell> {
                                 callKey.currentState?.startCall(mode),
                           ),
                         2 => ProfileScreen(appState: appState),
-                        _ => DiscoverScreen(appState: appState),
+                        _ => DiscoverScreen(
+                            appState: appState,
+                            mutualLikesBanner: u.pairId == null &&
+                                    appState.pair == null
+                                ? MutualLikesBanner(
+                                    key: ValueKey('mutual-like-${u.id}'),
+                                    load: ApiClient.mutualLikeSuggestions,
+                                    refreshHints: ApiClient.mutualLikeHints,
+                                    requestPair: (id) async {
+                                      final response =
+                                          await ApiClient.sendPairRequest(
+                                        id,
+                                        mutualLikeOnly: true,
+                                      );
+                                      final paired = response['paired'] == true;
+                                      if (paired) {
+                                        await appState.refreshSession();
+                                      }
+                                      return paired;
+                                    },
+                                  )
+                                : null,
+                          ),
                       },
                     ),
                   ),

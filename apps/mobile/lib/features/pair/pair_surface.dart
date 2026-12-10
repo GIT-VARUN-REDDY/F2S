@@ -110,13 +110,14 @@ class PairActivityTabs extends StatelessWidget {
                           gradient: c.brandGrad,
                           borderRadius: BorderRadius.circular(18),
                           boxShadow: [
-                            BoxShadow(
-                              color: c.cross.withValues(
-                                alpha: c.isDark ? .47 : .25,
+                            if (c.isDark)
+                              BoxShadow(
+                                color: c.cross.withValues(
+                                  alpha: .47,
+                                ),
+                                blurRadius: 9,
+                                offset: const Offset(0, 3),
                               ),
-                              blurRadius: 9,
-                              offset: const Offset(0, 3),
-                            ),
                           ],
                         ),
                       ),
@@ -224,11 +225,12 @@ class PairFocalGlass extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: radiusValue,
         boxShadow: [
-          BoxShadow(
-            color: bloom.withValues(alpha: c.isDark ? 0.27 : 0.21),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
-          ),
+          if (c.isDark)
+            BoxShadow(
+              color: bloom.withValues(alpha: 0.27),
+              blurRadius: 18,
+              offset: const Offset(0, 7),
+            ),
         ],
       ),
       child: ClipRRect(
@@ -243,7 +245,6 @@ class PairFocalGlass extends StatelessWidget {
                       painter: _PairLensPainter(
                         dark: c.isDark,
                         scene: scene,
-                        radius: radius,
                         navel: navel,
                         bloom: bloom,
                       ),
@@ -267,24 +268,18 @@ class _PairLensPainter extends CustomPainter {
   const _PairLensPainter({
     required this.dark,
     required this.scene,
-    required this.radius,
     required this.navel,
     required this.bloom,
   });
 
   final bool dark;
   final PairGlassScene scene;
-  final double radius;
   final Color navel;
   final Color bloom;
 
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
-    final rounded = RRect.fromRectAndRadius(
-      box.deflate(0.8),
-      Radius.circular(radius),
-    );
     final base = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
@@ -352,46 +347,12 @@ class _PairLensPainter extends CustomPainter {
       );
     }
     canvas.restore();
-
-    canvas.drawRRect(
-      rounded,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: dark ? .62 : .96),
-            navel.withValues(alpha: .54),
-            bloom.withValues(alpha: .51),
-          ],
-          stops: const [0, .42, 1],
-        ).createShader(box),
-    );
-    final upper = Path()
-      ..moveTo(radius * .55, radius * .33)
-      ..quadraticBezierTo(radius * .86, 3, radius * 1.42, 3)
-      ..lineTo(size.width * .65, 3);
-    canvas.drawPath(
-      upper,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.45
-        ..shader = LinearGradient(
-          colors: [
-            Colors.white.withValues(alpha: dark ? .45 : .89),
-            Colors.transparent,
-          ],
-        ).createShader(box),
-    );
   }
 
   @override
   bool shouldRepaint(covariant _PairLensPainter old) =>
       old.dark != dark ||
       old.scene != scene ||
-      old.radius != radius ||
       old.navel != navel ||
       old.bloom != bloom;
 }

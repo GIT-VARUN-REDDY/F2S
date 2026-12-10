@@ -8,6 +8,8 @@ import '../../core/models.dart';
 import '../../core/media_decode.dart';
 import '../../theme/pairzee_theme.dart';
 import '../growth/private_invite.dart';
+import 'discover_tutorial.dart';
+import 'discover_photo_buffer.dart';
 
 typedef DiscoverPageLoader
     = Future<({List<ProfileDto> items, String? nextCursor})> Function({
@@ -28,11 +30,13 @@ class DiscoverScreen extends StatefulWidget {
     this.loadPage = ApiClient.discover,
     this.loadRequests = ApiClient.pairRequests,
     this.loadGrowth = ApiClient.growthStatus,
+    this.mutualLikesBanner,
   });
   final AppState appState;
   final DiscoverPageLoader loadPage;
   final Future<List<Map<String, dynamic>>> Function() loadRequests;
   final Future<GrowthStatus> Function() loadGrowth;
+  final Widget? mutualLikesBanner;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -68,6 +72,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   );
   Animation<double>? _snapAnim;
   int? _tutorialStep;
+  final _photoBuffer = DiscoverPhotoBuffer();
+  int? _deckDecodeWidth;
+  bool _warmScheduled = false;
 
   int get _activeFilterCount =>
       (_filterGenders.isNotEmpty ? 1 : 0) +
@@ -93,6 +100,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   void dispose() {
     _snapCtrl.dispose();
     _drag.dispose();
+    _photoBuffer.dispose();
     super.dispose();
   }
 
@@ -142,6 +150,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       });
     }
     final generation = _deckGeneration;
+    final previousCursor = _cursor;
+    final previousLength = _items.length;
     try {
       if (reset) unawaited(_refreshRequests());
       final res = await widget.loadPage(
@@ -163,7 +173,11 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         _paging = false;
         _loading = false;
       });
-      _precacheAhead();
+      _schedulePhotoWarm();
+      if (_cursor != previousCursor &&
+          (reset || _items.length > previousLength)) {
+        _replenishDeck();
+      }
     } catch (e) {
       if (!mounted || generation != _deckGeneration) return;
       setState(() {
@@ -187,13 +201,45 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     }
   }
 
-  void _precacheAhead() {
-    for (int i = _index + 1; i <= _index + 2 && i < _items.length; i++) {
-      final photos = _items[i].photos;
-      if (photos.isNotEmpty) {
-        precacheImage(NetworkImage(photos.first.url), context);
-      }
+  void _replenishDeck() {
+    if (_items.length - _index <= DiscoverPhotoBuffer.lookAhead &&
+        _cursor != null) {
+      unawaited(_load(reset: false));
     }
+  }
+
+  void _schedulePhotoWarm([int? width]) {
+    if (width != null) {
+      if (width == _deckDecodeWidth) return;
+      _deckDecodeWidth = width;
+    }
+    if (_warmScheduled || _deckDecodeWidth == null) return;
+    _warmScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _warmScheduled = false;
+      if (!mounted) return;
+      final decodeWidth = _deckDecodeWidth!;
+      ImageProvider? primaryAt(int index, {int photoIndex = 0}) {
+        if (index < 0 || index >= _items.length) return null;
+        final photos = _items[index].photos;
+        if (photos.isEmpty) return null;
+        final url = photos[photoIndex.clamp(0, photos.length - 1)].url;
+        return url.isEmpty ? null : discoverPhotoProvider(url, decodeWidth);
+      }
+
+      _photoBuffer.warm([
+        if (primaryAt(_index, photoIndex: _photoIdx) case final current?)
+          current,
+        for (var offset = 1; offset <= DiscoverPhotoBuffer.lookAhead; offset++)
+          if (primaryAt(_index + offset) case final upcoming?) upcoming,
+        if (primaryAt(_index - 1) case final previous?) previous,
+      ], createLocalImageConfiguration(context));
+    });
+  }
+
+  void _switchPhoto(int next) {
+    setState(() => _photoIdx = next);
+    _schedulePhotoWarm();
   }
 
   ProfileDto? get _current =>
@@ -227,11 +273,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         _index++;
         _photoIdx = 0;
       });
-      _precacheAhead();
+      _schedulePhotoWarm();
       ApiClient.swipe(p.id, 'skip').catchError((_) {});
-      if (_items.length - _index <= 3 && _cursor != null) {
-        _load(reset: false);
-      }
+      _replenishDeck();
     });
   }
 
@@ -248,6 +292,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         _index--;
         _photoIdx = 0;
       });
+      _schedulePhotoWarm();
       if (_skippedIds.remove(prev.id)) {
         ApiClient.undoSkip().catchError((_) => null);
       }
@@ -660,6 +705,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         '${p.distanceKm! < 1 ? 'under 1' : p.distanceKm!.round()} km away',
     ];
 
+    final url = p.photos.isEmpty ? '' : p.photos[idx].url;
     return LayoutBuilder(
       builder: (context, constraints) => LiquidGlassCard(
         padding: EdgeInsets.zero,
@@ -669,39 +715,14 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (p.photos.isNotEmpty)
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF2F233D), Color(0xFF171322)],
-                    ),
-                  ),
-                ),
-              if (p.photos.isNotEmpty)
-                Image.network(
-                  front ? p.photos[idx].url : p.photos[idx].thumb,
-                  // Keep the uploaded composition intact at all card sizes.
-                  // The neutral backing fills any aspect-ratio mismatch.
-                  fit: BoxFit.contain,
-                  cacheWidth: mediaDecodeWidth(context, constraints.maxWidth),
-                  excludeFromSemantics: true,
-                  errorBuilder: (_, __, ___) => _portraitPlaceholder(p, c),
-                  frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
-                      wasSynchronouslyLoaded || frame != null
-                          ? child
-                          : _portraitPlaceholder(p, c),
-                )
-              else
-                _portraitPlaceholder(p, c),
+              _buildCardPhoto(c, constraints.maxWidth, url, front: front),
               if (front && p.photos.length > 1) ...[
                 Row(
                   children: [
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
-                        onTap: () => setState(() => _photoIdx =
+                        onTap: () => _switchPhoto(
                             (_photoIdx - 1 + p.photos.length) %
                                 p.photos.length),
                       ),
@@ -709,8 +730,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
-                        onTap: () => setState(() =>
-                            _photoIdx = (_photoIdx + 1) % p.photos.length),
+                        onTap: () =>
+                            _switchPhoto((_photoIdx + 1) % p.photos.length),
                       ),
                     ),
                   ],
@@ -863,7 +884,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                         ),
                         _PhotoInfoPill(
                           child: Text('Match ${p.compat}/100',
-                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                         for (final label in metaParts)
                           _PhotoInfoPill(child: Text(label)),
@@ -872,7 +894,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                             child: Text('${mood.emoji} ${mood.label}'),
                           ),
                         for (final id in orderedInterests.take(4))
-                          _PhotoInfoPill(child: Text(_discoverInterestLabel(id))),
+                          _PhotoInfoPill(
+                              child: Text(_discoverInterestLabel(id))),
                         if (p.bio.isNotEmpty)
                           _PhotoInfoPill(
                             child: Text(p.bio,
@@ -895,18 +918,37 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     );
   }
 
-  Widget _portraitPlaceholder(ProfileDto p, PairzeeColors c) => ColoredBox(
-        color: c.bg2,
-        child: CustomPaint(
-          painter: RoseglassArt(dark: c.isDark, focused: true),
-          child: Align(
-            alignment: const Alignment(0, -.38),
-            child: LiquidGlassCard(
-              strong: true,
-              radius: 55,
-              padding: const EdgeInsets.all(5),
-              child: AvatarBadge(name: p.name, size: 82),
-            ),
+  Widget _buildCardPhoto(
+    PairzeeColors c,
+    double width,
+    String url, {
+    required bool front,
+  }) {
+    final decodeWidth = mediaDecodeWidth(context, width);
+    if (front) _schedulePhotoWarm(decodeWidth);
+    if (url.isEmpty) return _portraitPlaceholder(c);
+    return Image(
+      key: ValueKey(url),
+      image: discoverPhotoProvider(url, decodeWidth),
+      // The CDN profile URL already uses smart subject cropping;
+      // bias the remaining screen crop slightly toward the face.
+      fit: BoxFit.cover,
+      alignment: const Alignment(0, -.24),
+      excludeFromSemantics: true,
+      errorBuilder: (_, __, ___) => _portraitPlaceholder(c),
+      frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
+          wasSynchronouslyLoaded || frame != null
+              ? child
+              : _portraitPlaceholder(c),
+    );
+  }
+
+  Widget _portraitPlaceholder(PairzeeColors c) => ExcludeSemantics(
+        child: DecoratedBox(
+          key: const ValueKey('discover-photo-placeholder'),
+          decoration: BoxDecoration(gradient: c.quietGlassGrad),
+          child: Center(
+            child: Icon(Icons.image_outlined, color: c.ink4, size: 28),
           ),
         ),
       );
@@ -1034,6 +1076,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   child: PrivateInviteEntry(
                       key: ValueKey(me.id), load: widget.loadGrowth),
                 ),
+              if (widget.mutualLikesBanner case final banner?) banner,
               const SizedBox(height: 10),
               Expanded(
                 child: _loading || (_paging && p == null)
@@ -1238,71 +1281,19 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             ],
           ),
         ),
-        if (_tutorialStep != null)
+        if (_tutorialStep case final step?)
           Positioned.fill(
-            child: Container(
-              color: Colors.black54,
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: LiquidGlassCard(
-                  solid: true,
-                  radius: 28,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        [
-                          'Welcome to Discover 👋',
-                          'Swipe Left & Right',
-                          'Tap Photos & Send a Heart',
-                          'Request to Pair & Stay Safe',
-                        ][_tutorialStep!],
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 6),
-                      Text('Step ${_tutorialStep! + 1} of 4',
-                          style: TextStyle(
-                              color: c.ember,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12)),
-                      const SizedBox(height: 12),
-                      Text(
-                        [
-                          'Every profile here is complete. Tap Filters at the top right to filter by gender, age, distance, online status, verified badge, and shared interests.',
-                          'Swipe left on any card to move to the next person, or swipe right anytime to go back to the previous person.',
-                          'Tap the left or right edge of a photo to flip pictures. Tap the Heart button below to send a quick heart.',
-                          'Tap Request to pair to invite someone into your private Pair Space. Need to report or block? Tap the red flag icon at the top right of any card.',
-                        ][_tutorialStep!],
-                        style: TextStyle(color: c.ink2, height: 1.5),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          TextButton(
-                              onPressed: _closeTutorial,
-                              child: const Text('Skip')),
-                          const Spacer(),
-                          SizedBox(
-                            width: 150,
-                            child: PairzeeGradientButton(
-                              label: _tutorialStep! < 3 ? 'Next' : 'Got it!',
-                              onPressed: () {
-                                if (_tutorialStep! < 3) {
-                                  setState(
-                                      () => _tutorialStep = _tutorialStep! + 1);
-                                } else {
-                                  _closeTutorial();
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            child: DiscoverTutorial(
+              step: step,
+              onDismiss: _closeTutorial,
+              onBack: () => setState(() => _tutorialStep = step - 1),
+              onNext: () {
+                if (step == DiscoverTutorial.lastStep) {
+                  _closeTutorial();
+                } else {
+                  setState(() => _tutorialStep = step + 1);
+                }
+              },
             ),
           ),
       ],
@@ -1339,11 +1330,11 @@ class _PhotoInfoPill extends StatelessWidget {
               horizontal: featured ? 11 : 9, vertical: featured ? 6 : 5),
           child: DefaultTextStyle(
             style: Theme.of(context).textTheme.labelMedium!.copyWith(
-              color: Colors.white,
-              fontSize: 12,
-              height: 1.15,
-              fontWeight: FontWeight.w600,
-            ),
+                  color: Colors.white,
+                  fontSize: 12,
+                  height: 1.15,
+                  fontWeight: FontWeight.w600,
+                ),
             child: child,
           ),
         ),
