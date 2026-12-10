@@ -29,6 +29,7 @@ test('reciprocal hearts suggest both people, without bypassing consent or curren
   const { signAccessToken } = await import('../src/lib/tokens');
   const { Swipe, Block } = await import('../src/models/Social');
   const { User } = await import('../src/models/User');
+  const { Notification } = await import('../src/models/Content');
   const { Pair, PairRequest } = await import('../src/models/Pair');
   const dbName = `pairzee_mutual_test_${process.pid}_${Date.now()}`;
   await mongoose.connect(uri, { dbName, autoIndex: false, serverSelectionTimeoutMS: 4000 });
@@ -136,6 +137,28 @@ test('reciprocal hearts suggest both people, without bypassing consent or curren
     assert.deepEqual((await read(bid)).items, [{ id: aid, name: 'Ari' }]);
     await pairNow(aid, bid, 409);
     assert.equal(await PairRequest.countDocuments(), 1);
+
+    // Open/read and clear are strictly account-scoped. Removing the alert
+    // must not cancel the request; the second account can still accept below.
+    const notices = await Notification.create([
+      { user: b._id, type: 'system' },
+      { user: b._id, type: 'pair_request', data: { sample: true } },
+      { user: a._id, type: 'system' },
+    ]);
+    await request(bid, '/notifications/read', {});
+    assert.equal(await Notification.countDocuments({ user: b._id, readAt: null }), 0);
+    assert.ok(await Notification.exists({ _id: notices[2]._id, readAt: null }));
+    const clear = await fetch(`${origin}/api/notifications/all`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${signAccessToken(bid)}`,
+        'X-Client-Platform': 'mobile',
+      },
+    });
+    assert.equal(clear.status, 200);
+    assert.equal(await Notification.countDocuments({ user: b._id }), 0);
+    assert.ok(await Notification.exists({ _id: notices[2]._id }));
+    assert.ok(await PairRequest.exists({ from: a._id, to: b._id, status: 'pending' }));
 
     const approved = await pairNow(bid, aid, 201);
     assert.equal(approved.paired, true);

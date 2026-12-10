@@ -66,3 +66,15 @@ notificationsRouter.delete(
     res.json({ ok: true });
   }),
 );
+
+/** Clear only this account's inbox, including alerts for pending pair requests.
+ * Pending requests themselves stay in PairRequest and remain actionable. The
+ * older clear endpoint above is left intact for clients without that screen.
+ */
+notificationsRouter.delete(
+  '/all',
+  asyncHandler(async (req, res) => {
+    await Notification.deleteMany({ user: req.user!._id });
+    res.json({ ok: true });
+  }),
+);
