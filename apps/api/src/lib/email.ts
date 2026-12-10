@@ -9,9 +9,10 @@ export interface SendEmailInput {
   to: string;
   subject: string;
   html: string;
+  redactProviderBody?: boolean;
 }
 
-export async function sendEmail({ to, subject, html }: SendEmailInput): Promise<{ ok: boolean; simulated?: boolean; status?: number }> {
+export async function sendEmail({ to, subject, html, redactProviderBody = false }: SendEmailInput): Promise<{ ok: boolean; simulated?: boolean; status?: number }> {
   const apiKey = env.BREVO_API_KEY;
   const fromEmail = env.FROM_EMAIL;
   const fromName = env.FROM_NAME || 'Pairzee';
@@ -46,8 +47,8 @@ export async function sendEmail({ to, subject, html }: SendEmailInput): Promise<
       logger.info('E-mail accepted by Brevo');
       return { ok: true };
     }
-    const body = await res.text().catch(() => '');
-    logger.warn({ status: res.status, body: body.slice(0, 200) }, 'Brevo warning');
+    const body = redactProviderBody ? '' : await res.text().catch(() => '');
+    logger.warn({ status: res.status, ...(body ? { body: body.slice(0, 200) } : {}) }, 'Brevo warning');
     return { ok: false, status: res.status };
   } catch (err) {
     logger.error({ err }, 'Brevo delivery error');

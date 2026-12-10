@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import argon2 from 'argon2';
@@ -8,6 +9,7 @@ import { logger } from '../config/logger';
 import { resetPasswordTemplate, sendEmail, verifyEmailTemplate } from '../lib/email';
 import { asyncHandler, badRequest, conflict, forbidden, unauthorized } from '../lib/errors';
 import { sha256 } from '../lib/ids';
+import { consumeEmailSignInCode, sendEmailSignInCode } from '../lib/email-sign-in';
 import { deleteAccount } from '../lib/account';
 import { clearSessionCookies, REFRESH_COOKIE, setAccessCookie, startSession } from '../lib/session';
 import { signSocketToken } from '../lib/tokens';
@@ -162,6 +164,70 @@ async function issuePasswordReset(user: UserDoc) {
   if (!sent.ok) logger.warn({ email: user.email, status: sent.status }, 'Password reset email not delivered');
 }
 
+const emailCodeRequest = z.object({
+  email: z.string().trim().max(254).email().transform((value) => value.toLowerCase()),
+});
+const emailCodeVerification = emailCodeRequest.extend({
+  code: z.string().regex(/^\d{6}$/),
+  ref: z.string().trim().max(40).optional(),
+});
+
+authRouter.post('/email/start',
+  registerLimiter, antiBotGuard, validate(emailCodeRequest),
+  asyncHandler(async (req, res) => {
+    const { email } = req.body as z.infer<typeof emailCodeRequest>;
+    res.set('Cache-Control', 'no-store');
+    await sendEmailSignInCode(email);
+    res.json({ ok: true, resendAfterSeconds: 60 });
+  }),
+);
+
+authRouter.post('/email/verify',
+  authLimiter, accountAuthLimiter, antiBotGuard, validate(emailCodeVerification),
+  asyncHandler(async (req, res) => {
+    const { email, code, ref } = req.body as z.infer<typeof emailCodeVerification>;
+    res.set('Cache-Control', 'no-store');
+    await consumeEmailSignInCode(email, code);
+    // This new path never grants administrative access through email alone.
+    if (env.adminEmails.includes(email)) {
+      throw forbidden('Use your existing Google sign-in for this account.', 'USE_GOOGLE_SIGN_IN');
+    }
+    let user = await User.findOne({ email }).select('+passwordHash');
+    let created = false;
+    if (!user) {
+      try {
+        user = await User.create({ email, emailVerified: true, name: 'New member', role: 'user' });
+        created = true;
+      } catch (error) {
+        if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 11000) throw error;
+        user = await User.findOne({ email }).select('+passwordHash');
+        if (!user) throw error;
+      }
+    }
+    if (user.role !== 'user') {
+      throw forbidden('Use your existing Google sign-in for this account.', 'USE_GOOGLE_SIGN_IN');
+    }
+    if (!user.emailVerified) {
+      // An unverified password may have been set by somebody without mailbox
+      // access. Do not activate that password when the mailbox owner claims it.
+      const promoted = await User.findOneAndUpdate({
+        _id: user._id, email, emailVerified: false, role: 'user',
+      }, { $set: {
+        emailVerified: true, passwordHash: null, resetToken: '',
+        resetTokenExpiry: null, resetSentAt: null, verificationToken: '',
+        verificationCode: '', verificationTokenExpiry: null, verificationAttempts: 0,
+        verificationSentAt: null,
+      } }, { new: true }).select('+passwordHash');
+      if (!promoted) throw conflict('Sign-in changed. Request a new email code.', 'SIGN_IN_CHANGED');
+      await RefreshToken.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      user = promoted;
+    }
+    if (created && ref) await applyReferral(user, ref);
+    const tokens = await startSession(req, res, String(user._id));
+    res.json({ user: toMe(user), ...(isMobileClient(req) ? { tokens } : {}) });
+  }),
+);
+
 authRouter.post(
   '/register',
   registerLimiter,
@@ -178,7 +244,9 @@ authRouter.post(
     const passwordHash = await argon2.hash(password, ARGON);
     if (env.emailEnabled) {
       const user =
-        existing ??
+        (existing ? await User.findOneAndUpdate(
+          { _id: existing._id, emailVerified: false }, { $set: { name, passwordHash } }, { new: true },
+        ) : null) ??
         new User({
           email,
           name,
@@ -187,10 +255,7 @@ authRouter.post(
           role: env.adminEmails.includes(email) ? 'admin' : 'user',
         });
       const isNew = user.isNew;
-      if (!isNew) {
-        user.name = name;
-        user.passwordHash = passwordHash;
-      }
+      if (existing && isNew) throw conflict('An account with that email already exists', 'EMAIL_TAKEN');
       if (isNew) await applyReferral(user, ref);
       await issueVerification(user);
       res.status(isNew ? 201 : 200).json({
@@ -229,11 +294,6 @@ authRouter.post(
     const ok = await argon2.verify(user?.passwordHash ?? (await getDummyHash()), password).catch(() => false);
     if (!user || !user.passwordHash || !ok) throw unauthorized('Email or password is incorrect', 'BAD_CREDENTIALS');
 
-    if (argon2.needsRehash(user.passwordHash, ARGON)) {
-      user.passwordHash = await argon2.hash(password, ARGON);
-      await user.save();
-    }
-
     if (env.emailEnabled && !user.emailVerified) {
       const stale =
         !user.verificationSentAt ||
@@ -250,6 +310,14 @@ authRouter.post(
         email: user.email,
       });
       return;
+    }
+
+    if (argon2.needsRehash(user.passwordHash, ARGON)) {
+      const rehashed = await argon2.hash(password, ARGON);
+      const result = await User.updateOne({
+        _id: user._id, passwordHash: user.passwordHash,
+      }, { $set: { passwordHash: rehashed } });
+      if (!result.matchedCount) throw unauthorized('Email or password is incorrect', 'BAD_CREDENTIALS');
     }
 
     const tokens = await startSession(req, res, String(user._id));
