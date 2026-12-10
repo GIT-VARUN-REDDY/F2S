@@ -470,7 +470,8 @@ class _AuthOrbit extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 CustomPaint(
-                    painter: RoseglassArt(dark: c.isDark, focused: true)),
+                  painter: RoseglassArt(dark: c.isDark, focused: true),
+                ),
                 Center(
                   child: TweenAnimationBuilder<double>(
                     duration: duration,
@@ -485,11 +486,13 @@ class _AuthOrbit extends StatelessWidget {
                         alignment: Alignment.center,
                         children: [
                           Positioned(
-                              left: 25,
-                              child: _drop(c, angle: -.46, rose: true)),
+                            left: 25,
+                            child: _drop(c, angle: -.46, rose: true),
+                          ),
                           Positioned(
-                              right: 25,
-                              child: _drop(c, angle: .46, rose: false)),
+                            right: 25,
+                            child: _drop(c, angle: .46, rose: false),
+                          ),
                           Container(
                             width: 42,
                             height: 42,
@@ -498,14 +501,17 @@ class _AuthOrbit extends StatelessWidget {
                                   ? const Color(0x722B193C)
                                   : const Color(0x5BFFFFFF),
                               shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: const Color(0xAAFFFFFF)),
+                              border: Border.all(
+                                color: const Color(0xAAFFFFFF),
+                              ),
                             ),
                             padding: const EdgeInsets.all(8),
-                            child: Image.asset('assets/pairzee-mark.png',
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) =>
-                                    Icon(Icons.favorite_rounded, color: c.ink)),
+                            child: Image.asset(
+                              'assets/pairzee-mark.png',
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) =>
+                                  Icon(Icons.favorite_rounded, color: c.ink),
+                            ),
                           ),
                         ],
                       ),
@@ -525,8 +531,11 @@ class _AuthOrbit extends StatelessWidget {
     return Transform.rotate(
       angle: angle,
       child: CustomPaint(
-        foregroundPainter:
-            RoseglassRim(radius: 44, dark: c.isDark, bright: true),
+        foregroundPainter: RoseglassRim(
+          radius: 44,
+          dark: c.isDark,
+          bright: true,
+        ),
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(44),
@@ -539,14 +548,15 @@ class _AuthOrbit extends StatelessWidget {
                 tint.withValues(alpha: .43),
                 tint.withValues(alpha: .15),
                 tint.withValues(alpha: .76),
-                const Color(0xBCFFFFFF)
+                const Color(0xBCFFFFFF),
               ],
             ),
             boxShadow: [
               BoxShadow(
-                  color: tint.withValues(alpha: .40),
-                  blurRadius: 17,
-                  offset: const Offset(0, 6))
+                color: tint.withValues(alpha: .40),
+                blurRadius: 17,
+                offset: const Offset(0, 6),
+              ),
             ],
           ),
           child: const SizedBox(width: 100, height: 65),
@@ -572,36 +582,44 @@ class _AuthPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    return CustomPaint(
-      foregroundPainter: RoseglassRim(radius: 18, dark: c.isDark, bright: true),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: c.brandGrad,
-          borderRadius: BorderRadius.circular(18),
+    return GlassTouch(
+      enabled: onPressed != null && !loading,
+      child: CustomPaint(
+        foregroundPainter: RoseglassRim(
+          radius: 18,
+          dark: c.isDark,
+          bright: true,
         ),
-        child: TextButton(
-          onPressed: loading ? null : onPressed,
-          style: TextButton.styleFrom(
-            minimumSize: const Size.fromHeight(50),
-            foregroundColor: c.onAccent,
-            disabledForegroundColor: c.onAccent.withValues(alpha: .65),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: c.brandGrad,
+            borderRadius: BorderRadius.circular(18),
           ),
-          child: loading
-              ? const PairzeeDotLoader(compact: true)
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 18),
-                      const SizedBox(width: 8),
+          child: TextButton(
+            onPressed: loading ? null : onPressed,
+            style: TextButton.styleFrom(
+              splashFactory: NoSplash.splashFactory,
+              minimumSize: const Size.fromHeight(50),
+              foregroundColor: c.onAccent,
+              disabledForegroundColor: c.onAccent.withValues(alpha: .65),
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+            child: loading
+                ? const PairzeeDotLoader(compact: true)
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 18),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(child: Text(label, textAlign: TextAlign.center)),
                     ],
-                    Flexible(child: Text(label, textAlign: TextAlign.center)),
-                  ],
-                ),
+                  ),
+          ),
         ),
       ),
     );
@@ -810,8 +828,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   (i) => Expanded(
                                     child: Container(
                                       height: 4,
-                                      margin:
-                                          EdgeInsets.only(right: i < 3 ? 6 : 0),
+                                      margin: EdgeInsets.only(
+                                        right: i < 3 ? 6 : 0,
+                                      ),
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(4),
                                         gradient:
@@ -858,8 +877,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             if (_step == 0) ...[
                               TextField(
                                 controller: _nameCtrl,
-                                decoration:
-                                    const InputDecoration(labelText: 'Name'),
+                                decoration: const InputDecoration(
+                                  labelText: 'Name',
+                                ),
                               ),
                               const SizedBox(height: 12),
                               ListTile(
@@ -943,7 +963,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           children: [
                                             ClipRRect(
                                               borderRadius:
-                                                  BorderRadius.circular(16),
+                                                  BorderRadius.circular(
+                                                16,
+                                              ),
                                               child: Image.network(
                                                 e.value.url,
                                                 width: 96,
@@ -984,8 +1006,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         width: 96,
                                         height: 120,
                                         decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(16),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
                                           border: Border.all(color: c.edge),
                                           color: c.glass2,
                                         ),
@@ -1018,7 +1041,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               Text(
                                 'Interests (${_interests.length}/10 — pick at least 3)',
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w600),
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                               const SizedBox(height: 8),
                               SizedBox(
@@ -1034,8 +1058,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           .map(
                                             (i) => PairzeeChip(
                                               label: '${i.emoji} ${i.label}',
-                                              selected:
-                                                  _interests.contains(i.id),
+                                              selected: _interests.contains(
+                                                i.id,
+                                              ),
                                               onTap: () => setState(() {
                                                 if (_interests.contains(i.id)) {
                                                   _interests.remove(i.id);

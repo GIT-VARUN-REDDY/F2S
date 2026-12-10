@@ -99,8 +99,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Map<String, dynamic> _fullPayload(UserMe u,
-      {List<PhotoDto>? photos, bool? discoverable}) {
+  Map<String, dynamic> _fullPayload(
+    UserMe u, {
+    List<PhotoDto>? photos,
+    bool? discoverable,
+  }) {
     return {
       'name': _nameCtrl.text.trim().isEmpty ? u.name : _nameCtrl.text.trim(),
       'dob': _dob,
@@ -120,12 +123,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final u = widget.appState.user!;
     if (_interests.length < 3) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pick at least 3 interests.')));
+        const SnackBar(content: Text('Pick at least 3 interests.')),
+      );
       return;
     }
     if (_lookingFor.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pick who you want to meet.')));
+        const SnackBar(content: Text('Pick who you want to meet.')),
+      );
       return;
     }
     setState(() => _busy = true);
@@ -135,13 +140,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _pendingLng = null;
       widget.appState.setUser(updated);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Profile saved.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Profile saved.')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -162,19 +169,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final pos = await Geolocator.getCurrentPosition();
       _pendingLat = pos.latitude;
       _pendingLng = pos.longitude;
-      final updated =
-          await ApiClient.saveProfile(_fullPayload(widget.appState.user!));
+      final updated = await ApiClient.saveProfile(
+        _fullPayload(widget.appState.user!),
+      );
       _pendingLat = null;
       _pendingLng = null;
       widget.appState.setUser(updated);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('GPS location updated 📍')));
+          const SnackBar(content: Text('GPS location updated 📍')),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -185,22 +195,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await SecurityGuard.setSecureScreen(true);
     try {
       final x = await ImagePicker().pickImage(
-          source: ImageSource.camera,
-          preferredCameraDevice: CameraDevice.front,
-          maxWidth: 1600);
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 1600,
+      );
       if (x == null) return;
       setState(() => _busy = true);
       final media = await ApiClient.uploadMedia(File(x.path), 'selfie');
       await ApiClient.submitVerification(media.publicId);
       await widget.appState.refreshSession();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Selfie submitted for verification.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Selfie submitted for verification.')),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       await SecurityGuard.setSecureScreen(false);
@@ -229,15 +242,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (updated == null || app.user?.id != accountId) return;
       app.setUser(updated);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile photo updated.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Profile photo updated.')));
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Could not change your profile photo. Try again.')),
+            content: Text('Could not change your profile photo. Try again.'),
+          ),
         );
       }
     } finally {
@@ -249,18 +263,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final u = widget.appState.user!;
     if (u.photos.length >= 6) return;
     final x = await ImagePicker().pickImage(
-        source: ImageSource.gallery, maxWidth: 2000, imageQuality: 85);
+      source: ImageSource.gallery,
+      maxWidth: 2000,
+      imageQuality: 85,
+    );
     if (x == null) return;
     setState(() => _busy = true);
     try {
       final p = await ApiClient.uploadMedia(File(x.path), 'profile');
       final next = await ApiClient.saveProfile(
-          _fullPayload(u, photos: [...u.photos, p]));
+        _fullPayload(u, photos: [...u.photos, p]),
+      );
       widget.appState.setUser(next);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -271,19 +290,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final u = widget.appState.user!;
     if (u.photos.length <= 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Keep at least 1 profile photo.')));
+        const SnackBar(content: Text('Keep at least 1 profile photo.')),
+      );
       return;
     }
     final nextPhotos = List<PhotoDto>.from(u.photos)..removeAt(idx);
     setState(() => _busy = true);
     try {
-      final next =
-          await ApiClient.saveProfile(_fullPayload(u, photos: nextPhotos));
+      final next = await ApiClient.saveProfile(
+        _fullPayload(u, photos: nextPhotos),
+      );
       widget.appState.setUser(next);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -318,33 +340,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Delete your account?',
-                          style: Theme.of(ctx).textTheme.headlineMedium),
+                      Text(
+                        'Delete your account?',
+                        style: Theme.of(ctx).textTheme.headlineMedium,
+                      ),
                       const SizedBox(height: 6),
                       Text(
-                          'This permanently deletes your profile, photos, pair, and messages.',
-                          style: TextStyle(color: c.ink2)),
+                        'This permanently deletes your profile, photos, pair, and messages.',
+                        style: TextStyle(color: c.ink2),
+                      ),
                       if (err != null) ...[
                         const SizedBox(height: 10),
-                        Text(err!,
-                            style: TextStyle(
-                                color: c.danger, fontWeight: FontWeight.w600)),
+                        Text(
+                          err!,
+                          style: TextStyle(
+                            color: c.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                       const SizedBox(height: 12),
                       if (u.hasPassword) ...[
                         TextField(
-                            controller: passCtrl,
-                            obscureText: true,
-                            onChanged: (_) => setS(() {}),
-                            decoration: const InputDecoration(
-                                labelText: 'Your password')),
+                          controller: passCtrl,
+                          obscureText: true,
+                          onChanged: (_) => setS(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Your password',
+                          ),
+                        ),
                         const SizedBox(height: 10),
                       ],
                       TextField(
-                          controller: confirmCtrl,
-                          onChanged: (_) => setS(() {}),
-                          decoration: const InputDecoration(
-                              labelText: 'Type DELETE to confirm')),
+                        controller: confirmCtrl,
+                        onChanged: (_) => setS(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Type DELETE to confirm',
+                        ),
+                      ),
                       const SizedBox(height: 14),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
@@ -352,7 +385,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           foregroundColor: Colors.white,
                           minimumSize: const Size.fromHeight(48),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                         ),
                         onPressed: (!canDelete || deleting)
                             ? null
@@ -363,7 +397,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 });
                                 try {
                                   await widget.appState.deleteAccount(
-                                      u.hasPassword ? passCtrl.text : null);
+                                    u.hasPassword ? passCtrl.text : null,
+                                  );
                                   if (ctx.mounted) Navigator.pop(ctx);
                                 } catch (e) {
                                   setS(() {
@@ -374,12 +409,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               },
                         child: deleting
                             ? const PairzeeDotLoader(compact: true)
-                            : const Text('Delete forever',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
+                            : const Text(
+                                'Delete forever',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
                       ),
                       TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Keep my account')),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Keep my account'),
+                      ),
                     ],
                   ),
                 );
@@ -422,9 +460,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         alignment: Alignment.bottomRight,
                         children: [
                           AvatarBadge(
-                              name: u.name,
-                              photoUrl: u.photos.firstOrNull?.thumb,
-                              size: 68),
+                            name: u.name,
+                            photoUrl: u.photos.firstOrNull?.thumb,
+                            size: 68,
+                          ),
                           ExcludeSemantics(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -434,8 +473,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.all(4),
-                                child: Icon(Icons.edit_rounded,
-                                    size: 13, color: c.ink2),
+                                child: Icon(
+                                  Icons.edit_rounded,
+                                  size: 13,
+                                  color: c.ink2,
+                                ),
                               ),
                             ),
                           ),
@@ -448,28 +490,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('YOUR PROFILE',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: c.ink2,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.2,
-                                )),
+                        Text(
+                          'YOUR PROFILE',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: c.ink2,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.2,
+                                  ),
+                        ),
                         const SizedBox(height: 4),
                         Row(
                           children: [
                             Flexible(
-                                child: Text(u.name,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineMedium,
-                                    overflow: TextOverflow.ellipsis)),
+                              child: Text(
+                                u.name,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineMedium,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                             if (u.verificationStatus == 'verified') ...[
                               const SizedBox(width: 6),
-                              Icon(Icons.verified_rounded,
-                                  color: c.ember, size: 18),
+                              Icon(
+                                Icons.verified_rounded,
+                                color: c.ember,
+                                size: 18,
+                              ),
                             ],
                           ],
                         ),
@@ -484,21 +532,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             padding: const EdgeInsets.only(top: 3),
                             child: Row(
                               children: [
-                                Icon(Icons.location_on_rounded,
-                                    size: 14, color: c.ember),
+                                Icon(
+                                  Icons.location_on_rounded,
+                                  size: 14,
+                                  color: c.ember,
+                                ),
                                 const SizedBox(width: 4),
                                 Flexible(
-                                    child: Text(
-                                  u.city.isNotEmpty
-                                      ? '${u.city}${u.lat != null ? ' · GPS enabled' : ''}'
-                                      : 'GPS location active',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  child: Text(
+                                    u.city.isNotEmpty
+                                        ? '${u.city}${u.lat != null ? ' · GPS enabled' : ''}'
+                                        : 'GPS location active',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
                                       color: c.ink2,
                                       fontSize: 12,
-                                      fontWeight: FontWeight.w600),
-                                )),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -526,10 +579,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: FractionallySizedBox(
                         widthFactor: .5,
                         heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(21),
-                            gradient: c.activePillGrad,
+                        child: LiquidPill(
+                          selection: _tab,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(21),
+                              gradient: c.activePillGrad,
+                            ),
                           ),
                         ),
                       ),
@@ -539,7 +595,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       for (final entry in [
                         (0, Icons.person_outline_rounded, 'Edit profile'),
-                        (1, Icons.settings_outlined, 'Settings')
+                        (1, Icons.settings_outlined, 'Settings'),
                       ])
                         Expanded(
                           child: Semantics(
@@ -552,7 +608,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               },
                               style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 7, vertical: 10),
+                                  horizontal: 7,
+                                  vertical: 10,
+                                ),
                                 shape: const StadiumBorder(),
                                 foregroundColor:
                                     _tab == entry.$1 ? c.activePillInk : c.ink2,
@@ -564,8 +622,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   Icon(entry.$2, size: 16),
                                   const SizedBox(width: 6),
                                   Flexible(
-                                      child: Text(entry.$3,
-                                          textAlign: TextAlign.center)),
+                                    child: Text(
+                                      entry.$3,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -586,8 +647,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 opacity: progress,
                 child: SlideTransition(
                   position: Tween<Offset>(
-                          begin: const Offset(0, .025), end: Offset.zero)
-                      .animate(progress),
+                    begin: const Offset(0, .025),
+                    end: Offset.zero,
+                  ).animate(progress),
                   child: child,
                 ),
               ),
@@ -606,16 +668,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: LiquidGlassCard(
                               child: ListTile(
                                 contentPadding: EdgeInsets.zero,
-                                leading: Icon(Icons.verified_user_outlined,
-                                    color: c.ember),
-                                title: const Text('Selfie verification',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w700)),
-                                subtitle:
-                                    Text('Status: ${u.verificationStatus}'),
+                                leading: Icon(
+                                  Icons.verified_user_outlined,
+                                  color: c.ember,
+                                ),
+                                title: const Text(
+                                  'Selfie verification',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: Text(
+                                  'Status: ${u.verificationStatus}',
+                                ),
                                 trailing: TextButton(
-                                    onPressed: _busy ? null : _submitSelfie,
-                                    child: const Text('Verify')),
+                                  onPressed: _busy ? null : _submitSelfie,
+                                  child: const Text('Verify'),
+                                ),
                               ),
                             ),
                           ),
@@ -625,12 +692,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Photos (${u.photos.length}/6)',
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge),
+                              Text(
+                                'Photos (${u.photos.length}/6)',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
                               const SizedBox(height: 3),
-                              Text('Your first photo appears on your profile.',
-                                  style: Theme.of(context).textTheme.bodySmall),
+                              Text(
+                                'Your first photo appears on your profile.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
                               const SizedBox(height: 12),
                               Wrap(
                                 spacing: 8,
@@ -641,13 +711,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           children: [
                                             ClipRRect(
                                               borderRadius:
-                                                  BorderRadius.circular(14),
+                                                  BorderRadius.circular(
+                                                14,
+                                              ),
                                               child: Image.network(
                                                 e.value.thumb,
                                                 width: 78,
                                                 height: 98,
                                                 cacheWidth: mediaDecodeWidth(
-                                                    context, 110),
+                                                  context,
+                                                  110,
+                                                ),
                                                 fit: BoxFit.cover,
                                                 errorBuilder: (_, __, ___) =>
                                                     Container(
@@ -656,9 +730,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                   color: c.bg2,
                                                   alignment: Alignment.center,
                                                   child: Icon(
-                                                      Icons
-                                                          .broken_image_outlined,
-                                                      color: c.ink2),
+                                                    Icons.broken_image_outlined,
+                                                    color: c.ink2,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -680,8 +754,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                         Colors.white,
                                                   ),
                                                   icon: const Icon(
-                                                      Icons.close_rounded,
-                                                      size: 18),
+                                                    Icons.close_rounded,
+                                                    size: 18,
+                                                  ),
                                                 ),
                                               ),
                                           ],
@@ -696,16 +771,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           width: 78,
                                           height: 98,
                                           decoration: BoxDecoration(
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                            border:
-                                                Border.all(color: c.edgeStrong),
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                            border: Border.all(
+                                              color: c.edgeStrong,
+                                            ),
                                             color: c.glass2,
                                           ),
                                           child: Icon(
-                                              Icons
-                                                  .add_photo_alternate_outlined,
-                                              color: c.ember),
+                                            Icons.add_photo_alternate_outlined,
+                                            color: c.ember,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -721,33 +798,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text('The basics',
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge),
+                              Text(
+                                'The basics',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
                               const SizedBox(height: 10),
                               TextField(
-                                  controller: _nameCtrl,
-                                  decoration: const InputDecoration(
-                                      labelText: 'First name')),
+                                controller: _nameCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'First name',
+                                ),
+                              ),
                               const SizedBox(height: 8),
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Date of birth'),
                                 subtitle: Text(_dob),
                                 trailing: const Icon(
-                                    Icons.calendar_today_rounded,
-                                    size: 18),
+                                  Icons.calendar_today_rounded,
+                                  size: 18,
+                                ),
                                 onTap: () async {
                                   final now = DateTime.now();
                                   final initial = DateTime.tryParse(_dob) ??
                                       DateTime(
-                                          now.year - 22, now.month, now.day);
+                                        now.year - 22,
+                                        now.month,
+                                        now.day,
+                                      );
                                   final picked = await showDatePicker(
                                     context: context,
                                     initialDate: initial,
                                     firstDate: DateTime(now.year - 90),
                                     lastDate: DateTime(
-                                        now.year - 18, now.month, now.day),
+                                      now.year - 18,
+                                      now.month,
+                                      now.day,
+                                    ),
                                   );
                                   if (picked != null && mounted) {
                                     setState(() {
@@ -757,47 +844,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   }
                                 },
                               ),
-                              const Text('I am',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13)),
+                              const Text(
+                                'I am',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
                               const SizedBox(height: 6),
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: kGenders
-                                    .map((g) => PairzeeChip(
+                                    .map(
+                                      (g) => PairzeeChip(
                                         label: g.$2,
                                         selected: _gender == g.$1,
                                         onTap: () =>
-                                            setState(() => _gender = g.$1)))
+                                            setState(() => _gender = g.$1),
+                                      ),
+                                    )
                                     .toList(),
                               ),
                               const SizedBox(height: 10),
                               TextField(
-                                  controller: _cityCtrl,
-                                  decoration:
-                                      const InputDecoration(labelText: 'City')),
+                                controller: _cityCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'City',
+                                ),
+                              ),
                               const SizedBox(height: 10),
                               OutlinedButton.icon(
                                 onPressed: _busy ? null : _detectGps,
-                                icon: Icon(Icons.my_location_rounded,
-                                    color: c.ember),
-                                label: Text(u.lat != null
-                                    ? 'Update my location'
-                                    : 'Use my location'),
+                                icon: Icon(
+                                  Icons.my_location_rounded,
+                                  color: c.ember,
+                                ),
+                                label: Text(
+                                  u.lat != null
+                                      ? 'Update my location'
+                                      : 'Use my location',
+                                ),
                               ),
                               const SizedBox(height: 10),
                               TextField(
-                                  controller: _bioCtrl,
-                                  maxLines: 3,
-                                  decoration: const InputDecoration(
-                                      labelText: 'About you')),
+                                controller: _bioCtrl,
+                                maxLines: 3,
+                                decoration: const InputDecoration(
+                                  labelText: 'About you',
+                                ),
+                              ),
                               const SizedBox(height: 14),
-                              const Text('I want to meet',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13)),
+                              const Text(
+                                'I want to meet',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
                               const SizedBox(height: 6),
                               Wrap(
                                 spacing: 8,
@@ -807,19 +911,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       (g) => PairzeeChip(
                                         label: g.$2,
                                         selected: _lookingFor.contains(g.$1),
-                                        onTap: () => setState(() =>
-                                            _lookingFor.contains(g.$1)
-                                                ? _lookingFor.remove(g.$1)
-                                                : _lookingFor.add(g.$1)),
+                                        onTap: () => setState(
+                                          () => _lookingFor.contains(g.$1)
+                                              ? _lookingFor.remove(g.$1)
+                                              : _lookingFor.add(g.$1),
+                                        ),
                                       ),
                                     )
                                     .toList(),
                               ),
                               const SizedBox(height: 14),
-                              Text('Interests (${_interests.length}/10)',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13)),
+                              Text(
+                                'Interests (${_interests.length}/10)',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
                               const SizedBox(height: 8),
                               Wrap(
                                 spacing: 8,
@@ -854,38 +962,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text('Appearance and alerts',
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge),
+                              Text(
+                                'Appearance and alerts',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
                               const SizedBox(height: 6),
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Light theme'),
                                 subtitle: const Text(
-                                    'Switch between light and dark.'),
+                                  'Switch between light and dark.',
+                                ),
                                 value: widget.appState.themeMode ==
                                     ThemeMode.light,
                                 onChanged: (v) => widget.appState.setThemeMode(
-                                    v ? ThemeMode.light : ThemeMode.dark),
+                                  v ? ThemeMode.light : ThemeMode.dark,
+                                ),
                               ),
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Do Not Disturb'),
                                 subtitle: const Text(
-                                    'Mutes sounds and push notifications.'),
+                                  'Mutes sounds and push notifications.',
+                                ),
                                 value: u.dnd,
                                 onChanged: (v) async {
                                   try {
-                                    final next =
-                                        await ApiClient.setSettings(dnd: v);
+                                    final next = await ApiClient.setSettings(
+                                      dnd: v,
+                                    );
                                     if (mounted) widget.appState.setUser(next);
                                   } catch (_) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
                                         const SnackBar(
-                                            content: Text(
-                                                'Couldn’t update Do Not Disturb. Try again.')),
+                                          content: Text(
+                                            'Couldn’t update Do Not Disturb. Try again.',
+                                          ),
+                                        ),
                                       );
                                     }
                                   }
@@ -894,9 +1010,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Push notifications'),
-                                subtitle: Text(PushService.fcmReady
-                                    ? 'Get requests and messages when closed.'
-                                    : 'Live in-app alerts active.'),
+                                subtitle: Text(
+                                  PushService.fcmReady
+                                      ? 'Get requests and messages when closed.'
+                                      : 'Live in-app alerts active.',
+                                ),
                                 value: _pushOn,
                                 onChanged: (v) async {
                                   setState(() => _pushOn = v);
@@ -905,8 +1023,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     await PushService.syncTokenWithApi();
                                   } else if (PushService.currentToken != null) {
                                     await ApiClient.unregisterFcmToken(
-                                            PushService.currentToken!)
-                                        .catchError((_) {});
+                                      PushService.currentToken!,
+                                    ).catchError((_) {});
                                   }
                                 },
                               ),
@@ -918,28 +1036,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text('Privacy & Invite',
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge),
+                              Text(
+                                'Privacy & Invite',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
                               const SizedBox(height: 6),
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Show me in Discover'),
                                 subtitle: const Text(
-                                    'Turn off to pause appearing to new people.'),
+                                  'Turn off to pause appearing to new people.',
+                                ),
                                 value: u.discoverable,
                                 onChanged: (v) async {
                                   try {
                                     final next = await ApiClient.saveProfile(
-                                        _fullPayload(u, discoverable: v));
+                                      _fullPayload(u, discoverable: v),
+                                    );
                                     if (mounted) widget.appState.setUser(next);
                                   } catch (_) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
                                         const SnackBar(
-                                            content: Text(
-                                                'Couldn’t update discovery. Try again.')),
+                                          content: Text(
+                                            'Couldn’t update discovery. Try again.',
+                                          ),
+                                        ),
                                       );
                                     }
                                   }
@@ -947,14 +1071,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
-                                leading:
-                                    Icon(Icons.share_outlined, color: c.ember),
+                                leading: Icon(
+                                  Icons.share_outlined,
+                                  color: c.ember,
+                                ),
                                 title: Text(
-                                    'Invite code: ${_inviteInfo?.code.isNotEmpty == true ? _inviteInfo!.code : u.inviteCode}'),
+                                  'Invite code: ${_inviteInfo?.code.isNotEmpty == true ? _inviteInfo!.code : u.inviteCode}',
+                                ),
                                 subtitle: _inviteInfo == null
                                     ? null
                                     : Text(
-                                        '${_inviteInfo!.joined} ${_inviteInfo!.joined == 1 ? 'friend' : 'friends'} joined'),
+                                        '${_inviteInfo!.joined} ${_inviteInfo!.joined == 1 ? 'friend' : 'friends'} joined',
+                                      ),
                                 trailing: IconButton(
                                   icon: const Icon(Icons.ios_share_rounded),
                                   onPressed: () {
@@ -967,24 +1095,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ? _inviteInfo!.url
                                         : 'https://pairzee.vercel.app/signup?ref=$code';
                                     Share.share(
-                                        'Join me on Pairzee with invite code $code: $link');
+                                      'Join me on Pairzee with invite code $code: $link',
+                                    );
                                   },
                                 ),
                               ),
                               if (_blocked != null && _blocked!.isNotEmpty) ...[
                                 const Divider(height: 16),
-                                const Text('Blocked people',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13)),
+                                const Text(
+                                  'Blocked people',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
                                 const SizedBox(height: 6),
                                 ..._blocked!.map(
                                   (b) => ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     leading: AvatarBadge(
-                                        name: b.name,
-                                        photoUrl: b.photo,
-                                        size: 36),
+                                      name: b.name,
+                                      photoUrl: b.photo,
+                                      size: 36,
+                                    ),
                                     title: Text(b.name),
                                     trailing: TextButton(
                                       onPressed: () async {
@@ -1004,37 +1137,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text('Account',
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge),
+                              Text(
+                                'Account',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
                               const SizedBox(height: 10),
                               if (u.role == 'admin')
                                 ListTile(
                                   contentPadding: EdgeInsets.zero,
-                                  leading: Icon(Icons.shield_outlined,
-                                      color: c.ember),
+                                  leading: Icon(
+                                    Icons.shield_outlined,
+                                    color: c.ember,
+                                  ),
                                   title: const Text('Moderator'),
                                   subtitle: const Text(
-                                      'Analytics, verifications, and safety reports'),
-                                  trailing:
-                                      const Icon(Icons.chevron_right_rounded),
+                                    'Analytics, verifications, and safety reports',
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                  ),
                                   onTap: () => Navigator.of(context).push(
                                     MaterialPageRoute(
-                                        builder: (_) => AdminScreen(
-                                            appState: widget.appState)),
+                                      builder: (_) => AdminScreen(
+                                        appState: widget.appState,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
-                                leading: Icon(Icons.system_update_rounded,
-                                    color: c.ember),
+                                leading: Icon(
+                                  Icons.system_update_rounded,
+                                  color: c.ember,
+                                ),
                                 title: const Text('App updates'),
                                 subtitle: const Text(
-                                    'Check for a newer Pairzee release'),
+                                  'Check for a newer Pairzee release',
+                                ),
                                 trailing: TextButton(
                                   onPressed: () => UpdateService.checkAndPrompt(
-                                      context,
-                                      manual: true),
+                                    context,
+                                    manual: true,
+                                  ),
                                   child: const Text('Check'),
                                 ),
                               ),
@@ -1049,7 +1193,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: c.danger,
                                   side: BorderSide(
-                                      color: c.danger.withValues(alpha: 0.5)),
+                                    color: c.danger.withValues(alpha: 0.5),
+                                  ),
                                 ),
                                 onPressed: _openDeleteDialog,
                                 icon: const Icon(Icons.delete_forever_rounded),
@@ -1091,17 +1236,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Row(
                       children: [
                         const Expanded(
-                            child: Text('Unsaved changes',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13))),
+                          child: Text(
+                            'Unsaved changes',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
                         const SizedBox(width: 5),
                         Flexible(
                           child: PairzeeGradientButton(
-                              height: 48,
-                              label: 'Save changes',
-                              loading: _busy,
-                              onPressed: _saveBasics),
+                            height: 48,
+                            label: 'Save changes',
+                            loading: _busy,
+                            onPressed: _saveBasics,
+                          ),
                         ),
                       ],
                     ),

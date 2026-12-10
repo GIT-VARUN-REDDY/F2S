@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/media_decode.dart';
 import 'roseglass_art.dart';
+import 'liquid_motion.dart';
 
+export 'liquid_motion.dart' show GlassTouch, LiquidPill;
 export 'roseglass_art.dart' show RoseglassArt, RoseglassRim;
 
 class PairzeeColors {
@@ -128,13 +130,15 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
   final c =
       brightness == Brightness.dark ? PairzeeColors.dark : PairzeeColors.light;
   final base = ThemeData(
-      brightness: brightness, useMaterial3: true, fontFamily: 'Roboto');
-  final bodyTheme = base.textTheme.apply(
-    bodyColor: c.ink,
-    displayColor: c.ink,
+    brightness: brightness,
+    useMaterial3: true,
+    fontFamily: 'Roboto',
   );
-  final displayStyle =
-      bodyTheme.titleLarge!.copyWith(color: c.ink, fontWeight: FontWeight.w800);
+  final bodyTheme = base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink);
+  final displayStyle = bodyTheme.titleLarge!.copyWith(
+    color: c.ink,
+    fontWeight: FontWeight.w800,
+  );
 
   OutlineInputBorder fieldBorder(Color color, [double width = 1]) =>
       OutlineInputBorder(
@@ -146,7 +150,7 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
 
   return base.copyWith(
     scaffoldBackgroundColor: c.bg,
-    splashFactory: InkRipple.splashFactory,
+    splashFactory: const LiquidSplashFactory(),
     colorScheme: ColorScheme(
       brightness: brightness,
       primary: c.ember,
@@ -162,19 +166,39 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
     ),
     textTheme: bodyTheme.copyWith(
       displayLarge: displayStyle.copyWith(
-          fontSize: 36, height: 1.05, letterSpacing: -1.6),
+        fontSize: 36,
+        height: 1.05,
+        letterSpacing: -1.6,
+      ),
       headlineLarge: displayStyle.copyWith(
-          fontSize: 29, height: 1.12, letterSpacing: -0.8),
+        fontSize: 29,
+        height: 1.12,
+        letterSpacing: -0.8,
+      ),
       headlineMedium: displayStyle.copyWith(
-          fontSize: 22, height: 1.12, letterSpacing: -0.5),
+        fontSize: 22,
+        height: 1.12,
+        letterSpacing: -0.5,
+      ),
       titleLarge: displayStyle.copyWith(
-          fontSize: 18, height: 1.16, letterSpacing: -0.3),
-      titleMedium: bodyTheme.titleMedium
-          ?.copyWith(fontWeight: FontWeight.w700, color: c.ink),
-      bodyLarge: bodyTheme.bodyLarge
-          ?.copyWith(fontSize: 16, height: 1.48, color: c.ink),
-      bodyMedium: bodyTheme.bodyMedium
-          ?.copyWith(fontSize: 14, height: 1.48, color: c.ink2),
+        fontSize: 18,
+        height: 1.16,
+        letterSpacing: -0.3,
+      ),
+      titleMedium: bodyTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: c.ink,
+      ),
+      bodyLarge: bodyTheme.bodyLarge?.copyWith(
+        fontSize: 16,
+        height: 1.48,
+        color: c.ink,
+      ),
+      bodyMedium: bodyTheme.bodyMedium?.copyWith(
+        fontSize: 14,
+        height: 1.48,
+        color: c.ink2,
+      ),
       bodySmall: bodyTheme.bodySmall?.copyWith(fontSize: 12, color: c.ink3),
     ),
     chipTheme: base.chipTheme.copyWith(
@@ -189,8 +213,10 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
         ? base.filledButtonTheme
         : FilledButtonThemeData(
             style: ButtonStyle(
-              foregroundColor: WidgetStateProperty.resolveWith((states) =>
-                  states.contains(WidgetState.disabled) ? c.ink3 : c.onAccent),
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) =>
+                    states.contains(WidgetState.disabled) ? c.ink3 : c.onAccent,
+              ),
               backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
               backgroundBuilder: (context, states, child) => Ink(
                 decoration: BoxDecoration(
@@ -214,15 +240,20 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
         side: BorderSide(color: c.edge, width: 1.0),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-        textStyle: bodyTheme.labelLarge
-            ?.copyWith(fontWeight: FontWeight.w600, fontSize: 14),
+        textStyle: bodyTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+          fontSize: 14,
+        ),
       ),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith((states) =>
-          states.contains(WidgetState.selected) ? Colors.white : c.ink3),
-      trackColor: WidgetStateProperty.resolveWith((states) =>
-          states.contains(WidgetState.selected) ? c.ember : c.glass3),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.selected) ? Colors.white : c.ink3,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? c.ember : c.glass3,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -254,8 +285,11 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
         borderRadius: BorderRadius.circular(22),
         side: BorderSide(color: c.edge, width: 1.1),
       ),
-      textStyle:
-          TextStyle(color: c.ink, fontWeight: FontWeight.w600, fontSize: 14),
+      textStyle: TextStyle(
+        color: c.ink,
+        fontWeight: FontWeight.w600,
+        fontSize: 14,
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: c.glassSolid,
@@ -274,8 +308,12 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
 
 /// Instant tactile scale-down wrapper for crisp, zero-lag button responses.
 class SpringTap extends StatefulWidget {
-  const SpringTap(
-      {super.key, required this.child, this.onTap, this.enabled = true});
+  const SpringTap({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.enabled = true,
+  });
   final Widget child;
   final VoidCallback? onTap;
   final bool enabled;
@@ -293,26 +331,30 @@ class _SpringTapState extends State<SpringTap> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Material(
       type: MaterialType.transparency,
-      child: InkWell(
-        canRequestFocus: tap != null,
-        borderRadius: BorderRadius.circular(22),
-        onTap: tap == null
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                tap();
-              },
-        onHighlightChanged: tap == null
-            ? null
-            : (pressed) {
-                if (_down != pressed) setState(() => _down = pressed);
-              },
-        child: AnimatedScale(
-          scale: _down && tap != null && !reduceMotion ? 0.97 : 1,
-          duration:
-              reduceMotion ? Duration.zero : const Duration(milliseconds: 80),
-          curve: const Cubic(0.22, 1, 0.36, 1),
-          child: widget.child,
+      child: GlassTouch(
+        enabled: tap != null,
+        child: InkWell(
+          splashFactory: NoSplash.splashFactory,
+          canRequestFocus: tap != null,
+          borderRadius: BorderRadius.circular(22),
+          onTap: tap == null
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  tap();
+                },
+          onHighlightChanged: tap == null
+              ? null
+              : (pressed) {
+                  if (_down != pressed) setState(() => _down = pressed);
+                },
+          child: AnimatedScale(
+            scale: _down && tap != null && !reduceMotion ? 0.97 : 1,
+            duration:
+                reduceMotion ? Duration.zero : const Duration(milliseconds: 80),
+            curve: const Cubic(0.22, 1, 0.36, 1),
+            child: widget.child,
+          ),
         ),
       ),
     );
@@ -382,17 +424,20 @@ class LiquidGlassCard extends StatelessWidget {
             Color(0x417D4E9C),
             Color(0x0B100021),
             Color(0x0866319E),
-            Color(0x479B4C81)
+            Color(0x479B4C81),
           ]
         : const [
             Color(0xB0FFFFFF),
             Color(0x25FFF8FC),
             Color(0x20D8C4F6),
-            Color(0x58F3AFD7)
+            Color(0x58F3AFD7),
           ];
     Widget content = CustomPaint(
-      foregroundPainter:
-          RoseglassRim(radius: radius, dark: c.isDark, bright: strong),
+      foregroundPainter: RoseglassRim(
+        radius: radius,
+        dark: c.isDark,
+        bright: strong,
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: br,
@@ -417,8 +462,9 @@ class LiquidGlassCard extends StatelessWidget {
       content = ClipRRect(
         borderRadius: br,
         child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-            child: content),
+          filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+          child: content,
+        ),
       );
     }
 
@@ -464,9 +510,15 @@ class PairzeeAccentIconButton extends StatelessWidget {
     if (c.isDark) {
       return tonal
           ? IconButton.filledTonal(
-              icon: icon, onPressed: onPressed, tooltip: tooltip)
+              icon: icon,
+              onPressed: onPressed,
+              tooltip: tooltip,
+            )
           : IconButton.filled(
-              icon: icon, onPressed: onPressed, tooltip: tooltip);
+              icon: icon,
+              onPressed: onPressed,
+              tooltip: tooltip,
+            );
     }
     return Material(
       type: MaterialType.transparency,
@@ -513,16 +565,20 @@ class PairzeeGradientButton extends StatelessWidget {
         enabled: !disabled,
         onTap: onPressed,
         child: CustomPaint(
-          foregroundPainter:
-              RoseglassRim(radius: 18, dark: c.isDark, bright: true),
+          foregroundPainter: RoseglassRim(
+            radius: 18,
+            dark: c.isDark,
+            bright: true,
+          ),
           child: Container(
             height: height,
             decoration: BoxDecoration(
               gradient: c.brandGrad,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                  color: Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65),
-                  width: 1.0),
+                color: Colors.white.withValues(alpha: c.isDark ? 0.34 : 0.65),
+                width: 1.0,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: c.isDark
@@ -598,7 +654,7 @@ class PairzeeChip extends StatelessWidget {
                   colors: c.isDark
                       ? [
                           Colors.white.withValues(alpha: 0.14),
-                          Colors.white.withValues(alpha: 0.04)
+                          Colors.white.withValues(alpha: 0.04),
                         ]
                       : [Colors.white, Colors.white],
                 ),
@@ -743,9 +799,14 @@ class _PairzeeDotLoaderState extends State<PairzeeDotLoader>
       children: [
         dots,
         const SizedBox(height: 8),
-        Text(widget.label!,
-            style: TextStyle(
-                color: c.ink3, fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(
+          widget.label!,
+          style: TextStyle(
+            color: c.ink3,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ],
     );
   }
@@ -753,11 +814,12 @@ class _PairzeeDotLoaderState extends State<PairzeeDotLoader>
 
 /// Smooth pulsing skeleton loader for Discover / Profile / Pair Space.
 class ShimmerBox extends StatefulWidget {
-  const ShimmerBox(
-      {super.key,
-      this.height = 120,
-      this.width = double.infinity,
-      this.radius = 24});
+  const ShimmerBox({
+    super.key,
+    this.height = 120,
+    this.width = double.infinity,
+    this.radius = 24,
+  });
   final double height;
   final double width;
   final double radius;
@@ -769,7 +831,9 @@ class ShimmerBox extends StatefulWidget {
 class _ShimmerBoxState extends State<ShimmerBox>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1200));
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
 
   @override
   void didChangeDependencies() {
@@ -868,7 +932,9 @@ class AvatarBadge extends StatelessWidget {
                         _Initials(initials: initials, size: size),
                   )
                 : _Initials(
-                    initials: initials.isEmpty ? 'P' : initials, size: size),
+                    initials: initials.isEmpty ? 'P' : initials,
+                    size: size,
+                  ),
           ),
           if (showPresence)
             Positioned(
@@ -883,8 +949,9 @@ class AvatarBadge extends StatelessWidget {
                   boxShadow: (isOnline ?? false)
                       ? [
                           BoxShadow(
-                              color: c.ok.withValues(alpha: 0.45),
-                              blurRadius: 8)
+                            color: c.ok.withValues(alpha: 0.45),
+                            blurRadius: 8,
+                          ),
                         ]
                       : null,
                 ),
@@ -929,25 +996,33 @@ class PairzeeLogo extends StatelessWidget {
                 width: height,
                 height: height,
                 child: Center(
-                    child: Text('P',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: c.ember,
-                          fontSize: height * 0.82,
-                        ))),
+                  child: Text(
+                    'P',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: c.ember,
+                      fontSize: height * 0.82,
+                    ),
+                  ),
+                ),
               );
             },
             errorBuilder: (_, __, ___) => Container(
               width: height,
               height: height,
-              decoration:
-                  BoxDecoration(shape: BoxShape.circle, gradient: c.brandGrad),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: c.brandGrad,
+              ),
               child: Center(
-                child: Text('P',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        fontSize: height * 0.56)),
+                child: Text(
+                  'P',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    fontSize: height * 0.56,
+                  ),
+                ),
               ),
             ),
           ),

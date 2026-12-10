@@ -39,7 +39,9 @@ class PairActivityHeading extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Semantics(
-                  header: true, child: Text(title, style: text.titleLarge)),
+                header: true,
+                child: Text(title, style: text.titleLarge),
+              ),
               if (subtitle != null) ...[
                 const SizedBox(height: 3),
                 Text(subtitle!, style: text.bodySmall),
@@ -101,20 +103,25 @@ class PairActivityTabs extends StatelessWidget {
                   child: FractionallySizedBox(
                     widthFactor: 1 / 3,
                     heightFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: c.brandGrad,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                            color: Colors.white.withValues(alpha: .69)),
-                        boxShadow: [
-                          BoxShadow(
-                            color:
-                                c.cross.withValues(alpha: c.isDark ? .47 : .25),
-                            blurRadius: 9,
-                            offset: const Offset(0, 3),
+                    child: LiquidPill(
+                      selection: index,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: c.brandGrad,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: .69),
                           ),
-                        ],
+                          boxShadow: [
+                            BoxShadow(
+                              color: c.cross.withValues(
+                                alpha: c.isDark ? .47 : .25,
+                              ),
+                              blurRadius: 9,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -139,9 +146,11 @@ class PairActivityTabs extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(icon,
-                                  size: 19,
-                                  color: selected == id ? c.onAccent : c.ink2),
+                              Icon(
+                                icon,
+                                size: 19,
+                                color: selected == id ? c.onAccent : c.ink2,
+                              ),
                               const SizedBox(height: 3),
                               Text(
                                 label,
@@ -194,23 +203,23 @@ class PairFocalGlass extends StatelessWidget {
     final (navel, bloom) = switch (scene) {
       PairGlassScene.identity => (
           const Color(0xFFEB8FB9),
-          const Color(0xFF9464E2)
+          const Color(0xFF9464E2),
         ),
       PairGlassScene.arcade => (
           const Color(0xFFCC93F7),
-          const Color(0xFF886AF2)
+          const Color(0xFF886AF2),
         ),
       PairGlassScene.cinema => (
           const Color(0xFFEA8DB4),
-          const Color(0xFFA36CF3)
+          const Color(0xFFA36CF3),
         ),
       PairGlassScene.studio => (
           const Color(0xFFF5A98F),
-          const Color(0xFFBF79E9)
+          const Color(0xFFBF79E9),
         ),
       PairGlassScene.conversation => (
           const Color(0xFFF3A2D2),
-          const Color(0xFFB387ED)
+          const Color(0xFFB387ED),
         ),
     };
     final radiusValue = BorderRadius.circular(radius);
@@ -275,8 +284,10 @@ class _PairLensPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
-    final rounded =
-        RRect.fromRectAndRadius(box.deflate(0.8), Radius.circular(radius));
+    final rounded = RRect.fromRectAndRadius(
+      box.deflate(0.8),
+      Radius.circular(radius),
+    );
     final base = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
@@ -285,12 +296,12 @@ class _PairLensPainter extends CustomPainter {
             ? [
                 const Color(0xFF34213D),
                 const Color(0xFF241730),
-                const Color(0xFF452450)
+                const Color(0xFF452450),
               ]
             : [
                 const Color(0xFFFFF0E9),
                 const Color(0xFFFCE7F2),
-                const Color(0xFFEEDCF9)
+                const Color(0xFFEEDCF9),
               ],
         stops: const [0, 0.55, 1],
       ).createShader(box);
@@ -302,13 +313,15 @@ class _PairLensPainter extends CustomPainter {
         colors: [
           navel.withValues(alpha: dark ? 0.34 : 0.36),
           bloom.withValues(alpha: dark ? 0.15 : 0.17),
-          Colors.transparent
+          Colors.transparent,
         ],
         stops: const [0, 0.57, 1],
-      ).createShader(Rect.fromCircle(
-        center: focal,
-        radius: (size.width * .48).clamp(38, 210).toDouble(),
-      ));
+      ).createShader(
+        Rect.fromCircle(
+          center: focal,
+          radius: (size.width * .48).clamp(38, 210).toDouble(),
+        ),
+      );
     canvas.drawRect(box, pool);
 
     final isIdentity = scene == PairGlassScene.identity;
@@ -325,53 +338,56 @@ class _PairLensPainter extends CustomPainter {
         height: art * .66 - inset,
       );
       canvas.drawOval(
-          refraction,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = i == 0 ? 6.0 : 1.4
-            ..shader = LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: dark ? .49 : .79),
-                navel.withValues(alpha: .38),
-                Colors.white.withValues(alpha: .08),
-                bloom.withValues(alpha: dark ? .45 : .37),
-              ],
-            ).createShader(refraction));
-    }
-    canvas.restore();
-
-    canvas.drawRRect(
-        rounded,
+        refraction,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.3
+          ..strokeWidth = i == 0 ? 6.0 : 1.4
           ..shader = LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withValues(alpha: dark ? .62 : .96),
-              navel.withValues(alpha: .54),
-              bloom.withValues(alpha: .51),
+              Colors.white.withValues(alpha: dark ? .49 : .79),
+              navel.withValues(alpha: .38),
+              Colors.white.withValues(alpha: .08),
+              bloom.withValues(alpha: dark ? .45 : .37),
             ],
-            stops: const [0, .42, 1],
-          ).createShader(box));
+          ).createShader(refraction),
+      );
+    }
+    canvas.restore();
+
+    canvas.drawRRect(
+      rounded,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: dark ? .62 : .96),
+            navel.withValues(alpha: .54),
+            bloom.withValues(alpha: .51),
+          ],
+          stops: const [0, .42, 1],
+        ).createShader(box),
+    );
     final upper = Path()
       ..moveTo(radius * .55, radius * .33)
       ..quadraticBezierTo(radius * .86, 3, radius * 1.42, 3)
       ..lineTo(size.width * .65, 3);
     canvas.drawPath(
-        upper,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.45
-          ..shader = LinearGradient(
-            colors: [
-              Colors.white.withValues(alpha: dark ? .45 : .89),
-              Colors.transparent
-            ],
-          ).createShader(box));
+      upper,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.45
+        ..shader = LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: dark ? .45 : .89),
+            Colors.transparent,
+          ],
+        ).createShader(box),
+    );
   }
 
   @override

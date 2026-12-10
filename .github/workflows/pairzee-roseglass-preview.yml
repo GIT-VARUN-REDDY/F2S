@@ -1,4 +1,4 @@
-name: Build encrypted Pairzee Clear Glass preview
+name: Build encrypted Pairzee Liquid Motion preview
 on:
   push:
     branches: ['dot/pairzee-roseglass-preview']

@@ -25,8 +25,11 @@ void main() {
 }
 
 class PairzeeApp extends StatefulWidget {
-  const PairzeeApp(
-      {super.key, required this.appState, this.checkForUpdates = true});
+  const PairzeeApp({
+    super.key,
+    required this.appState,
+    this.checkForUpdates = true,
+  });
   final AppState appState;
   final bool checkForUpdates;
 
@@ -80,7 +83,9 @@ class _PairzeeAppState extends State<PairzeeApp> {
       darkTheme: _darkTheme,
       home: LiquidBackdrop(
         child: _RootGate(
-            appState: widget.appState, checkForUpdates: widget.checkForUpdates),
+          appState: widget.appState,
+          checkForUpdates: widget.checkForUpdates,
+        ),
       ),
     );
   }
@@ -104,7 +109,8 @@ class _RootGateState extends State<_RootGate> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-        onResume: () => unawaited(widget.appState.onResume()));
+      onResume: () => unawaited(widget.appState.onResume()),
+    );
     if (widget.checkForUpdates) {
       _updateTimer = Timer(const Duration(seconds: 2), () {
         if (mounted) UpdateService.checkAndPrompt(context);
@@ -139,8 +145,10 @@ class _RootGateState extends State<_RootGate> {
                     children: [
                       Icon(Icons.security_rounded, color: c.danger, size: 46),
                       const SizedBox(height: 12),
-                      Text('Build Verification Failed',
-                          style: Theme.of(context).textTheme.headlineMedium),
+                      Text(
+                        'Build Verification Failed',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         'Please install the official Pairzee release.',
@@ -190,9 +198,11 @@ class _RootGateState extends State<_RootGate> {
                         children: [
                           const Icon(Icons.cloud_off_outlined, size: 36),
                           const SizedBox(height: 12),
-                          Text('Connection interrupted',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleLarge),
+                          Text(
+                            'Connection interrupted',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
                           const SizedBox(height: 8),
                           Text(message, textAlign: TextAlign.center),
                           const SizedBox(height: 18),
@@ -212,12 +222,14 @@ class _RootGateState extends State<_RootGate> {
           );
         } else if (u == null) {
           screen = KeyedSubtree(
-              key: const ValueKey('auth'),
-              child: AuthScreen(appState: widget.appState));
+            key: const ValueKey('auth'),
+            child: AuthScreen(appState: widget.appState),
+          );
         } else if (!u.onboarded) {
           screen = KeyedSubtree(
-              key: const ValueKey('onboard'),
-              child: OnboardingScreen(appState: widget.appState));
+            key: const ValueKey('onboard'),
+            child: OnboardingScreen(appState: widget.appState),
+          );
         } else {
           if (widget.appState.pushNotificationsRequested) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -280,11 +292,17 @@ class _MainShellState extends State<_MainShell> {
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                    10, 8 * _navSize, 10, 4 * _navSize),
+                  10,
+                  8 * _navSize,
+                  10,
+                  4 * _navSize,
+                ),
                 child: LiquidGlassCard(
                   radius: 20 * _navSize,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 12 * _navSize, vertical: 3 * _navSize),
+                    horizontal: 12 * _navSize,
+                    vertical: 3 * _navSize,
+                  ),
                   child: Row(
                     children: [
                       const Expanded(
@@ -309,11 +327,12 @@ class _MainShellState extends State<_MainShell> {
                           c.isDark ? ThemeMode.light : ThemeMode.dark,
                         ),
                         icon: Icon(
-                            c.isDark
-                                ? Icons.light_mode_rounded
-                                : Icons.dark_mode_rounded,
-                            size: 21,
-                            color: c.ink2),
+                          c.isDark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_rounded,
+                          size: 21,
+                          color: c.ink2,
+                        ),
                       ),
                       IconButton(
                         tooltip: appState.unreadNotifs == 0
@@ -325,11 +344,16 @@ class _MainShellState extends State<_MainShell> {
                           isLabelVisible: appState.unreadNotifs > 0,
                           backgroundColor: c.danger,
                           textColor: c.isDark ? c.bg : Colors.white,
-                          label: Text(appState.unreadNotifs > 99
-                              ? '99+'
-                              : '${appState.unreadNotifs}'),
-                          child: Icon(Icons.notifications_outlined,
-                              size: 22, color: c.ink),
+                          label: Text(
+                            appState.unreadNotifs > 99
+                                ? '99+'
+                                : '${appState.unreadNotifs}',
+                          ),
+                          child: Icon(
+                            Icons.notifications_outlined,
+                            size: 22,
+                            color: c.ink,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 2),
@@ -345,15 +369,17 @@ class _MainShellState extends State<_MainShell> {
                         onSelected: (v) async {
                           if (v == 'dnd') {
                             try {
-                              final next =
-                                  await ApiClient.setSettings(dnd: !u.dnd);
+                              final next = await ApiClient.setSettings(
+                                dnd: !u.dnd,
+                              );
                               if (appState.user?.id == u.id) {
                                 appState.setUser(next);
                               }
                             } on ApiError catch (error) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(error.message)));
+                                  SnackBar(content: Text(error.message)),
+                                );
                               }
                             }
                           } else if (v == 'logout') {
@@ -378,8 +404,9 @@ class _MainShellState extends State<_MainShell> {
                                       ? 'Turn off Do Not Disturb'
                                       : 'Do Not Disturb',
                                   style: TextStyle(
-                                      color: c.ink,
-                                      fontWeight: FontWeight.w600),
+                                    color: c.ink,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
@@ -389,13 +416,19 @@ class _MainShellState extends State<_MainShell> {
                             value: 'logout',
                             child: Row(
                               children: [
-                                Icon(Icons.logout_rounded,
-                                    size: 18, color: c.danger),
+                                Icon(
+                                  Icons.logout_rounded,
+                                  size: 18,
+                                  color: c.danger,
+                                ),
                                 const SizedBox(width: 10),
-                                Text('Sign out',
-                                    style: TextStyle(
-                                        color: c.danger,
-                                        fontWeight: FontWeight.w600)),
+                                Text(
+                                  'Sign out',
+                                  style: TextStyle(
+                                    color: c.danger,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -403,10 +436,12 @@ class _MainShellState extends State<_MainShell> {
                         child: SizedBox.square(
                           dimension: 48,
                           child: Center(
-                              child: AvatarBadge(
-                                  name: u.name,
-                                  photoUrl: u.photos.firstOrNull?.thumb,
-                                  size: 34 * _navSize)),
+                            child: AvatarBadge(
+                              name: u.name,
+                              photoUrl: u.photos.firstOrNull?.thumb,
+                              size: 34 * _navSize,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -419,41 +454,43 @@ class _MainShellState extends State<_MainShell> {
             children: [
               const CallAlertAccess(),
               Expanded(
-                  child: WatchNavigationHost(
-                appState: appState,
-                obscuresWatch: _callObscuresWatch,
-                page: AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 250),
-                  reverseDuration: Duration.zero,
-                  layoutBuilder: (active, _) =>
-                      active ?? const SizedBox.shrink(),
-                  switchInCurve: const Cubic(0.22, 1, 0.36, 1),
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: Tween<double>(begin: 0.76, end: 1).animate(anim),
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                              begin: const Offset(0, 0.009), end: Offset.zero)
-                          .animate(anim),
-                      child: child,
+                child: WatchNavigationHost(
+                  appState: appState,
+                  obscuresWatch: _callObscuresWatch,
+                  page: AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 250),
+                    reverseDuration: Duration.zero,
+                    layoutBuilder: (active, _) =>
+                        active ?? const SizedBox.shrink(),
+                    switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: Tween<double>(begin: 0.76, end: 1).animate(anim),
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.009),
+                          end: Offset.zero,
+                        ).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey<int>(tab),
+                      child: switch (tab) {
+                        1 => PairSpaceScreen(
+                            appState: appState,
+                            watchDocked: true,
+                            onStartCall: (mode) =>
+                                callKey.currentState?.startCall(mode),
+                          ),
+                        2 => ProfileScreen(appState: appState),
+                        _ => DiscoverScreen(appState: appState),
+                      },
                     ),
                   ),
-                  child: KeyedSubtree(
-                    key: ValueKey<int>(tab),
-                    child: switch (tab) {
-                      1 => PairSpaceScreen(
-                          appState: appState,
-                          watchDocked: true,
-                          onStartCall: (mode) =>
-                              callKey.currentState?.startCall(mode),
-                        ),
-                      2 => ProfileScreen(appState: appState),
-                      _ => DiscoverScreen(appState: appState),
-                    },
-                  ),
                 ),
-              )),
+              ),
             ],
           ),
           bottomNavigationBar: SafeArea(
@@ -507,12 +544,12 @@ class _RoseglassNavigation extends StatelessWidget {
   static const _icons = [
     Icons.explore_outlined,
     Icons.link_rounded,
-    Icons.person_outline_rounded
+    Icons.person_outline_rounded,
   ];
   static const _selectedIcons = [
     Icons.explore_rounded,
     Icons.link_rounded,
-    Icons.person_rounded
+    Icons.person_rounded,
   ];
 
   @override
@@ -537,18 +574,25 @@ class _RoseglassNavigation extends StatelessWidget {
               child: FractionallySizedBox(
                 widthFactor: 1 / 3,
                 heightFactor: 1,
-                child: CustomPaint(
-                  foregroundPainter:
-                      RoseglassRim(radius: 28, dark: c.isDark, bright: true),
-                  child: DecoratedBox(
-                    key: const ValueKey('roseglass-nav-indicator'),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(28),
-                      gradient: c.activePillGrad,
-                      border: Border.all(
+                child: LiquidPill(
+                  selection: selectedIndex,
+                  child: CustomPaint(
+                    foregroundPainter: RoseglassRim(
+                      radius: 28,
+                      dark: c.isDark,
+                      bright: true,
+                    ),
+                    child: DecoratedBox(
+                      key: const ValueKey('roseglass-nav-indicator'),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(28),
+                        gradient: c.activePillGrad,
+                        border: Border.all(
                           color: c.isDark
                               ? const Color(0x33FFFFFF)
-                              : const Color(0xAAFFFFFF)),
+                              : const Color(0xAAFFFFFF),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -577,8 +621,11 @@ class _RoseglassNavigation extends StatelessWidget {
                         Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            Icon(selected ? _selectedIcons[i] : _icons[i],
-                                size: 22, color: fg),
+                            Icon(
+                              selected ? _selectedIcons[i] : _icons[i],
+                              size: 22,
+                              color: fg,
+                            ),
                             if (unread)
                               const PositionedDirectional(
                                 end: -6,
@@ -590,17 +637,19 @@ class _RoseglassNavigation extends StatelessWidget {
                         const SizedBox(height: 2),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(_labels[i],
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  color: fg,
-                                  height: 1.13,
-                                  fontSize: 11.5,
-                                  fontWeight: selected
-                                      ? FontWeight.w800
-                                      : FontWeight.w600)),
+                          child: Text(
+                            _labels[i],
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: fg,
+                              height: 1.13,
+                              fontSize: 11.5,
+                              fontWeight:
+                                  selected ? FontWeight.w800 : FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ],
                     ),
