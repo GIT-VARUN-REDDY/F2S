@@ -156,7 +156,8 @@ void main() {
     },
   );
 
-  testWidgets('tap fades video controls without disturbing feeds or preview', (
+  testWidgets(
+      'tap fades call controls and glides the same preview to its corner', (
     tester,
   ) async {
     _view(tester, const Size(390, 720));
@@ -180,18 +181,29 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(opacity(), inExclusiveRange(0, 1));
+    expect(tester.getRect(find.byKey(_local)).top,
+        inExclusiveRange(10, preview.top));
     await tester.pumpAndSettle();
     expect(opacity(), 0);
     expect(find.bySemanticsLabel('Show video call controls'), findsOneWidget);
-    expect(tester.getRect(find.byKey(_local)), preview);
+    final docked = tester.getRect(find.byKey(_local));
+    expect(docked.top, 10);
+    expect(docked.right, preview.right);
+    expect(docked.size, preview.size);
     expect(tester.element(find.byKey(_local)), same(local));
     expect(tester.element(find.byKey(_remote)), same(remote));
 
-    await tester.tap(find.byKey(const ValueKey('call-video-preview-drag')));
+    await tester.tapAt(docked.center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(tester.getRect(find.byKey(_local)).top,
+        inExclusiveRange(10, preview.top));
     await tester.pumpAndSettle();
-    expect(opacity(), 0);
-    expect(tester.getSize(find.byKey(_local)), const Size(390, 720));
+    expect(tester.getRect(find.byKey(_local)), preview);
+    expect(opacity(), 1);
 
+    await tester.tapAt(const Offset(194, 360));
+    await tester.pumpAndSettle();
     await tester.tapAt(endPosition);
     await tester.pumpAndSettle();
     expect(ended, 0);
@@ -203,8 +215,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('short landscape video still has distinct top and bottom',
+  testWidgets('hidden preview docks to chosen bottom corner and can reverse',
       (tester) async {
+    _view(tester, const Size(390, 720));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _call(safeInsets: const EdgeInsets.fromLTRB(5, 28, 12, 19)),
+    );
+    final drag = find.byKey(const ValueKey('call-video-preview-drag'));
+    await tester.drag(drag, const Offset(-210, 230));
+    await tester.pumpAndSettle();
+    final normal = tester.getRect(find.byKey(_local));
+    expect(normal.left, 21);
+    await tester.tapAt(const Offset(194, 260));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    final between = tester.getRect(find.byKey(_local));
+    expect(between.bottom, inExclusiveRange(normal.bottom, 691));
+    await tester.tapAt(const Offset(194, 260));
+    await tester.pump();
+    expect(tester.getRect(find.byKey(_local)), between);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(_local)), normal);
+    await tester.tapAt(const Offset(194, 260));
+    await tester.pumpAndSettle();
+    final dock = tester.getRect(find.byKey(_local));
+    expect(dock.bottom, 691);
+    expect(dock.left, normal.left);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('short landscape video still has distinct top and bottom', (
+    tester,
+  ) async {
     _view(tester, const Size(568, 320));
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -234,12 +278,15 @@ void main() {
       of: chrome,
       matching: find.byType(FadeTransition),
     );
+    final preview = tester.getRect(find.byKey(_local));
     await tester.tapAt(const Offset(194, 360));
     await tester.pump();
     expect(tester.widget<FadeTransition>(fade.first).opacity.value, 0);
+    expect(tester.getRect(find.byKey(_local)).top, 10);
     await tester.tapAt(const Offset(194, 360));
     await tester.pump();
     expect(tester.widget<FadeTransition>(fade.first).opacity.value, 1);
+    expect(tester.getRect(find.byKey(_local)), preview);
   });
 
   testWidgets('minimized video is draggable, clamped, and tap restores it', (
@@ -305,41 +352,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('minimized voice call uses a portrait tile without a video feed',
-      (tester) async {
-    _view(tester, const Size(390, 720));
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(
-      home: PairzeeMinimizedCall(
-        partnerName: 'Nila',
-        status: 'Reconnecting…',
-        video: false,
-        onRestore: () {},
-      ),
-    ));
-    await tester.pumpAndSettle();
-    final drag = find.byKey(const ValueKey('minimized-call-drag'));
-    final tile = tester.getSize(drag);
-    expect(tile.height, greaterThan(tile.width));
-    expect(find.text('Nila'), findsOneWidget);
-    expect(find.text('Reconnecting…'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'minimized voice call uses a portrait tile without a video feed',
+    (tester) async {
+      _view(tester, const Size(390, 720));
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PairzeeMinimizedCall(
+            partnerName: 'Nila',
+            status: 'Reconnecting…',
+            video: false,
+            onRestore: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final drag = find.byKey(const ValueKey('minimized-call-drag'));
+      final tile = tester.getSize(drag);
+      expect(tile.height, greaterThan(tile.width));
+      expect(find.text('Nila'), findsOneWidget);
+      expect(find.text('Reconnecting…'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('a live call without decoded video shows a useful placeholder',
-      (tester) async {
+  testWidgets('a live call without decoded video shows a useful placeholder', (
+    tester,
+  ) async {
     Widget call(bool partnerCameraOn) => MaterialApp(
-      home: PairzeeCallScreen(
-        phase: PairzeeCallPhase.active,
-        partnerName: 'QA Two',
-        video: true,
-        elapsed: '0:30',
-        partnerCameraOn: partnerCameraOn,
-        localVideo: const ColoredBox(key: _local, color: Colors.red),
-        onEnd: () {},
-      ),
-    );
+          home: PairzeeCallScreen(
+            phase: PairzeeCallPhase.active,
+            partnerName: 'QA Two',
+            video: true,
+            elapsed: '0:30',
+            partnerCameraOn: partnerCameraOn,
+            localVideo: const ColoredBox(key: _local, color: Colors.red),
+            onEnd: () {},
+          ),
+        );
     await tester.pumpWidget(call(true));
     expect(find.text('Waiting for video…'), findsOneWidget);
     expect(find.byKey(_local), findsOneWidget);
@@ -349,5 +401,4 @@ void main() {
     expect(find.text('Waiting for video…'), findsNothing);
     expect(tester.takeException(), isNull);
   });
-
 }

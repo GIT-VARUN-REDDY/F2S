@@ -1,4 +1,4 @@
-name: Build encrypted Pairzee Liquid Motion preview
+name: Build encrypted Pairzee Call Glide preview
 on:
   push:
     branches: ['dot/pairzee-roseglass-preview']
@@ -84,7 +84,7 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
-          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='15' versionName='1\.0\.7'" "$RUNNER_TEMP/apk-badging"
+          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='16' versionName='1\.0\.7'" "$RUNNER_TEMP/apk-badging"
       - name: Verify compiled Android binaries target the replacement API
         run: |
           python3 - <<'PY'

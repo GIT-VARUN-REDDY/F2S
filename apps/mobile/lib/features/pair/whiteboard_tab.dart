@@ -305,18 +305,18 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
             spacing: 6,
             runSpacing: 4,
             children: [
-              ActionChip(
-                avatar: const Icon(Icons.undo_rounded, size: 16),
+              TextButton.icon(
+                icon: const Icon(Icons.undo_rounded, size: 16),
                 label: const Text('Undo'),
                 onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:undo') : null,
               ),
-              ActionChip(
-                avatar: const Icon(Icons.delete_outline_rounded, size: 16),
+              TextButton.icon(
+                icon: const Icon(Icons.delete_outline_rounded, size: 16),
                 label: const Text('Clear'),
                 onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:clear') : null,
               ),
-              ActionChip(
-                avatar: const Icon(Icons.ios_share_rounded, size: 16),
+              TextButton.icon(
+                icon: const Icon(Icons.ios_share_rounded, size: 16),
                 label: const Text('Save PNG'),
                 onPressed: _exporting ? null : () async {
                   setState(() => _exporting = true);

@@ -101,21 +101,21 @@ void main() {
       home: Scaffold(
           body: SingleChildScrollView(child: WhiteboardTab(appState: app))),
     ));
-    final undo = find.widgetWithText(ActionChip, 'Undo');
-    final clear = find.widgetWithText(ActionChip, 'Clear');
+    final undo = find.widgetWithText(TextButton, 'Undo');
+    final clear = find.widgetWithText(TextButton, 'Clear');
     expect(app.requests, hasLength(1));
-    expect(tester.widget<ActionChip>(undo).onPressed, isNull);
+    expect(tester.widget<TextButton>(undo).onPressed, isNull);
 
     app.connection(false);
     await tester.pump();
     expect(find.text('Draw is offline. Editing is paused.'), findsOneWidget);
-    expect(tester.widget<ActionChip>(clear).onPressed, isNull);
+    expect(tester.widget<TextButton>(clear).onPressed, isNull);
     app.connection(true);
     await tester.pump();
     expect(app.requests, hasLength(2));
     app.requests[0].complete([]);
     await tester.pump();
-    expect(tester.widget<ActionChip>(undo).onPressed, isNull);
+    expect(tester.widget<TextButton>(undo).onPressed, isNull);
 
     app.requests[1].completeError(StateError('connection failed'));
     await tester.pumpAndSettle();
