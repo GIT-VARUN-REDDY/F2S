@@ -160,6 +160,7 @@ export const swipeSchema = z.object({
 export const pairRequestSchema = z.object({
   to: idSchema,
   message: z.string().trim().max(REQUEST_NOTE_MAX).optional(),
+  mutualLikeOnly: z.boolean().optional(),
 });
 
 export const reportSchema = z.object({

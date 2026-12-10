@@ -20,6 +20,9 @@ import {
 } from '../lib/discover';
 import { oid } from '../lib/ids';
 import { notify } from '../lib/notify';
+import { canRequestMutualLike, mutualLikeSuggestions } from '../lib/mutual-likes';
+import { logger } from '../config/logger';
+import { emitToUser } from '../realtime/bus';
 import { eligibleProfilePhotoFilter } from '../lib/profile-face-policy';
 import { coordsOf } from '../lib/serialize';
 import { requireAuth, requireOnboarded } from '../middleware/auth';
@@ -30,6 +33,14 @@ import { User } from '../models/User';
 
 export const discoverRouter = Router();
 discoverRouter.use(requireAuth, requireOnboarded);
+
+discoverRouter.get(
+  '/mutual-likes',
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ items: await mutualLikeSuggestions(req.user!._id) });
+  }),
+);
 
 /** The deck: real, onboarded, unpaired people, newest-active first, cursor-paginated. */
 discoverRouter.get(
@@ -146,6 +157,15 @@ discoverRouter.post(
           data: { type: 'reaction', reaction, actorId: String(viewer._id) },
         },
       });
+    }
+    if (fresh && action === 'heart' && !viewer.pairId && !target.pairId) {
+      // No payload, push, or stored alert: only both currently eligible
+      // confirmed participants get a prompt to re-read their own suggestions.
+      void canRequestMutualLike(viewer._id, target._id).then((mutual) => {
+        if (!mutual) return;
+        emitToUser(String(viewer._id), 'discover:mutual-likes-changed');
+        emitToUser(String(target._id), 'discover:mutual-likes-changed');
+      }).catch(() => logger.warn('Mutual likes refresh hint was not sent'));
     }
     res.json({ ok: true });
   }),

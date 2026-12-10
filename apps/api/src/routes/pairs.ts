@@ -4,6 +4,7 @@ import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@f
 import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { isBlockedBetween } from '../lib/discover';
 import { notify } from '../lib/notify';
+import { canRequestMutualLike } from '../lib/mutual-likes';
 import { eligibleProfilePhotoFilter } from '../lib/profile-face-policy';
 import { acceptRequest, endPair, serializePair } from '../lib/pairing';
 import { toLite } from '../lib/serialize';
@@ -83,7 +84,7 @@ pairsRouter.get(
 
 /** Send a pair request. If they already requested you, this accepts theirs and pairs you instantly. */
 pairsRouter.post(
-  '/requests',
+  ['/requests', '/requests/mutual-like'],
   requireOnboarded,
   pairRequestLimiter,
   antiBotGuard,
@@ -91,7 +92,11 @@ pairsRouter.post(
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const me = String(user._id);
-    const { to, message } = req.body as z.infer<typeof pairRequestSchema>;
+    const { to, message, mutualLikeOnly } = req.body as z.infer<typeof pairRequestSchema>;
+    // The dedicated path is checked even if the client sends no flag, and
+    // isn't available at all on an older server after a rollback.
+    const mustStillMatch = mutualLikeOnly ||
+      req.path.toLowerCase().replace(/\/+$/, '') === '/requests/mutual-like';
 
     if (to === me) throw badRequest("You can't pair with yourself");
     if (user.pairId) throw conflict('You already have a pair. Unpair first to meet someone new.', 'ALREADY_PAIRED');
@@ -102,6 +107,9 @@ pairsRouter.post(
     ]);
     if (!target || blocked) throw notFound('That profile is not available');
     if (target.pairId) throw conflict('They just paired with someone else', 'TARGET_PAIRED');
+    if (mustStillMatch && !await canRequestMutualLike(user._id, target._id)) {
+      throw conflict('This suggestion is no longer available', 'MUTUAL_LIKE_UNAVAILABLE');
+    }
 
     const reverse = await PairRequest.findOne({ from: to, to: me, status: 'pending', ...unexpiredGrowthRequest() }).select('_id').lean();
     if (reverse) {

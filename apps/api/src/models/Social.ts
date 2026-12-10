@@ -19,6 +19,7 @@ const swipeSchema = new Schema<ISwipe>(
 );
 swipeSchema.index({ from: 1, to: 1 }, { unique: true });
 swipeSchema.index({ to: 1, createdAt: -1 });
+swipeSchema.index({ from: 1, action: 1, createdAt: -1, _id: -1 });
 swipeSchema.index({ createdAt: 1 }, { expireAfterSeconds: 14 * 86400, partialFilterExpression: { action: 'skip' } });
 export const Swipe = model<ISwipe>('Swipe', swipeSchema);
 

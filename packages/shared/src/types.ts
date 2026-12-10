@@ -282,6 +282,7 @@ export interface PairLiveActivity {
 
 export interface ServerToClientEvents {
   'notification:new': (n: NotificationDTO) => void;
+  'discover:mutual-likes-changed': () => void;
   'pair:started': (p: PairDTO) => void;
   'pair:ended': (p: { by: string | null }) => void;
   'pair:stats': (s: PairDTO['stats']) => void;

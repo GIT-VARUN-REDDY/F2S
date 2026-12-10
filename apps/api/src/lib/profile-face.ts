@@ -1,7 +1,7 @@
 import { cloudinary } from '../config/cloudinary';
 import { env } from '../config/env';
 import { AppError, badRequest } from './errors';
-import { checkProfileJpeg } from './profile-face-detector';
+import { checkProfileJpeg, type FaceControlStats } from './profile-face-detector';
 
 const MAX_JPEG_BYTES = 1_048_576;
 let checking = false;
@@ -64,6 +64,7 @@ export async function verifyProfileFace(
   publicId: string,
   version: number | undefined,
   diagnostic?: FaceCheckDiagnostic,
+  observeControl?: (stats: FaceControlStats) => void,
 ): Promise<void> {
   diagnostic?.('concurrency');
   if (checking) throw unavailable();
@@ -72,7 +73,7 @@ export async function verifyProfileFace(
   checking = true;
   let pass: boolean;
   try {
-    pass = await checkProfileJpeg(await readPhoto(publicId, version, diagnostic), diagnostic);
+    pass = await checkProfileJpeg(await readPhoto(publicId, version, diagnostic), diagnostic, observeControl);
   } catch {
     throw unavailable();
   } finally {
