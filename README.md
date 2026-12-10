@@ -145,6 +145,24 @@ Put a TLS terminator (Caddy, Traefik, a cloud load balancer) in front of `web` a
 
 ---
 
+### Optional 24-hour notification and chat retention
+
+Set `CHAT_NOTIFICATION_RETENTION_24H=true` on the long-running API only
+after explicitly approving the deletion and informing users. It immediately
+hides inbox entries aged 24 hours or more and excludes them from unread
+counts. A bounded startup/continuous sweep deletes eligible existing
+notification and legacy message rows and stamps recent ones with an exact
+MongoDB expiry. MongoDB then purges newly created and backfilled rows even
+while the API sleeps; physical deletion can lag the cutoff while TTL runs or
+the legacy backlog drains. The active encrypted message mailbox already
+enforces a 24-hour lookup and MongoDB TTL independently.
+
+This does not touch accounts, profiles, matches, games, or the underlying
+pending pair requests. Cloudinary originals, separate backups, saved copies,
+and notification history on users’ devices are not deleted by this setting.
+Disabling it stops new stamps and migration but cannot reverse permanent
+deletions or remove TTL from previously stamped rows.
+
 ## SEO
 
 What ships in the box:

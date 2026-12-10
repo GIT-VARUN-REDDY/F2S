@@ -9,6 +9,7 @@ interface ModerationEntry {
 interface CloudinaryResource {
   width?: number;
   height?: number;
+  version?: number;
   moderation?: ModerationEntry[];
 }
 
@@ -16,7 +17,7 @@ interface CloudinaryResource {
  * Confirms a client-reported upload really exists in Cloudinary, reads its true dimensions
  * (never trust the client's), and rejects anything the moderation add-on flagged.
  */
-export async function verifyImageUpload(publicId: string): Promise<{ publicId: string; width: number; height: number }> {
+export async function verifyImageUpload(publicId: string): Promise<{ publicId: string; width: number; height: number; uploadVersion?: number }> {
   let res: CloudinaryResource | null;
   try {
     res = (await cloudinary.api.resource(publicId, { resource_type: 'image' })) as CloudinaryResource;
@@ -30,7 +31,7 @@ export async function verifyImageUpload(publicId: string): Promise<{ publicId: s
     await destroyAssets([publicId]);
     throw badRequest('That photo did not pass our safety check. Please choose a different one.', 'PHOTO_REJECTED');
   }
-  return { publicId, width: res.width, height: res.height };
+  return { publicId, width: res.width, height: res.height, uploadVersion: res.version };
 }
 
 /** Public ids are folder-scoped per owner; this is the single gate that enforces it. */

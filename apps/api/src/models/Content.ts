@@ -9,6 +9,7 @@ export interface INotification {
   data: Record<string, unknown>;
   readAt?: Date | null;
   createdAt: Date;
+  retentionExpiresAt?: Date;
 }
 const notificationSchema = new Schema<INotification>(
   {
@@ -17,12 +18,14 @@ const notificationSchema = new Schema<INotification>(
     actor: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     data: { type: Schema.Types.Mixed, default: () => ({}) },
     readAt: { type: Date, default: null },
+    retentionExpiresAt: { type: Date, default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false }, minimize: false },
 );
 notificationSchema.index({ user: 1, createdAt: -1 });
 notificationSchema.index({ user: 1, readAt: 1 });
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 86400 });
+notificationSchema.index({ retentionExpiresAt: 1 }, { expireAfterSeconds: 0, sparse: true });
 export const Notification = model<INotification>('Notification', notificationSchema);
 
 /* ------------------------------------------------------------------ */
@@ -38,6 +41,7 @@ export interface IMessage {
   clientId?: string;
   readAt?: Date | null;
   createdAt: Date;
+  retentionExpiresAt?: Date;
 }
 export type MessageDoc = HydratedDocument<IMessage>;
 
@@ -72,10 +76,13 @@ const messageSchema = new Schema<IMessage>(
     },
     clientId: { type: String, default: undefined },
     readAt: { type: Date, default: null },
+    retentionExpiresAt: { type: Date, default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 messageSchema.index({ pair: 1, createdAt: -1 });
+messageSchema.index({ createdAt: 1 });
+messageSchema.index({ retentionExpiresAt: 1 }, { expireAfterSeconds: 0, sparse: true });
 messageSchema.index({ pair: 1, sender: 1, readAt: 1 });
 messageSchema.index(
   { pair: 1, sender: 1, clientId: 1 },

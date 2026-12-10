@@ -42,3 +42,8 @@ export const chatSendLimiter = make(60_000, 45, 'Too many messages. Please slow 
 
 export const growthInviteIssueLimiter = make(60 * 60_000, 12, 'Too many invite codes created. Try again later.', { keyGenerator: keyByUserOrIp });
 export const growthInviteRedeemLimiter = make(60 * 60_000, 20, 'Too many invite attempts. Try again later.', { keyGenerator: keyByUserOrIp });
+
+export const profileFaceUploadLimiter = make(15 * 60_000, 16, 'Too many photo checks. Try again in a few minutes.', {
+  keyGenerator: keyByUserOrIp,
+  skip: () => env.NODE_ENV === 'test' || !env.PROFILE_FACE_GATE_ENABLED,
+});

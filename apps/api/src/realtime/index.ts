@@ -6,6 +6,7 @@ import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { closeWorkerSession } from '../lib/browserWorker';
 import { verifySocketToken } from '../lib/tokens';
+import { profilePhotoRequired } from '../lib/profile-face-policy';
 import { User } from '../models/User';
 import { onPairEnded, setIO, type PairzeeServer } from './bus';
 import { registerCalls, initCalls } from './calls';
@@ -56,8 +57,9 @@ export async function initRealtime(server: HttpServer) {
         const token = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
         if (typeof token !== 'string') return next(new Error('UNAUTHENTICATED'));
         const { sub } = verifySocketToken(token);
-        const user = await User.findById(sub).select('pairId').lean();
+        const user = await User.findById(sub).select('pairId photos.faceCheckRevision').lean();
         if (!user) return next(new Error('UNAUTHENTICATED'));
+        if (profilePhotoRequired(user)) return next(new Error('PROFILE_PHOTO_REQUIRED'));
         socket.data.userId = sub;
         socket.data.initialPairId = user.pairId ? String(user.pairId) : null;
         next();

@@ -22,7 +22,11 @@ const schema = z
 
     MONGODB_URI: z.string().min(1),
     REDIS_URL: z.string().optional(),
+    // Keep disabled until a matching repair-capable app is publicly available.
+    PROFILE_FACE_GATE_ENABLED: bool.default('false'),
     CHAT_DELIVERY_PREVIEW: bool.optional(),
+    /** Irreversible: expires existing notifications and legacy chat rows after 24h. */
+    CHAT_NOTIFICATION_RETENTION_24H: bool.default('false'),
     /** Opt-in bounded encrypted chat mailbox. Never enable with the preview flag. */
     CHAT_OFFLINE_DELIVERY: bool.optional(),
     CHAT_OFFLINE_QUEUE_KEY: z.string().refine(isQueueKey, 'Expected 32 bytes encoded in hex or standard base64').optional(),

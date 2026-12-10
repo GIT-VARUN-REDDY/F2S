@@ -1,3 +1,4 @@
+import { eligibleProfilePhotoFilter } from './profile-face-policy';
 import type { Types } from 'mongoose';
 import type { PairDTO } from '@f2s/shared';
 import { ageFromDob } from '@f2s/shared';
@@ -52,12 +53,12 @@ export async function serializePair(pair: PairLike, viewerId: string): Promise<P
 export async function createPair(aId: Types.ObjectId | string, bId: Types.ObjectId | string, growthRequest?: Types.ObjectId) {
   const pair = await Pair.create({ members: [aId, bId] });
 
-  const claimA = await User.updateOne({ _id: aId, pairId: null }, { $set: { pairId: pair._id } });
+  const claimA = await User.updateOne({ _id: aId, pairId: null, ...eligibleProfilePhotoFilter() }, { $set: { pairId: pair._id } });
   if (claimA.modifiedCount !== 1) {
     await Pair.deleteOne({ _id: pair._id });
     throw conflict('One of you is already paired', 'ALREADY_PAIRED');
   }
-  const claimB = await User.updateOne({ _id: bId, pairId: null }, { $set: { pairId: pair._id } });
+  const claimB = await User.updateOne({ _id: bId, pairId: null, ...eligibleProfilePhotoFilter() }, { $set: { pairId: pair._id } });
   if (claimB.modifiedCount !== 1) {
     await User.updateOne({ _id: aId, pairId: pair._id }, { $set: { pairId: null } });
     await Pair.deleteOne({ _id: pair._id });
@@ -91,6 +92,13 @@ export async function createPair(aId: Types.ObjectId | string, bId: Types.Object
 
 /** Accepts a pending request addressed to `acceptorId` and creates the pair. */
 export async function acceptRequest(requestId: string, acceptorId: string) {
+  const eligiblePhoto = eligibleProfilePhotoFilter();
+  if (Object.keys(eligiblePhoto).length) {
+    const pending = await PairRequest.findOne({ _id: requestId, to: acceptorId, status: 'pending' }).select('from').lean();
+    if (!pending || !await User.exists({ _id: pending.from, ...eligiblePhoto })) {
+      throw notFound('That request is no longer available', 'REQUEST_GONE');
+    }
+  }
   const req = await PairRequest.findOneAndUpdate(
     { _id: requestId, to: acceptorId, status: 'pending',
       $or: [{ growthInvite: { $ne: true } }, { expiresAt: { $gt: new Date() } }] },

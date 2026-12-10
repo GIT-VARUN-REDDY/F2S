@@ -1,6 +1,7 @@
 import type { FilterQuery, Types } from 'mongoose';
 import { dobBoundsForAges, type Gender, type ProfileDTO, type ReactionKind } from '@f2s/shared';
 import { PairRequest } from '../models/Pair';
+import { eligibleProfilePhotoFilter } from './profile-face-policy';
 import { Block, Swipe } from '../models/Social';
 import type { IUser, UserDoc } from '../models/User';
 import { ONLINE_WINDOW_MS, coordsOf, toProfile, type UserLike, type ViewerCtx } from './serialize';
@@ -53,6 +54,7 @@ export async function buildEligibleFilter(
   const filter: FilterQuery<IUser> = {
     _id: { $nin: excluded },
     onboarded: true,
+    ...eligibleProfilePhotoFilter(),
     discoverable: true,
     pairId: null,
   };

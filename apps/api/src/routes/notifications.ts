@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { idSchema, type NotificationList } from '@f2s/shared';
+import { env } from '../config/env';
 import { asyncHandler } from '../lib/errors';
+import { contentCutoff, CONTENT_RETENTION_SECONDS } from '../lib/content-retention';
 import { toNotification } from '../lib/serialize';
 import { requireAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
@@ -13,6 +15,7 @@ notificationsRouter.use(requireAuth);
 
 const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(60).default(30) });
 const readBody = z.object({ ids: z.array(idSchema).max(100).optional() });
+const retained = () => env.CHAT_NOTIFICATION_RETENTION_24H ? { createdAt: { $gt: contentCutoff() } } : {};
 
 notificationsRouter.get(
   '/',
@@ -22,7 +25,7 @@ notificationsRouter.get(
     const { limit } = req.query as unknown as z.infer<typeof listQuery>;
 
     // Keep previously saved records, but don't present retired Hangout notices.
-    const visible = { user: me, 'data.event': { $ne: 'pair_hangout' } };
+    const visible = { user: me, 'data.event': { $ne: 'pair_hangout' }, ...retained() };
     const [rows, unread] = await Promise.all([
       Notification.find(visible).sort({ createdAt: -1 }).limit(limit).lean(),
       Notification.countDocuments({ ...visible, readAt: null }),
@@ -36,6 +39,7 @@ notificationsRouter.get(
     const body: NotificationList = {
       items: rows.map((n) => toNotification(n, n.actor ? (byId.get(String(n.actor)) ?? null) : null)),
       unread,
+      ...(env.CHAT_NOTIFICATION_RETENTION_24H ? { retentionSeconds: CONTENT_RETENTION_SECONDS } : {}),
     };
     res.json(body);
   }),
@@ -48,7 +52,7 @@ notificationsRouter.post(
   asyncHandler(async (req, res) => {
     const { ids } = req.body as z.infer<typeof readBody>;
     await Notification.updateMany(
-      { user: req.user!._id, readAt: null, ...(ids?.length ? { _id: { $in: ids } } : {}) },
+      { user: req.user!._id, readAt: null, ...retained(), ...(ids?.length ? { _id: { $in: ids } } : {}) },
       { $set: { readAt: new Date() } },
     );
     res.json({ ok: true });

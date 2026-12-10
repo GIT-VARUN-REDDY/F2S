@@ -1,3 +1,4 @@
+import { profilePhotoRequired } from './profile-face-policy';
 import { createSign } from 'node:crypto';
 import webpush from 'web-push';
 import { env } from '../config/env';
@@ -274,6 +275,8 @@ async function sendFcm(
   }));
 }
 
+const SOCIAL_PUSH_CHANNELS = new Set(['calls', 'messages', 'pair_requests', 'reactions', 'games']);
+
 export async function sendPush(
   userId: string,
   payload: PushPayload,
@@ -281,8 +284,13 @@ export async function sendPush(
   opts: { webOnlyIfOffline?: boolean; androidChatPreview?: AndroidChatPreview } = {},
 ): Promise<void> {
   if (!env.pushEnabled && !env.fcmEnabled) return;
-  const user = await User.findById(userId).select('+pushSubscriptions settings').lean();
-  if (!user || (user.settings?.dnd && payload.nativeCall !== 'dismiss') || !shouldSend()) return;
+  const guardPhoto = env.PROFILE_FACE_GATE_ENABLED &&
+    payload.nativeCall !== 'dismiss' && SOCIAL_PUSH_CHANNELS.has(payload.channelId ?? '');
+  const user = await User.findById(userId)
+    .select(guardPhoto ? '+pushSubscriptions settings photos.faceCheckRevision' : '+pushSubscriptions settings')
+    .lean();
+  if (!user || (guardPhoto && profilePhotoRequired(user)) ||
+      (user.settings?.dnd && payload.nativeCall !== 'dismiss') || !shouldSend()) return;
   const ttl = pushTtlSeconds(payload.expiresAt);
   if (ttl === 0) return;
   const jobs: Promise<unknown>[] = [];

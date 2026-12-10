@@ -3,6 +3,7 @@ import { uploadSignSchema, type UploadKind, type UploadSignature } from '@f2s/sh
 import { UPLOAD_ENDPOINT, cloudinary } from '../config/cloudinary';
 import { env } from '../config/env';
 import { asyncHandler, forbidden } from '../lib/errors';
+import { PROFILE_PHOTO_REQUIRED_MESSAGE, profilePhotoRequired } from '../lib/profile-face-policy';
 import { requireAuth } from '../middleware/auth';
 import { uploadLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
@@ -32,6 +33,8 @@ uploadsRouter.post(
     switch (kind) {
       case 'profile':
         params.folder = `f2s/profiles/${user._id}`;
+        // An approved profile asset cannot be replaced behind the verdict.
+        if (env.PROFILE_FACE_GATE_ENABLED) params.overwrite = 'false';
         params.allowed_formats = IMAGE_FORMATS;
         params.transformation = 'c_limit,w_2400,h_2400';
         if (env.CLOUDINARY_MODERATION) params.moderation = env.CLOUDINARY_MODERATION;
@@ -44,6 +47,7 @@ uploadsRouter.post(
         break;
       case 'chat_image':
       case 'chat_voice': {
+        if (profilePhotoRequired(user)) throw forbidden(PROFILE_PHOTO_REQUIRED_MESSAGE, 'PROFILE_PHOTO_REQUIRED');
         if (!user.pairId) throw forbidden('You need a pair to share media', 'NOT_PAIRED');
         params.folder = `f2s/chat/${user.pairId}`;
         if (kind === 'chat_image') {

@@ -4,9 +4,10 @@ import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@f
 import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { isBlockedBetween } from '../lib/discover';
 import { notify } from '../lib/notify';
+import { eligibleProfilePhotoFilter } from '../lib/profile-face-policy';
 import { acceptRequest, endPair, serializePair } from '../lib/pairing';
 import { toLite } from '../lib/serialize';
-import { requireAuth, requireOnboarded } from '../middleware/auth';
+import { requireAuth, requireOnboarded, requireProfilePhoto } from '../middleware/auth';
 import { antiBotGuard } from '../middleware/antiBot';
 import { pairRequestLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
@@ -24,7 +25,7 @@ const unexpiredGrowthRequest = () => ({ $or: [{ growthInvite: { $ne: true } }, {
 async function toRequestDTOs(rows: IPairRequest[], viewerId: string): Promise<PairRequestDTO[]> {
   if (rows.length === 0) return [];
   const otherIds = rows.map((r) => (String(r.from) === viewerId ? r.to : r.from));
-  const users = await User.find({ _id: { $in: otherIds } })
+  const users = await User.find({ _id: { $in: otherIds }, ...eligibleProfilePhotoFilter() })
     .select('name dob city photos verification')
     .lean();
   const byId = new Map(users.map((u) => [String(u._id), u]));
@@ -47,6 +48,7 @@ async function toRequestDTOs(rows: IPairRequest[], viewerId: string): Promise<Pa
 
 pairsRouter.get(
   '/current',
+  requireProfilePhoto,
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const pair = user.pairId ? await Pair.findOne({ _id: user.pairId, status: 'active' }).lean() : null;
@@ -66,6 +68,7 @@ pairsRouter.delete(
 
 pairsRouter.get(
   '/requests',
+  requireProfilePhoto,
   asyncHandler(async (req, res) => {
     const me = req.user!._id;
     const rows = await PairRequest.find({ status: 'pending', $and: [
@@ -94,7 +97,7 @@ pairsRouter.post(
     if (user.pairId) throw conflict('You already have a pair. Unpair first to meet someone new.', 'ALREADY_PAIRED');
 
     const [target, blocked] = await Promise.all([
-      User.findOne({ _id: to, onboarded: true, discoverable: true }).select('_id pairId').lean(),
+      User.findOne({ _id: to, onboarded: true, discoverable: true, ...eligibleProfilePhotoFilter() }).select('_id pairId').lean(),
       isBlockedBetween(user._id, to),
     ]);
     if (!target || blocked) throw notFound('That profile is not available');
@@ -138,6 +141,7 @@ pairsRouter.post(
 
 pairsRouter.post(
   '/requests/:id/accept',
+  requireProfilePhoto,
   validate(idParams, 'params'),
   asyncHandler(async (req, res) => {
     const user = req.user!;

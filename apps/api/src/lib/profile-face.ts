@@ -1,0 +1,65 @@
+import { cloudinary } from '../config/cloudinary';
+import { env } from '../config/env';
+import { AppError, badRequest } from './errors';
+import { checkProfileJpeg } from './profile-face-detector';
+
+const MAX_JPEG_BYTES = 1_048_576;
+let checking = false;
+
+/** Read only an existing, versioned photo transformed to a small JPEG by our media host. */
+async function readPhoto(publicId: string, version: number): Promise<Uint8Array> {
+  const url = new URL(cloudinary.url(publicId, {
+    secure: true,
+    version,
+    sign_url: true,
+    format: 'jpg',
+    transformation: [{ width: 640, height: 640, crop: 'limit', angle: 'auto', quality: 85 }],
+  }));
+  if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com' ||
+      !url.pathname.startsWith(`/${env.CLOUDINARY_CLOUD_NAME}/image/upload/`)) throw new Error('Invalid media host');
+  const response = await fetch(url, { signal: AbortSignal.timeout(6_500), redirect: 'error' });
+  if (!response.ok || !response.body || !/^image\/jpeg(?:;|$)/i.test(response.headers.get('content-type') ?? '') ||
+      Number(response.headers.get('content-length')) > MAX_JPEG_BYTES) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('Unexpected media response');
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_JPEG_BYTES) throw new Error('Photo exceeds face check limit');
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks, size);
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
+function unavailable() {
+  return new AppError(503, 'PROFILE_PHOTO_CHECK_UNAVAILABLE', 'The photo check is temporarily unavailable. Please try again.');
+}
+
+export async function verifyProfileFace(
+  publicId: string,
+  version: number | undefined,
+): Promise<void> {
+  if (checking || typeof version !== 'number' || !Number.isSafeInteger(version) || version <= 0) throw unavailable();
+  checking = true;
+  let pass: boolean;
+  try {
+    pass = await checkProfileJpeg(await readPhoto(publicId, version));
+  } catch {
+    throw unavailable();
+  } finally {
+    checking = false;
+  }
+  if (!pass) {
+    throw badRequest('Choose a clear, well-lit photo of yourself with only one face.', 'PROFILE_PHOTO_NO_CLEAR_FACE');
+  }
+}

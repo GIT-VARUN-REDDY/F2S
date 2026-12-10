@@ -62,6 +62,7 @@ export interface MeDTO {
   photos: PhotoDTO[];
   mood: MoodId | null;
   onboarded: boolean;
+  profilePhotoRequired?: boolean;
   discoverable: boolean;
   pairId: string | null;
   inviteCode: string;
@@ -153,6 +154,8 @@ export interface NotificationDTO {
 export interface NotificationList {
   items: NotificationDTO[];
   unread: number;
+  /** Seconds until an inbox row expires, measured from its createdAt. */
+  retentionSeconds?: number;
 }
 
 /* ------------------------------------------------------------------ */

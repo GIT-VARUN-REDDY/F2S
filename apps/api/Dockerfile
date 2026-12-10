@@ -17,6 +17,7 @@ COPY apps/api/package.json apps/api/
 RUN npm install --omit=dev --workspace @f2s/api --include-workspace-root=false \
  && npm cache clean --force
 COPY --from=build /repo/apps/api/dist apps/api/dist
+COPY --from=build /repo/apps/api/models apps/api/models
 USER node
 WORKDIR /repo/apps/api
 EXPOSE 4000

@@ -6,6 +6,7 @@ import { User, type UserDoc } from '../models/User';
 import { forbidden, unauthorized } from '../lib/errors';
 import { ACCESS_COOKIE } from '../lib/session';
 import { verifyAccessToken } from '../lib/tokens';
+import { PROFILE_PHOTO_REQUIRED_MESSAGE, profilePhotoRequired } from '../lib/profile-face-policy';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -45,14 +46,21 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
 }
 
-export const requireOnboarded = (req: Request, _res: Response, next: NextFunction) => {
-  if (!req.user?.onboarded) return next(forbidden('Finish setting up your profile first', 'NOT_ONBOARDED'));
+export const requireProfilePhoto = (req: Request, _res: Response, next: NextFunction) => {
+  if (req.user && profilePhotoRequired(req.user)) {
+    return next(forbidden(PROFILE_PHOTO_REQUIRED_MESSAGE, 'PROFILE_PHOTO_REQUIRED'));
+  }
   next();
 };
 
-export const requirePaired = (req: Request, _res: Response, next: NextFunction) => {
+export const requireOnboarded = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.user?.onboarded) return next(forbidden('Finish setting up your profile first', 'NOT_ONBOARDED'));
+  requireProfilePhoto(req, res, next);
+};
+
+export const requirePaired = (req: Request, res: Response, next: NextFunction) => {
   if (!req.user?.pairId) return next(forbidden('You need a pair for this', 'NOT_PAIRED'));
-  next();
+  requireProfilePhoto(req, res, next);
 };
 
 export const requireAdmin = (req: Request, _res: Response, next: NextFunction) => {

@@ -1,3 +1,4 @@
+import { profilePhotoRequired } from './profile-face-policy';
 import type { Types } from 'mongoose';
 import {
   ageFromDob,
@@ -60,6 +61,7 @@ export function toMe(u: UserLike & { passwordHash?: string | null }, extra?: { h
     photos: (u.photos ?? []).map(photoDTO),
     mood: u.mood ?? null,
     onboarded: Boolean(u.onboarded),
+    profilePhotoRequired: profilePhotoRequired(u),
     discoverable: u.discoverable !== false,
     pairId: u.pairId ? String(u.pairId) : null,
     inviteCode: u.inviteCode ?? '',

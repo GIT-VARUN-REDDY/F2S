@@ -1,3 +1,4 @@
+import { eligibleProfilePhotoFilter } from '../lib/profile-face-policy';
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
@@ -66,7 +67,7 @@ growthRouter.post('/invites/redeem', requireOnboarded, growthInviteRedeemLimiter
   const from = user._id;
   const to = invite.owner;
   const [owner, blocked, requestCount] = await Promise.all([
-    User.exists({ _id: to, onboarded: true, emailVerified: true, discoverable: true, pairId: null }),
+    User.exists({ _id: to, onboarded: true, emailVerified: true, discoverable: true, pairId: null, ...eligibleProfilePhotoFilter() }),
     Block.exists({ $or: [{ blocker: from, blocked: to }, { blocker: to, blocked: from }] }),
     PairRequest.countDocuments({ from, status: 'pending' }),
   ]);

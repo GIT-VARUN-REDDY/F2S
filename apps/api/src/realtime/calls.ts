@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { CallEndReason, CallMode } from '@f2s/shared';
 import { postSystemMessage } from '../lib/messages';
+import { eligibleProfilePhotoFilter } from '../lib/profile-face-policy';
 import { sendPush } from '../lib/push';
 import { env } from '../config/env';
 import { hasFcmDevice } from '../models/FcmDevice';
@@ -164,6 +165,9 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         const parsed = z.object({ mode: z.enum(['audio', 'video']) }).safeParse(raw);
         if (!parsed.success) return fail(ack, 'Invalid call');
         if (calls.has(ctx.pairId)) return fail(ack, 'A call is already in progress');
+        if (env.PROFILE_FACE_GATE_ENABLED && !(await User.exists({
+          _id: ctx.partnerId, ...eligibleProfilePhotoFilter(),
+        }))) return fail(ack, 'Your pair needs to update their profile photo before calls.');
         const online = await isUserOnline(ctx.partnerId);
         if (!online) {
           const target = await User.findById(ctx.partnerId).select('+pushSubscriptions settings').lean();

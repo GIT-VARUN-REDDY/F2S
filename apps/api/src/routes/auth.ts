@@ -14,7 +14,7 @@ import { deleteAccount } from '../lib/account';
 import { clearSessionCookies, REFRESH_COOKIE, setAccessCookie, startSession } from '../lib/session';
 import { signSocketToken } from '../lib/tokens';
 import { toMe } from '../lib/serialize';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireProfilePhoto } from '../middleware/auth';
 import { antiBotGuard } from '../middleware/antiBot';
 import { accountAuthLimiter, authLimiter, registerLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
@@ -574,6 +574,7 @@ authRouter.get(
 authRouter.get(
   '/socket-token',
   requireAuth,
+  requireProfilePhoto,
   asyncHandler(async (req, res) => {
     res.json({ token: signSocketToken(String(req.user!._id)) });
   }),

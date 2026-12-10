@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  MAX_PHOTOS,
   moodSchema,
   profileUpdateSchema,
   settingsSchema,
@@ -12,10 +13,13 @@ import { destroyAssets } from '../config/cloudinary';
 import { env } from '../config/env';
 import { asyncHandler, badRequest, conflict } from '../lib/errors';
 import { toMe } from '../lib/serialize';
+import { PROFILE_FACE_REVISION, ownsProfilePhotoId } from '../lib/profile-face-policy';
+import { verifyProfileFace } from '../lib/profile-face';
 import { ownsPublicId, verifyImageUpload } from '../lib/uploads';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireProfilePhoto } from '../middleware/auth';
+import { profileFaceUploadLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
-import { User } from '../models/User';
+import { User, type IPhoto } from '../models/User';
 import { emitToPair } from '../realtime/bus';
 
 export const profileRouter = Router();
@@ -52,23 +56,78 @@ profileRouter.post(
   }),
 );
 
+function assertOwnedPhoto(publicId: string, accountId: string): void {
+  if (env.PROFILE_FACE_GATE_ENABLED
+      ? !ownsProfilePhotoId(publicId, accountId)
+      : !ownsPublicId(publicId, `f2s/profiles/${accountId}`)) {
+    throw badRequest('Invalid photo', 'BAD_PHOTO');
+  }
+}
+
+async function approvedMainPhoto(photo: IPhoto, knownVersion?: number): Promise<IPhoto> {
+  if (!env.PROFILE_FACE_GATE_ENABLED || photo.faceCheckRevision === PROFILE_FACE_REVISION) return photo;
+  // Do not trust client-supplied dimensions, results or versions. Existing
+  // photos need the same verified asset metadata as newly uploaded photos.
+  const verified = knownVersion ? undefined : await verifyImageUpload(photo.publicId);
+  await verifyProfileFace(photo.publicId, knownVersion ?? verified?.uploadVersion);
+  return {
+    publicId: photo.publicId,
+    width: verified?.width ?? photo.width,
+    height: verified?.height ?? photo.height,
+    faceCheckRevision: PROFILE_FACE_REVISION,
+  };
+}
+
+const mainPhoto = z.object({ publicId: z.string().trim().min(1).max(250) }).strict();
+
+profileRouter.patch(
+  '/main-photo',
+  profileFaceUploadLimiter,
+  validate(mainPhoto),
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const { publicId } = req.body as z.infer<typeof mainPhoto>;
+    assertOwnedPhoto(publicId, String(user._id));
+    const verified = await verifyImageUpload(publicId);
+    const photo = await approvedMainPhoto(
+      { publicId, width: verified.width, height: verified.height },
+      verified.uploadVersion,
+    );
+    // Existing accounts keep their established profile, pair and settings.
+    // Reordering an existing gallery photo does not duplicate its asset.
+    const remaining = user.photos.filter((item) => item.publicId !== publicId);
+    // If the gallery is full, replace the current primary rather than
+    // silently dropping one of the user's secondary photos.
+    const replaced = remaining.length >= MAX_PHOTOS ? remaining.shift() : undefined;
+    const photos = [photo, ...remaining].slice(0, MAX_PHOTOS);
+    user.set('photos', photos);
+    await user.save();
+    if (replaced) void destroyAssets([replaced.publicId]);
+    res.json({ user: toMe(user) });
+  }),
+);
+
 /** Create or update the full profile. A valid submission marks the account as onboarded. */
 profileRouter.put(
   '/',
+  profileFaceUploadLimiter,
   validate(profileUpdateSchema),
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const input = req.body as ProfileUpdateInput;
-    const folder = `f2s/profiles/${user._id}`;
 
     const ids = input.photos.map((p) => p.publicId);
     if (new Set(ids).size !== ids.length) throw badRequest('Duplicate photos', 'BAD_PHOTO');
-    if (!ids.every((id) => ownsPublicId(id, folder))) throw badRequest('Invalid photo', 'BAD_PHOTO');
+    for (const id of ids) assertOwnedPhoto(id, String(user._id));
 
-    const known = new Map(user.photos.map((p) => [p.publicId, { publicId: p.publicId, width: p.width, height: p.height }]));
+    type Candidate = IPhoto & { uploadVersion?: number };
+    const known = new Map<string, Candidate>(user.photos.map((p) => [p.publicId, {
+      publicId: p.publicId, width: p.width, height: p.height, faceCheckRevision: p.faceCheckRevision,
+    }]));
     const added = await Promise.all(ids.filter((id) => !known.has(id)).map(verifyImageUpload));
     for (const p of added) known.set(p.publicId, p);
     const photos = ids.map((id) => known.get(id)!);
+    photos[0] = await approvedMainPhoto(photos[0]!, photos[0]!.uploadVersion);
     const removed = user.photos.map((p) => p.publicId).filter((id) => !ids.includes(id));
 
     user.set({
@@ -94,6 +153,7 @@ profileRouter.put(
 
 profileRouter.patch(
   '/mood',
+  requireProfilePhoto,
   validate(moodSchema),
   asyncHandler(async (req, res) => {
     const { mood } = req.body as { mood: MoodId | null };

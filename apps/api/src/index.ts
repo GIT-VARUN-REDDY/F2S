@@ -6,6 +6,7 @@ import { logger } from './config/logger';
 import { initRealtime } from './realtime';
 import { OfflineChatDelivery, ensureOfflineChatIndexes } from './lib/chat-delivery';
 import { ensureDatabaseIndexes } from './lib/database-indexes';
+import { scheduleContentRetention } from './lib/content-retention';
 
 async function main() {
   mongoose.set('strictQuery', true);
@@ -27,6 +28,7 @@ async function main() {
   const app = createApp();
   const server = http.createServer(app);
   const realtime = await initRealtime(server);
+  const stopContentRetention = env.CHAT_NOTIFICATION_RETENTION_24H ? scheduleContentRetention() : undefined;
 
   server.listen(env.PORT, () => logger.info(`Pairzee API listening on :${env.PORT} (${env.NODE_ENV})`));
 
@@ -37,6 +39,7 @@ async function main() {
     logger.info({ signal }, 'shutting down');
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
+    await stopContentRetention?.();
     await realtime.close().catch(() => undefined);
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await mongoose.disconnect().catch(() => undefined);
