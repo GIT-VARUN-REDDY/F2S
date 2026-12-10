@@ -56,9 +56,9 @@ class RoseglassArt extends CustomPainter {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              pearl.withValues(alpha: focused ? .29 : .08),
-              rose.withValues(alpha: focused ? .08 : .04),
-              violet.withValues(alpha: focused ? .21 : .11),
+              pearl.withValues(alpha: focused ? .22 : .05),
+              rose.withValues(alpha: focused ? .045 : .024),
+              violet.withValues(alpha: focused ? .15 : .07),
             ],
           ).createShader(rect),
       );
@@ -115,21 +115,47 @@ class RoseglassRim extends CustomPainter {
               Colors.white.withValues(alpha: bright ? .87 : .62),
             ],
           ).createShader(rect));
-    final glint = Path()
-      ..moveTo(size.width * .21, 2.5)
-      ..quadraticBezierTo(size.width * .39, 2, size.width * .69, 2.5);
-    canvas.drawPath(
-        glint,
+    // A narrow internal reflection concentrated at opposing corners. Keep
+    // the center clear; broad white overlays make text look like fog.
+    if (size.shortestSide > 32) {
+      final bevel = RRect.fromRectAndRadius(
+        rect.deflate(2.25),
+        Radius.circular(math.max(1, radius - 1.4)),
+      );
+      canvas.drawRRect(
+        bevel,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = bright ? 1.6 : .95
+          ..strokeWidth = .72
           ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: const [0, .30, .72, 1],
             colors: [
+              Colors.white.withValues(alpha: bright ? .52 : .37),
               Colors.transparent,
-              Colors.white.withValues(alpha: bright ? .90 : .51),
-              Colors.transparent
+              Colors.transparent,
+              const Color(0xFFC3A6FF).withValues(alpha: bright ? .60 : .43),
             ],
-          ).createShader(rect));
+          ).createShader(rect),
+      );
+    }
+    final glint = Path()
+      ..moveTo(size.width * .18, 1.3)
+      ..quadraticBezierTo(size.width * .37, .85, size.width * .63, 1.3);
+    canvas.drawPath(
+      glint,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = bright ? 1.35 : .86
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            Colors.white.withValues(alpha: bright ? .97 : .60),
+            Colors.transparent,
+          ],
+        ).createShader(rect),
+    );
   }
 
   @override

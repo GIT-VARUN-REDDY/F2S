@@ -375,20 +375,20 @@ class LiquidGlassCard extends StatelessWidget {
     final core = solid
         ? c.glassSolid
         : c.isDark
-            ? const Color(0xD122112C)
-            : Color(0xA8FFFFFF).withValues(alpha: strong ? .58 : .70);
+            ? const Color(0xC91C1128)
+            : Color(0xFFFFFFFF).withValues(alpha: strong ? .59 : .70);
     final colors = c.isDark
         ? const [
-            Color(0x477D4E9C),
-            Color(0x13100021),
-            Color(0x2166319E),
-            Color(0x3F8D467D)
+            Color(0x417D4E9C),
+            Color(0x0B100021),
+            Color(0x0866319E),
+            Color(0x479B4C81)
           ]
         : const [
-            Color(0xE8FFFFFF),
-            Color(0x8DFFF8FC),
-            Color(0x5CD8C4F6),
-            Color(0x6DF5A7D0)
+            Color(0xB0FFFFFF),
+            Color(0x25FFF8FC),
+            Color(0x20D8C4F6),
+            Color(0x58F3AFD7)
           ];
     Widget content = CustomPaint(
       foregroundPainter:
@@ -399,7 +399,7 @@ class LiquidGlassCard extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            stops: const [0, .39, .78, 1],
+            stops: const [0, .31, .86, 1],
             colors: colors
                 .map((stop) => Color.alphaBlend(stop, core))
                 .toList(growable: false),
@@ -432,8 +432,8 @@ class LiquidGlassCard extends StatelessWidget {
         borderRadius: br,
         boxShadow: [
           BoxShadow(
-            color: c.isDark ? const Color(0x5C0F041A) : const Color(0x22652C76),
-            blurRadius: strong ? 26 : 14,
+            color: c.isDark ? const Color(0x500F041A) : const Color(0x19652C76),
+            blurRadius: strong ? 19 : 11,
             offset: Offset(0, strong ? 9 : 5),
           ),
         ],

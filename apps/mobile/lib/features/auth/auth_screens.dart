@@ -496,7 +496,7 @@ class _AuthOrbit extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: c.isDark
                                   ? const Color(0x722B193C)
-                                  : const Color(0x8BFFFFFF),
+                                  : const Color(0x5BFFFFFF),
                               shape: BoxShape.circle,
                               border:
                                   Border.all(color: const Color(0xAAFFFFFF)),
@@ -536,9 +536,9 @@ class _AuthOrbit extends StatelessWidget {
               stops: const [0, .24, .56, .86, 1],
               colors: [
                 const Color(0xCBFFFFFF),
-                tint.withValues(alpha: .64),
-                tint.withValues(alpha: .29),
-                tint.withValues(alpha: .88),
+                tint.withValues(alpha: .43),
+                tint.withValues(alpha: .15),
+                tint.withValues(alpha: .76),
                 const Color(0xBCFFFFFF)
               ],
             ),
