@@ -1,4 +1,4 @@
-name: Build encrypted Pairzee 1.0.9 release
+name: Build and check encrypted Pairzee 1.0.9 release
 on:
   push:
     branches: ['dot/pairzee-dec10-discover-combined']
