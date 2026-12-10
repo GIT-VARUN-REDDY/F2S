@@ -305,7 +305,7 @@ class _PairLensPainter extends CustomPainter {
         colors: [
           navel.withValues(alpha: dark ? 0.34 : 0.36),
           bloom.withValues(alpha: dark ? 0.15 : 0.17),
-          Colors.transparent,
+          dark ? Colors.transparent : bloom.withAlpha(0),
         ],
         stops: const [0, 0.57, 1],
       ).createShader(

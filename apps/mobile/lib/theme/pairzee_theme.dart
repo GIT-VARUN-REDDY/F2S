@@ -161,7 +161,7 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
   return base.copyWith(
     shadowColor: c.isDark ? base.shadowColor : Colors.transparent,
     scaffoldBackgroundColor: c.bg,
-    splashFactory: const LiquidSplashFactory(),
+    splashFactory: LiquidSplashFactory(dark: c.isDark),
     colorScheme: ColorScheme(
       brightness: brightness,
       primary: c.ember,

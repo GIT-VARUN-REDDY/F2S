@@ -35,6 +35,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       final indicator = find.byKey(const ValueKey('roseglass-nav-indicator'));
       expect(indicator, findsOneWidget);
+      expect(find.bySemanticsLabel('Discover'), findsOneWidget);
+      expect(find.bySemanticsLabel('Find Pair'), findsNothing);
       final start = tester.getCenter(indicator).dx;
       expect(start, closeTo(160, 1));
 

@@ -1,4 +1,4 @@
-name: Package Pairzee 1.0.9 including inbox polish
+name: Package Pairzee 1.0.10 background updater
 on:
   push:
     branches: ['dot/pairzee-roseglass-preview']
@@ -84,7 +84,7 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
-          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='19' versionName='1\.0\.9'" "$RUNNER_TEMP/apk-badging"
+          grep -Eq "^package: name='app.pairzee.pairzee' versionCode='20' versionName='1\.0\.10'" "$RUNNER_TEMP/apk-badging"
       - name: Verify compiled Android binaries target the replacement API
         run: |
           python3 - <<'PY'
@@ -129,7 +129,7 @@ jobs:
           (cd encrypted-output; sha256sum intermediate.cms > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.9-discover-intermediate
+          name: Pairzee-1.0.10-updater-intermediate
           path: apps/mobile/encrypted-output/
           if-no-files-found: error
           retention-days: 3

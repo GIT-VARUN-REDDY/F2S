@@ -79,6 +79,8 @@ class _PairzeeAppState extends State<PairzeeApp> {
       themeAnimationDuration:
           reduce ? Duration.zero : const Duration(milliseconds: 210),
       title: 'Pairzee',
+      scaffoldMessengerKey:
+          widget.checkForUpdates ? UpdateService.messengerKey : null,
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: _lightTheme,
@@ -568,7 +570,7 @@ class _RoseglassNavigation extends StatelessWidget {
   final int index;
   final bool hasUnreadChat;
   final ValueChanged<int> onSelect;
-  static const _labels = ['Find Pair', 'Pair Space', 'Profile'];
+  static const _labels = ['Discover', 'Pair Space', 'Profile'];
   static const _icons = [
     Icons.explore_outlined,
     Icons.link_rounded,

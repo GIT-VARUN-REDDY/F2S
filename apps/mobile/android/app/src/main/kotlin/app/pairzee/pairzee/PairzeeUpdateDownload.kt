@@ -1,0 +1,130 @@
+package app.pairzee.pairzee
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import java.io.File
+import java.net.URI
+
+/** The platform owns and persists the transfer, not an Activity or Flutter widget. */
+internal class PairzeeUpdateDownload(context: Context) {
+    private val app = context.applicationContext
+    private val manager = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    private val prefs = app.getSharedPreferences("pairzee_update_download", Context.MODE_PRIVATE)
+
+    fun start(version: String, url: String): Map<String, Any> {
+        require(validSource(version, url)) { "This is not an official Pairzee update." }
+        val current = snapshot()
+        if (current["version"] == version && current["state"] in setOf("running", "ready", "offered")) {
+            return current
+        }
+        val id = prefs.getLong("id", -1)
+        if (id >= 0) {
+            manager.remove(id)
+            privateInstaller(id).delete()
+        }
+        val previous = downloadFile() ?: error("Download storage is unavailable.")
+        if (previous.exists() && !previous.delete()) error("Unable to clear a previous download.")
+        val directory = previous.parentFile ?: error("Download storage is unavailable.")
+        if (!directory.isDirectory && !directory.mkdirs()) error("Download storage is unavailable.")
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle("Pairzee update")
+            .setDescription("Downloading Pairzee $version")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+            .setAllowedOverRoaming(false)
+            .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, RELATIVE_PATH)
+        val next = manager.enqueue(request)
+        if (!prefs.edit().putLong("id", next).putString("version", version).remove("offered").commit()) {
+            manager.remove(next)
+            error("Could not save the update download.")
+        }
+        return mapOf("state" to "running", "version" to version, "id" to next)
+    }
+
+    fun snapshot(): Map<String, Any> {
+        val id = prefs.getLong("id", -1)
+        val version = prefs.getString("version", null) ?: return mapOf("state" to "idle")
+        if (id < 0) return mapOf("state" to "idle")
+        val base = mapOf("id" to id, "version" to version)
+        manager.query(DownloadManager.Query().setFilterById(id))?.use { result ->
+            if (!result.moveToFirst()) return base + ("state" to "failed")
+            val status = result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            return when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    if (downloadFile()?.isFile != true) base + ("state" to "failed")
+                    else base + ("state" to if (prefs.getLong("offered", -1) == id) "offered" else "ready")
+                }
+                DownloadManager.STATUS_FAILED -> base + ("state" to "failed")
+                else -> {
+                    val received = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    base + mapOf("state" to "running", "received" to received, "total" to total)
+                }
+            }
+        }
+        return base + ("state" to "failed")
+    }
+
+    fun finishedJob(explicit: Boolean): Long? {
+        val info = snapshot()
+        val state = info["state"]
+        return if (state == "ready" || explicit && state == "offered") info["id"] as? Long else null
+    }
+
+    fun isCurrent(id: Long): Boolean = prefs.getLong("id", -1) == id
+
+    fun setOffered(id: Long) {
+        if (isCurrent(id)) prefs.edit().putLong("offered", id).apply()
+    }
+
+    // External app files can be writable on older Android versions. Verify a
+    // private copy and give the installer only that exact copy.
+    fun preparePrivateInstaller(id: Long): File {
+        check(isCurrent(id)) { "Another download replaced this one." }
+        val source = downloadFile()?.takeIf { it.isFile } ?: error("Installer file not found.")
+        val target = privateInstaller(id)
+        if (target.isFile) return target
+        val directory = target.parentFile ?: error("Install storage unavailable.")
+        if (!directory.isDirectory && !directory.mkdirs()) error("Install storage unavailable.")
+        val temporary = File.createTempFile("pairzee-${id}-", ".part", directory)
+        try {
+            source.copyTo(temporary, overwrite = true)
+            check(isCurrent(id) && temporary.renameTo(target)) { "Could not stage the installer." }
+            return target
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    fun forget() {
+        val id = prefs.getLong("id", -1)
+        if (id >= 0) {
+            manager.remove(id)
+            privateInstaller(id).delete()
+        }
+        downloadFile()?.delete()
+        prefs.edit().clear().apply()
+    }
+
+    private fun privateInstaller(id: Long): File = File(app.cacheDir, "updates/pairzee-$id.apk")
+
+    private fun downloadFile(): File? =
+        app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, RELATIVE_PATH) }
+
+    companion object {
+        private const val RELATIVE_PATH = "pairzee-updates/pairzee-update.apk"
+
+        internal fun validSource(version: String, source: String): Boolean {
+            if (!Regex("""\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?""").matches(version)) return false
+            val uri = try { URI(source) } catch (_: Exception) { return false }
+            if (uri.scheme != "https" || uri.host != "github.com" || uri.port != -1 ||
+                uri.userInfo != null || uri.query != null || uri.fragment != null) return false
+            val path = uri.rawPath.split('/')
+            return path.size == 7 && path[1].equals("GIT-VARUN-REDDY", ignoreCase = true) &&
+                path[2] == "pairzee-app" && path[3] == "releases" && path[4] == "download" &&
+                (path[5] == "v$version" || path[5] == "V$version" || path[5] == version) &&
+                path[6] == "pairzee.apk"
+        }
+    }
+}

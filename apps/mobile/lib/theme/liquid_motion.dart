@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 /// Shared tactile wave for Material actions; paints only while a tap resolves.
 class LiquidSplashFactory extends InteractiveInkFeatureFactory {
-  const LiquidSplashFactory();
+  const LiquidSplashFactory({this.dark = true});
+
+  final bool dark;
 
   @override
   InteractiveInkFeature create({
@@ -32,6 +34,7 @@ class LiquidSplashFactory extends InteractiveInkFeatureFactory {
       );
     }
     return _LiquidSplash(
+      dark: dark,
       controller: controller,
       referenceBox: referenceBox,
       position: position,
@@ -51,6 +54,7 @@ class _LiquidSplash extends InteractiveInkFeature {
     required super.referenceBox,
     required super.color,
     required this.position,
+    required this.dark,
     required this.textDirection,
     this.borderRadius,
     super.customBorder,
@@ -70,6 +74,7 @@ class _LiquidSplash extends InteractiveInkFeature {
   }
 
   final Offset position;
+  final bool dark;
   final TextDirection textDirection;
   final BorderRadius? borderRadius;
   final RectCallback? rectCallback;
@@ -104,10 +109,10 @@ class _LiquidSplash extends InteractiveInkFeature {
       paint: Paint()
         ..shader = RadialGradient(
           colors: [
-            Colors.transparent,
+            dark ? Colors.transparent : color.withAlpha(0),
             color.withValues(alpha: .13 * alpha),
             crest.withValues(alpha: .27 * alpha),
-            Colors.transparent,
+            dark ? Colors.transparent : crest.withAlpha(0),
           ],
           stops: const [.34, .65, .91, 1],
         ).createShader(Rect.fromCircle(center: center, radius: radius)),
@@ -173,7 +178,13 @@ class _GlassTouchState extends State<GlassTouch>
           : null,
       onPointerCancel: active ? (_) => _wave.reset() : null,
       child: CustomPaint(
-        foregroundPainter: active ? _GlassWave(_wave, () => _origin) : null,
+        foregroundPainter: active
+            ? _GlassWave(
+                _wave,
+                () => _origin,
+                Theme.of(context).brightness == Brightness.dark,
+              )
+            : null,
         child: widget.child,
       ),
     );
@@ -181,9 +192,10 @@ class _GlassTouchState extends State<GlassTouch>
 }
 
 class _GlassWave extends CustomPainter {
-  _GlassWave(this.flow, this.origin) : super(repaint: flow);
+  _GlassWave(this.flow, this.origin, this.dark) : super(repaint: flow);
   final Animation<double> flow;
   final Offset Function() origin;
+  final bool dark;
   @override
   void paint(Canvas canvas, Size size) {
     final t = flow.value;
@@ -208,11 +220,11 @@ class _GlassWave extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            Colors.transparent,
+            dark ? Colors.transparent : const Color(0x00E8CBFF),
             const Color(0xFFE8CBFF).withValues(alpha: .09 * alpha),
             Colors.white.withValues(alpha: .47 * alpha),
             const Color(0xFFE8BDFF).withValues(alpha: .15 * alpha),
-            Colors.transparent,
+            dark ? Colors.transparent : const Color(0x00E8BDFF),
           ],
           stops: const [.34, .67, .83, .94, 1],
         ).createShader(Rect.fromCircle(center: focus, radius: radius)),
@@ -221,7 +233,8 @@ class _GlassWave extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GlassWave oldDelegate) => false;
+  bool shouldRepaint(covariant _GlassWave oldDelegate) =>
+      dark != oldDelegate.dark;
 }
 
 /// Slightly stretches the same travelling pill, then lets it settle.

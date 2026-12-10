@@ -24,6 +24,8 @@ import java.security.MessageDigest
 class MainActivity : FlutterActivity() {
     private val channelName = "app.pairzee/security"
     private var pipCallId: Int? = null
+    private val appUpdates by lazy { PairzeeUpdateDownload(applicationContext) }
+    private var preparingUpdateInstaller = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -79,38 +81,116 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
-                "installApk" -> {
-                    val path = call.argument<String>("path")
-                    val expectedSha = call.argument<String>("expectedSha256")?.lowercase()
-                    if (path.isNullOrBlank()) {
-                        result.error("BAD_ARGS", "Missing APK path", null)
-                        return@setMethodCallHandler
+                "startUpdateDownload" -> {
+                    try {
+                        val version = call.argument<String>("version").orEmpty()
+                        val url = call.argument<String>("url").orEmpty()
+                        result.success(
+                            if (preparingUpdateInstaller) appUpdates.snapshot()
+                            else appUpdates.start(version, url),
+                        )
+                    } catch (_: Exception) {
+                        result.error("UPDATE_START_FAILED", "Could not start downloading the update.", null)
                     }
-                    val file = File(path)
-                    if (!file.exists()) {
-                        result.error("NOT_FOUND", "Update file not found", null)
-                        return@setMethodCallHandler
-                    }
-                    if (!expectedSha.isNullOrBlank()) {
-                        val apkSha = archiveSignatureSha256(file.absolutePath)
-                        if (apkSha != expectedSha) {
-                            file.delete()
-                            result.error("BAD_SIG", "Update signature verification failed.", null)
-                            return@setMethodCallHandler
+                }
+                "getUpdateDownload" -> {
+                    try {
+                        val snapshot = appUpdates.snapshot()
+                        val installed = packageManager.getPackageInfo(packageName, 0)
+                        if (snapshot["version"] == installed.versionName?.substringBefore('+')) {
+                            appUpdates.forget()
+                            result.success(mapOf("state" to "idle"))
+                        } else {
+                            result.success(snapshot)
                         }
+                    } catch (_: Exception) {
+                        result.error("UPDATE_STATUS_FAILED", "Couldn't check the update download.", null)
+                    }
+                }
+                "installDownloadedUpdate" -> {
+                    val expected = call.argument<String>("expectedSha256").orEmpty().lowercase()
+                    val explicit = call.argument<Boolean>("explicit") == true
+                    try {
+                        openDownloadedUpdate(expected, explicit, result)
+                    } catch (_: Exception) {
+                        result.error("UPDATE_INSTALL_FAILED", "Could not open Android's installer.", null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun canShowUpdateInstaller(): Boolean =
+        hasWindowFocus() && !isFinishing && !isDestroyed && ActiveCallHost.startedId(this) == null &&
+            (!supportsCallPictureInPicture() || !isInPictureInPictureMode)
+
+    private fun openDownloadedUpdate(expected: String, explicit: Boolean, result: MethodChannel.Result) {
+        val id = appUpdates.finishedJob(explicit)
+        if (id == null) {
+            result.success("notReady")
+            return
+        }
+        if (preparingUpdateInstaller || !canShowUpdateInstaller()) {
+            result.success("deferred")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            result.success("needsPermission")
+            return
+        }
+        val expectedVersion = appUpdates.snapshot()["version"] as? String
+        preparingUpdateInstaller = true
+        Thread({
+            val candidate = runCatching {
+                val file = appUpdates.preparePrivateInstaller(id)
+                val archive = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                val installed = packageManager.getPackageInfo(packageName, 0)
+                val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) installed.longVersionCode
+                    else @Suppress("DEPRECATION") installed.versionCode.toLong()
+                val nextCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) archive?.longVersionCode
+                    else @Suppress("DEPRECATION") archive?.versionCode?.toLong()
+                when {
+                    archive?.packageName == packageName && nextCode != null && nextCode <= currentCode ->
+                        "upToDate" to null
+                    archive?.packageName != packageName || nextCode == null ||
+                        expectedVersion == null || archive.versionName?.substringBefore('+') != expectedVersion ||
+                        !Regex("[a-f0-9]{64}").matches(expected) || expected != currentSignatureSha256() ||
+                        expected != archiveSignatureSha256(file.absolutePath) -> "rejected" to null
+                    else -> "verified" to file
+                }
+            }
+            runOnUiThread {
+                try {
+                    if (!appUpdates.isCurrent(id) || !canShowUpdateInstaller()) {
+                        result.success("deferred")
+                        return@runOnUiThread
+                    }
+                    val (status, file) = candidate.getOrThrow()
+                    if (file == null) {
+                        appUpdates.forget()
+                        result.success(status)
+                        return@runOnUiThread
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        result.success("needsPermission")
+                        return@runOnUiThread
                     }
                     val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, "application/vnd.android.package-archive")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     startActivity(intent)
-                    result.success(true)
+                    appUpdates.setOffered(id)
+                    result.success("offered")
+                } catch (_: Exception) {
+                    result.error("UPDATE_INSTALL_FAILED", "Could not open Android's installer.", null)
+                } finally {
+                    preparingUpdateInstaller = false
                 }
-                else -> result.notImplemented()
             }
-        }
+        }, "pairzee-update-verify").start()
     }
 
     private fun supportsCallPictureInPicture(): Boolean =

@@ -69,10 +69,10 @@ class RoseglassArt extends CustomPainter {
           ..strokeWidth = focused ? .85 : 1.15
           ..style = PaintingStyle.stroke
           ..shader = LinearGradient(colors: [
-            Colors.transparent,
+            dark ? Colors.transparent : pearl.withAlpha(0),
             pearl.withValues(alpha: focused ? .69 : .33),
             violet.withValues(alpha: focused ? .29 : .16),
-            Colors.transparent,
+            dark ? Colors.transparent : violet.withAlpha(0),
           ]).createShader(rect),
       );
     }
@@ -100,6 +100,9 @@ class RoseglassRim extends CustomPainter {
     // Keep the middle clear for text and icon legibility.
     final top = Offset(size.width * .21, -size.height * .13);
     final low = Offset(size.width * .91, size.height * 1.12);
+    // Raw gradient stops interpolate RGB as well as alpha. A light glint
+    // must fade to clear white, not clear black, to avoid a smoky halo.
+    final clearPearl = dark ? Colors.transparent : Colors.white.withAlpha(0);
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
     canvas.drawRect(
@@ -110,7 +113,7 @@ class RoseglassRim extends CustomPainter {
           size.height * .65,
           [
             Colors.white.withValues(alpha: bright ? .36 : (dark ? .19 : .27)),
-            Colors.transparent
+            clearPearl,
           ],
           const [0, 1],
         ),
@@ -122,8 +125,10 @@ class RoseglassRim extends CustomPainter {
           low,
           size.height * .55,
           [
-            const Color(0xFFD7A7FF).withValues(alpha: dark ? .19 : .24),
-            Colors.transparent
+            dark
+                ? const Color(0xFFD7A7FF).withValues(alpha: .19)
+                : Colors.white.withValues(alpha: .18),
+            clearPearl,
           ],
           const [0, 1],
         ),
