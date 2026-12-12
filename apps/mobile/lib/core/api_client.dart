@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'config.dart';
@@ -14,6 +15,11 @@ class ApiError implements Exception {
   final int? statusCode;
   @override
   String toString() => message;
+}
+
+class CancelTokenSource {
+  final _token = CancelToken();
+  void cancel() => _token.cancel();
 }
 
 class ApiClient {
@@ -340,6 +346,40 @@ class ApiClient {
   }
 
   // ---- Profile & Uploads ----
+  static Future<({String id, int direction})> startLiveSelfie(
+    String frontDigest, CancelTokenSource cancellation,
+  ) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>('/profile/live-selfie/challenge',
+        data: {'consent': 'live-selfie-v1', 'frontDigest': frontDigest},
+        cancelToken: cancellation._token);
+      final json = res.data!;
+      return (id: json['challenge'] as String, direction: json['direction'] as int);
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  static Future<UserMe> submitLiveSelfie(String challenge, Uint8List front,
+      Uint8List turning, CancelTokenSource cancellation) async {
+    final packet = Uint8List(4 + front.length + turning.length);
+    ByteData.sublistView(packet).setUint32(0, front.length);
+    packet.setRange(4, 4 + front.length, front);
+    packet.setRange(4 + front.length, packet.length, turning);
+    try {
+      final response = await _dio.post<Map<String, dynamic>>('/profile/live-selfie/submit',
+        data: packet, cancelToken: cancellation._token,
+        options: Options(contentType: 'application/octet-stream', headers: {
+          'Content-Length': packet.length, 'X-Selfie-Challenge': challenge,
+        }));
+      return UserMe.fromJson(response.data!['user'] as Map<String, dynamic>);
+    } catch (e) {
+      _rethrow(e);
+    } finally {
+      packet.fillRange(0, packet.length, 0);
+    }
+  }
+
   static Future<UserMe> saveProfile(Map<String, dynamic> patch) async {
     final res = await _put('/profile', patch);
     return UserMe.fromJson(res['user'] as Map<String, dynamic>);

@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/growth.dart';
 import '../../core/models.dart';
+import '../profile/live_selfie_screen.dart';
 import '../../core/media_decode.dart';
 import '../../theme/pairzee_theme.dart';
 import '../growth/private_invite.dart';
@@ -872,7 +873,13 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                   ),
                                 ),
                               ),
-                              if (p.verified) ...[
+                              if (p.photoVerified) ...[
+                                const SizedBox(width: 5),
+                                const Tooltip(
+                                  message: 'Main photo matched a live selfie',
+                                  child: Icon(Icons.verified_rounded, size: 18, color: Colors.white),
+                                ),
+                              ] else if (p.verified) ...[
                                 const SizedBox(width: 5),
                                 const Icon(Icons.verified_rounded,
                                     semanticLabel: 'Verified',
@@ -1075,6 +1082,33 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   alignment: Alignment.centerLeft,
                   child: PrivateInviteEntry(
                       key: ValueKey(me.id), load: widget.loadGrowth),
+                ),
+              if (widget.appState.user case final me?
+                  when me.liveSelfieEnabled && !me.photoVerified && me.photos.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                  child: LiquidGlassCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Verify your photo to appear in Discover.')),
+                        TextButton(
+                          child: const Text('Verify photo'),
+                          onPressed: () async {
+                            final result = await Navigator.of(context).push<UserMe>(
+                              MaterialPageRoute(builder: (_) => const LiveSelfieScreen()),
+                            );
+                            if (!mounted || result?.photoVerified != true) return;
+                            final current = widget.appState.user;
+                            if (current != null && current.id == result!.id &&
+                                current.photos.firstOrNull?.publicId == result.photos.firstOrNull?.publicId) {
+                              widget.appState.setUser(current.withPhotoVerdict(true));
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               if (widget.mutualLikesBanner case final banner?) banner,
               const SizedBox(height: 10),

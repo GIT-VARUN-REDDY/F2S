@@ -187,6 +187,8 @@ class UserMe {
     required this.inviteCode,
     required this.verificationStatus,
     this.profilePhotoRequired = false,
+    this.liveSelfieEnabled = false,
+    this.photoVerified = false,
     this.dob,
     this.gender,
     this.lookingFor = const [],
@@ -211,6 +213,8 @@ class UserMe {
   final String inviteCode;
   final String verificationStatus;
   final bool profilePhotoRequired;
+  final bool liveSelfieEnabled;
+  final bool photoVerified;
   final String? dob;
   final String? gender;
   final List<String> lookingFor;
@@ -239,6 +243,8 @@ class UserMe {
       inviteCode: (j['inviteCode'] as String?) ?? '',
       verificationStatus: (ver?['status'] as String?) ?? 'none',
       profilePhotoRequired: j['profilePhotoRequired'] == true,
+      liveSelfieEnabled: j['liveSelfieEnabled'] == true,
+      photoVerified: j['photoVerified'] == true,
       dob: j['dob'] as String?,
       gender: j['gender'] as String?,
       lookingFor: (j['lookingFor'] as List?)?.map((e) => '$e').toList() ?? const [],
@@ -265,6 +271,8 @@ class UserMe {
         inviteCode: inviteCode,
         verificationStatus: verificationStatus,
         profilePhotoRequired: profilePhotoRequired,
+        liveSelfieEnabled: liveSelfieEnabled,
+        photoVerified: photoVerified,
         dob: dob,
         gender: gender,
         lookingFor: lookingFor,
@@ -290,6 +298,8 @@ class UserMe {
         inviteCode: inviteCode,
         verificationStatus: verificationStatus,
         profilePhotoRequired: profilePhotoRequired,
+        liveSelfieEnabled: liveSelfieEnabled,
+        photoVerified: photoVerified,
         dob: dob,
         gender: gender,
         lookingFor: lookingFor,
@@ -299,6 +309,33 @@ class UserMe {
         photos: photos,
         mood: mood,
         pairId: nextPairId,
+        lat: lat,
+        lng: lng,
+      );
+
+  UserMe withPhotoVerdict(bool verified) => UserMe(
+        id: id,
+        email: email,
+        name: name,
+        role: role,
+        onboarded: onboarded,
+        discoverable: discoverable,
+        dnd: dnd,
+        hasPassword: hasPassword,
+        inviteCode: inviteCode,
+        verificationStatus: verificationStatus,
+        profilePhotoRequired: profilePhotoRequired,
+        liveSelfieEnabled: liveSelfieEnabled,
+        photoVerified: verified,
+        dob: dob,
+        gender: gender,
+        lookingFor: lookingFor,
+        interests: interests,
+        bio: bio,
+        city: city,
+        photos: photos,
+        mood: mood,
+        pairId: pairId,
         lat: lat,
         lng: lng,
       );
@@ -315,6 +352,8 @@ class UserMe {
         'inviteCode': inviteCode,
         'verification': {'status': verificationStatus},
         'profilePhotoRequired': profilePhotoRequired,
+        'liveSelfieEnabled': liveSelfieEnabled,
+        'photoVerified': photoVerified,
         'dob': dob,
         'gender': gender,
         'lookingFor': lookingFor,
@@ -340,6 +379,7 @@ class ProfileDto {
     this.sharedInterests = const [],
     this.photos = const [],
     this.verified = false,
+    this.photoVerified = false,
     this.isOnline = false,
     this.distanceKm,
     this.compat = 0,
@@ -358,6 +398,7 @@ class ProfileDto {
   final List<String> sharedInterests;
   final List<PhotoDto> photos;
   final bool verified;
+  final bool photoVerified;
   final bool isOnline;
   final num? distanceKm;
   final int compat;
@@ -376,6 +417,7 @@ class ProfileDto {
         sharedInterests: sharedInterests,
         photos: photos,
         verified: verified,
+        photoVerified: photoVerified,
         isOnline: isOnline ?? this.isOnline,
         distanceKm: distanceKm,
         compat: compat,
@@ -395,6 +437,7 @@ class ProfileDto {
         sharedInterests: (j['sharedInterests'] as List?)?.map((e) => '$e').toList() ?? const [],
         photos: (j['photos'] as List?)?.whereType<Map<String, dynamic>>().map(PhotoDto.fromJson).toList() ?? const [],
         verified: j['verified'] == true,
+        photoVerified: j['photoVerified'] == true,
         isOnline: j['isOnline'] == true,
         distanceKm: j['distanceKm'] as num?,
         compat: (j['compat'] as num?)?.toInt() ?? 0,
