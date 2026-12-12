@@ -79,3 +79,5 @@ jobs:
           path: apps/mobile/encrypted-output/photo-pilot.cms
           if-no-files-found: error
           retention-days: 2
+
+# Private test: only encrypted output is shared by this job.

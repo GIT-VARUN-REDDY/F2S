@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'core/api_client.dart' show ApiError, CancelTokenSource;
 import 'features/profile/live_selfie_screen.dart';
 
@@ -49,8 +50,9 @@ class _StartState extends State<_Start> {
     });
     Uint8List? photo;
     Uint8List? original;
+    XFile? picked;
     try {
-      final picked = await ImagePicker().pickImage(
+      picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
         maxWidth: 640,
         maxHeight: 640,
@@ -65,7 +67,7 @@ class _StartState extends State<_Start> {
       final profile = photo = await Isolate.run(() => makeSelfieJpeg(bytes));
       if (!mounted) return;
       final result = await Navigator.of(context).push<String>(
-        MaterialPageRoute(
+        MaterialPageRoute<String>(
           builder: (_) => LiveSelfieScreen(
             onStart: (digest, cancel) async {
               final response = await _post(
@@ -133,6 +135,19 @@ class _StartState extends State<_Start> {
     } finally {
       original?.fillRange(0, original.length, 0);
       photo?.fillRange(0, photo.length, 0);
+      if (picked != null) {
+        try {
+          final cache = await (await getTemporaryDirectory())
+              .resolveSymbolicLinks();
+          final file = File(picked.path);
+          final resolved = await file.resolveSymbolicLinks();
+          if (resolved.startsWith('$cache${Platform.pathSeparator}')) {
+            await file.delete();
+          }
+        } on FileSystemException {
+          // Never delete a gallery file outside this app's cache.
+        }
+      }
       if (mounted) setState(() => _working = false);
     }
   }
