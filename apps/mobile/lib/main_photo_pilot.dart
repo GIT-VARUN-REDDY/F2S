@@ -1,0 +1,210 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'core/api_client.dart' show ApiError, CancelTokenSource;
+import 'features/profile/live_selfie_screen.dart';
+
+const _host = 'pairzee-photo-pilot-dec12.onrender.com';
+
+void main() => runApp(
+  MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: const Color(0xffcf7296)),
+    home: const _Start(),
+  ),
+);
+
+class _Start extends StatefulWidget {
+  const _Start();
+  @override
+  State<_Start> createState() => _StartState();
+}
+
+class _StartState extends State<_Start> {
+  final _code = TextEditingController();
+  bool _working = false;
+  String? _result;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _begin() async {
+    final token = _code.text.trim();
+    if (!RegExp(r'^[A-Za-z0-9_-]{43,64}$').hasMatch(token)) {
+      setState(() => _result = 'Enter the private test code first.');
+      return;
+    }
+    setState(() {
+      _working = true;
+      _result = null;
+    });
+    Uint8List? photo;
+    Uint8List? original;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 640,
+        maxHeight: 640,
+        imageQuality: 90,
+        requestFullMetadata: false,
+      );
+      if (picked == null || !mounted) return;
+      if (await picked.length() > 4000000) {
+        throw const FormatException();
+      }
+      final bytes = original = await picked.readAsBytes();
+      final profile = photo = await Isolate.run(() => makeSelfieJpeg(bytes));
+      if (!mounted) return;
+      final result = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => LiveSelfieScreen(
+            onStart: (digest, cancel) async {
+              final response = await _post(
+                'challenge',
+                token,
+                cancel,
+                Uint8List.fromList(
+                  utf8.encode(
+                    jsonEncode({
+                      'consent': 'fixture-selfie-v1',
+                      'profileDigest': sha256.convert(profile).toString(),
+                      'frontDigest': digest,
+                    }),
+                  ),
+                ),
+              );
+              final id = response['challenge'];
+              final direction = response['direction'];
+              if (id is! String ||
+                  !RegExp(r'^[\w-]{24}$').hasMatch(id) ||
+                  (direction != 1 && direction != -1)) {
+                throw ApiError('The test could not start. Try again.');
+              }
+              return (id: id, direction: direction as int);
+            },
+            onSubmit: (id, first, second, cancel) async {
+              final packet = Uint8List(
+                8 + profile.length + first.length + second.length,
+              );
+              final head = ByteData.sublistView(packet);
+              head.setUint32(0, profile.length);
+              packet.setRange(4, 4 + profile.length, profile);
+              head.setUint32(4 + profile.length, first.length);
+              final offset = 8 + profile.length;
+              packet.setRange(offset, offset + first.length, first);
+              packet.setRange(offset + first.length, packet.length, second);
+              try {
+                final response = await _post(
+                  'submit',
+                  token,
+                  cancel,
+                  packet,
+                  challenge: id,
+                );
+                return switch (response['verdict']) {
+                  'match' => 'Photo matched.',
+                  'mismatch' => 'Photo did not match.',
+                  'capture' =>
+                    'Capture was inconclusive. Try again in good light.',
+                  _ => throw ApiError(
+                    'The test server did not return a result.',
+                  ),
+                };
+              } finally {
+                packet.fillRange(0, packet.length, 0);
+              }
+            },
+          ),
+        ),
+      );
+      if (mounted && result != null) setState(() => _result = result);
+    } catch (_) {
+      if (mounted)
+        setState(() => _result = 'Choose a clear JPEG photo and try again.');
+    } finally {
+      original?.fillRange(0, original.length, 0);
+      photo?.fillRange(0, photo.length, 0);
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pairzee Photo Pilot')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const Text(
+            'Private Android test. It does not sign you into Pairzee or change any profile. Choose a photo you have permission to test.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _code,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(labelText: 'Private test code'),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _working ? null : _begin,
+            child: const Text('Choose test photo'),
+          ),
+          if (_result case final result?) ...[
+            const SizedBox(height: 16),
+            Text(result),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+Future<Map<String, dynamic>> _post(
+  String path,
+  String token,
+  CancelTokenSource cancel,
+  Uint8List bytes, {
+  String? challenge,
+}) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+  unawaited(cancel.whenCanceled.then((_) => client.close(force: true)));
+  try {
+    final req = await client.postUrl(Uri.https(_host, '/$path'));
+    req.followRedirects = false;
+    req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    req.headers.set(
+      HttpHeaders.contentTypeHeader,
+      challenge == null ? 'application/json' : 'application/octet-stream',
+    );
+    if (challenge != null) req.headers.set('x-selfie-challenge', challenge);
+    req.contentLength = bytes.length;
+    req.add(bytes);
+    final response = await req.close().timeout(const Duration(seconds: 38));
+    if (response.statusCode != 200) {
+      throw ApiError(
+        response.statusCode == 404
+            ? 'Check the test code or ask for a fresh one.'
+            : 'The test service could not complete the check. Try again shortly.',
+      );
+    }
+    final body = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(const Duration(seconds: 8))) {
+      if (body.length + chunk.length > 2048) throw const FormatException();
+      body.add(chunk);
+    }
+    return jsonDecode(utf8.decode(body.takeBytes())) as Map<String, dynamic>;
+  } finally {
+    client.close(force: true);
+  }
+}
