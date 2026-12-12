@@ -63,8 +63,10 @@ class _StartState extends State<_Start> {
       if (await picked.length() > 4000000) {
         throw const FormatException();
       }
-      final bytes = original = await picked.readAsBytes();
-      final profile = photo = await Isolate.run(() => makeSelfieJpeg(bytes));
+      final bytes = await picked.readAsBytes();
+      original = bytes;
+      final profile = await Isolate.run<Uint8List>(() => makeSelfieJpeg(bytes));
+      photo = profile;
       if (!mounted) return;
       final result = await Navigator.of(context).push<String>(
         MaterialPageRoute<String>(
@@ -130,8 +132,9 @@ class _StartState extends State<_Start> {
       );
       if (mounted && result != null) setState(() => _result = result);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _result = 'Choose a clear JPEG photo and try again.');
+      }
     } finally {
       original?.fillRange(0, original.length, 0);
       photo?.fillRange(0, photo.length, 0);
