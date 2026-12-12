@@ -12,7 +12,7 @@ export type FaceCheckStage = 'concurrency' | 'version' | 'delivery-url' | 'deliv
 type FaceCheckDiagnostic = (stage: FaceCheckStage, httpStatus?: number) => void;
 
 /** Read only an existing, versioned photo transformed to a small JPEG by our media host. */
-async function readPhoto(publicId: string, version: number, diagnostic?: FaceCheckDiagnostic): Promise<Uint8Array> {
+export async function readProfileJpeg(publicId: string, version: number, diagnostic?: FaceCheckDiagnostic): Promise<Uint8Array> {
   diagnostic?.('delivery-url');
   const url = new URL(cloudinary.url(publicId, {
     secure: true,
@@ -74,7 +74,7 @@ export async function verifyProfileFace(
   checking = true;
   let pass: boolean;
   try {
-    pass = await checkProfileJpeg(await readPhoto(publicId, version, diagnostic), diagnostic, observeControl);
+    pass = await checkProfileJpeg(await readProfileJpeg(publicId, version, diagnostic), diagnostic, observeControl);
   } catch {
     throw unavailable();
   } finally {

@@ -34,7 +34,7 @@ uploadsRouter.post(
       case 'profile':
         params.folder = `f2s/profiles/${user._id}`;
         // An approved profile asset cannot be replaced behind the verdict.
-        if (env.PROFILE_FACE_GATE_ENABLED) params.overwrite = 'false';
+        if (env.PROFILE_FACE_GATE_ENABLED || env.DISCOVER_SELFIE_ENABLED) params.overwrite = 'false';
         params.allowed_formats = IMAGE_FORMATS;
         params.transformation = 'c_limit,w_2400,h_2400';
         if (env.CLOUDINARY_MODERATION) params.moderation = env.CLOUDINARY_MODERATION;

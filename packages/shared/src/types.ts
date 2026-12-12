@@ -63,6 +63,8 @@ export interface MeDTO {
   mood: MoodId | null;
   onboarded: boolean;
   profilePhotoRequired?: boolean;
+  liveSelfieEnabled?: boolean;
+  photoVerified?: boolean;
   discoverable: boolean;
   pairId: string | null;
   inviteCode: string;
@@ -74,6 +76,7 @@ export interface MeDTO {
 }
 
 export interface ProfileDTO {
+  photoVerified?: boolean;
   id: string;
   name: string;
   age: number;

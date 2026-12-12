@@ -43,6 +43,7 @@ export interface FaceBox {
   w: number;
   h: number;
   score: number;
+  landmarks?: readonly number[];
 }
 
 function overlap(a: FaceBox, b: FaceBox): number {
@@ -63,7 +64,7 @@ export interface FaceControlStats {
 }
 
 function assessClearFace(boxes: readonly FaceBox[], width: number, height: number,
-  observeControl?: (stats: FaceControlStats) => void): { single: boolean; group: boolean } {
+  observeControl?: (stats: FaceControlStats) => void): { single: boolean; group: boolean; main?: FaceBox } {
   const shortSide = Math.min(width, height);
   const sorted = boxes.filter((b) => {
     if (!Number.isFinite(b.w * b.h) || b.w <= 0 || b.h <= 0 || b.score < 0.78) return false;
@@ -86,6 +87,7 @@ function assessClearFace(boxes: readonly FaceBox[], width: number, height: numbe
     single: Boolean(first && first.score >= 0.88 &&
       Math.min(first.w, first.h) >= Math.max(48, shortSide * 0.20) && !otherFaces),
     group: otherFaces > 0,
+    main: first,
   };
 }
 
@@ -94,6 +96,11 @@ type DetectorStage = 'jpeg-decode' | 'jpeg-dimensions' | 'model-load' | 'model-i
 
 export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: DetectorStage) => void,
   observeControl?: (stats: FaceControlStats) => void): Promise<boolean> {
+  return Boolean(await inspectProfileJpeg(jpeg, diagnostic, observeControl));
+}
+
+export async function inspectProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: DetectorStage) => void,
+  observeControl?: (stats: FaceControlStats) => void) {
   diagnostic?.('jpeg-decode');
   const image = decode(jpeg, {
     useTArray: true,
@@ -104,7 +111,7 @@ export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: De
   });
   const { width, height, data } = image;
   diagnostic?.('jpeg-dimensions');
-  if (width > SIZE || height > SIZE || Math.min(width, height) < 48) return false;
+  if (width > SIZE || height > SIZE || Math.min(width, height) < 48) return undefined;
   diagnostic?.('model-load');
   const [ort, session] = await loadDetector();
   // Most photos arrive upright after Cloudinary's normal EXIF handling. If
@@ -113,7 +120,7 @@ export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: De
   // A group result in any fallback pass vetoes approval. Two different
   // plausible upright orientations are ambiguous, not proof of one person.
   const input = new Float32Array(PLANE * 3);
-  let found = false;
+  let found: { image: typeof image; rotation: number; box: FaceBox } | undefined;
   for (const rotation of [0, 270, 90, 180] as const) {
     const rotatedWidth = rotation === 90 || rotation === 270 ? height : width;
     const rotatedHeight = rotation === 90 || rotation === 270 ? width : height;
@@ -133,14 +140,15 @@ export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: De
     }
     const assessment = await infer(ort, session, input, rotatedWidth, rotatedHeight, diagnostic,
       rotation === 0 ? observeControl : undefined);
-    if (assessment.group) return false;
-    if (assessment.single) {
-      if (rotation === 0) return true;
-      if (found) return false;
-      found = true;
+    if (assessment.group) return undefined;
+    if (assessment.single && assessment.main) {
+      const result = { image, rotation, box: assessment.main };
+      if (rotation === 0) return result;
+      if (found) return undefined;
+      found = result;
     }
     // An exactly flat image is identical under rotation.
-    if (rotation === 0 && data.every((value, i) => value === data[i % 3])) return false;
+    if (rotation === 0 && data.every((value, i) => value === data[i % 3])) return undefined;
   }
   return found;
 }
@@ -157,6 +165,7 @@ async function infer(ort: Runtime, session: Session, input: Float32Array, width:
       const cls = outputs[`cls_${step}`]?.data;
       const obj = outputs[`obj_${step}`]?.data;
       const offsets = outputs[`bbox_${step}`]?.data;
+      const keypoints = outputs[`kps_${step}`]?.data;
       const cells = SIZE / step;
       if (!(cls instanceof Float32Array) || !(obj instanceof Float32Array) ||
           !(offsets instanceof Float32Array) || cls.length !== cells * cells ||
@@ -170,7 +179,11 @@ async function infer(ort: Runtime, session: Session, input: Float32Array, width:
         const h = Math.exp(offsets[i * 4 + 3]!) * step;
         const cx = ((i % cells) + offsets[i * 4]!) * step;
         const cy = (Math.floor(i / cells) + offsets[i * 4 + 1]!) * step;
-        boxes.push({ x: cx - w / 2, y: cy - h / 2, w, h, score });
+        const landmarks = keypoints instanceof Float32Array && keypoints.length === cells * cells * 10
+          ? Array.from({ length: 10 }, (_, j) =>
+            (keypoints[i * 10 + j]! + (j % 2 ? Math.floor(i / cells) : i % cells)) * step)
+          : undefined;
+        boxes.push({ x: cx - w / 2, y: cy - h / 2, w, h, score, landmarks });
       }
     }
     diagnostic?.('face-criteria');

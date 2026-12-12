@@ -8,6 +8,7 @@ export interface IPhoto {
   height: number;
   /** Server-set revision of a cleared face-presence check for this asset. */
   faceCheckRevision?: number;
+  selfieMatchRevision?: number;
 }
 
 export interface IUser {
@@ -68,7 +69,7 @@ export interface IUser {
 export type UserDoc = HydratedDocument<IUser>;
 
 const photoSchema = new Schema<IPhoto>(
-  { publicId: { type: String, required: true }, width: Number, height: Number, faceCheckRevision: Number },
+  { publicId: { type: String, required: true }, width: Number, height: Number, faceCheckRevision: Number, selfieMatchRevision: Number },
   { _id: false },
 );
 

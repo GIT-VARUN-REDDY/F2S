@@ -1,3 +1,5 @@
+import { env } from '../config/env';
+import { liveSelfieAvailable, verifiedMainPhoto } from './live-selfie-policy';
 import { profilePhotoRequired } from './profile-face-policy';
 import type { Types } from 'mongoose';
 import {
@@ -62,6 +64,7 @@ export function toMe(u: UserLike & { passwordHash?: string | null }, extra?: { h
     mood: u.mood ?? null,
     onboarded: Boolean(u.onboarded),
     profilePhotoRequired: profilePhotoRequired(u),
+    ...(liveSelfieAvailable(String(u._id)) ? { liveSelfieEnabled: true, photoVerified: verifiedMainPhoto(u) } : {}),
     discoverable: u.discoverable !== false,
     pairId: u.pairId ? String(u.pairId) : null,
     inviteCode: u.inviteCode ?? '',
@@ -98,6 +101,7 @@ export function toProfile(
     interests: u.interests ?? [],
     photos: (u.photos ?? []).map(photoDTO),
     mood: u.mood ?? null,
+    ...(env.DISCOVER_SELFIE_ENABLED ? { photoVerified: verifiedMainPhoto(u) } : {}),
     online: u.lastActiveAt ? isOnlineNow(u as IUser) : false,
     verified: u.verification?.status === 'verified',
     distanceKm,

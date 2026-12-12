@@ -14,6 +14,7 @@ import { env } from '../config/env';
 import { asyncHandler, badRequest, conflict } from '../lib/errors';
 import { toMe } from '../lib/serialize';
 import { PROFILE_FACE_REVISION, ownsProfilePhotoId } from '../lib/profile-face-policy';
+import { keepVerificationOnlyOnSamePrimary } from '../lib/live-selfie-policy';
 import { verifyProfileFace } from '../lib/profile-face';
 import { ownsPublicId, verifyImageUpload } from '../lib/uploads';
 import { requireAuth, requireProfilePhoto } from '../middleware/auth';
@@ -100,7 +101,7 @@ profileRouter.patch(
     // silently dropping one of the user's secondary photos.
     const replaced = remaining.length >= MAX_PHOTOS ? remaining.shift() : undefined;
     const photos = [photo, ...remaining].slice(0, MAX_PHOTOS);
-    user.set('photos', photos);
+    user.set('photos', keepVerificationOnlyOnSamePrimary(photos, user.photos[0]));
     await user.save();
     if (replaced) void destroyAssets([replaced.publicId]);
     res.json({ user: toMe(user) });
@@ -138,7 +139,7 @@ profileRouter.put(
       interests: [...new Set(input.interests)],
       bio: input.bio,
       city: input.city,
-      photos,
+      photos: keepVerificationOnlyOnSamePrimary(photos, user.photos[0]),
       onboarded: true,
     });
     if (input.discoverable !== undefined) user.discoverable = input.discoverable;

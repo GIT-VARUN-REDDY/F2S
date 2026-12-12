@@ -1,3 +1,4 @@
+import { discoverLivePhotoFilter } from './live-selfie-policy';
 import type { FilterQuery, Types } from 'mongoose';
 import { PairRequest } from '../models/Pair';
 import { Block, Swipe } from '../models/Social';
@@ -11,6 +12,7 @@ const eligible = (): FilterQuery<IUser> => ({
   discoverable: true,
   pairId: null,
   ...eligibleProfilePhotoFilter(),
+    ...discoverLivePhotoFilter(),
 });
 
 async function blockedAmong(me: Types.ObjectId, ids: Types.ObjectId[]) {

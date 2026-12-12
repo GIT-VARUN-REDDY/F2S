@@ -19,3 +19,7 @@ apps/mobile/android/app/google-services.json
 
 # Local Firebase config for the isolated Android push QA build.
 /apps/mobile/android/app/src/debug/google-services.json
+
+# Pinned models downloaded during the explicit selfie-verification build step.
+apps/api/models/face_recognition_sface_2021dec_int8.onnx
+apps/api/models/anti-spoof-mn3.onnx

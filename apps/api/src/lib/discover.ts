@@ -1,3 +1,4 @@
+import { discoverLivePhotoFilter } from './live-selfie-policy';
 import type { FilterQuery, Types } from 'mongoose';
 import { dobBoundsForAges, type Gender, type ProfileDTO, type ReactionKind } from '@f2s/shared';
 import { PairRequest } from '../models/Pair';
@@ -55,6 +56,7 @@ export async function buildEligibleFilter(
     _id: { $nin: excluded },
     onboarded: true,
     ...eligibleProfilePhotoFilter(),
+    ...discoverLivePhotoFilter(),
     discoverable: true,
     pairId: null,
   };

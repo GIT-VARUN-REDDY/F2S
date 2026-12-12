@@ -1,3 +1,4 @@
+import { discoverLivePhotoFilter } from '../lib/live-selfie-policy';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -131,7 +132,7 @@ discoverRouter.post(
     if (userId === String(viewer._id)) throw badRequest("You can't react to yourself");
 
     const [target, blocked] = await Promise.all([
-      User.findOne({ _id: userId, onboarded: true, ...eligibleProfilePhotoFilter() }).select('_id pairId').lean(),
+      User.findOne({ _id: userId, onboarded: true, ...eligibleProfilePhotoFilter(), ...discoverLivePhotoFilter() }).select('_id pairId').lean(),
       isBlockedBetween(viewer._id, userId),
     ]);
     if (!target || blocked) throw notFound('Profile not found');
@@ -180,7 +181,7 @@ discoverRouter.post(
     if (!last) return res.json({ profile: null });
 
     const [user, blocked] = await Promise.all([
-      User.findOne({ _id: last.to, onboarded: true, discoverable: true, pairId: null, ...eligibleProfilePhotoFilter() }).select(PROFILE_FIELDS).lean(),
+      User.findOne({ _id: last.to, onboarded: true, discoverable: true, pairId: null, ...eligibleProfilePhotoFilter(), ...discoverLivePhotoFilter() }).select(PROFILE_FIELDS).lean(),
       isBlockedBetween(viewer._id, last.to),
     ]);
     if (!user || blocked) return res.json({ profile: null });

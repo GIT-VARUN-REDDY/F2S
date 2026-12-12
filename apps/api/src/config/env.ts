@@ -25,6 +25,9 @@ const schema = z
     // Keep disabled until a matching repair-capable app is publicly available.
     PROFILE_FACE_GATE_ENABLED: bool.default('false'),
     PROFILE_FACE_PREFLIGHT: bool.default('false'),
+    DISCOVER_SELFIE_ENABLED: bool.default('false'),
+    DISCOVER_SELFIE_ENFORCED: bool.default('false'),
+    DISCOVER_SELFIE_PILOT_ACCOUNTS: z.string().trim().regex(/^(?:[a-f0-9]{24}(?:,[a-f0-9]{24})*)?$/i).default(''),
     CHAT_DELIVERY_PREVIEW: bool.optional(),
     /** Irreversible: expires existing notifications and legacy chat rows after 24h. */
     CHAT_NOTIFICATION_RETENTION_24H: bool.default('false'),
@@ -96,6 +99,9 @@ const schema = z
     FROM_NAME: z.string().default('Pairzee'),
   })
   .superRefine((v, ctx) => {
+    if (v.DISCOVER_SELFIE_ENFORCED && (!v.DISCOVER_SELFIE_ENABLED || v.DISCOVER_SELFIE_PILOT_ACCOUNTS)) {
+      ctx.addIssue({ code: 'custom', path: ['DISCOVER_SELFIE_ENFORCED'], message: 'Global enforcement requires globally available selfie verification.' });
+    }
     if (v.NODE_ENV === 'production' && v.CHAT_DELIVERY_PREVIEW) {
       ctx.addIssue({ code: 'custom', message: 'Chat delivery preview is not allowed in production', path: ['CHAT_DELIVERY_PREVIEW'] });
     }

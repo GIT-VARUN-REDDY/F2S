@@ -19,6 +19,7 @@ import { discoverRouter } from './routes/discover';
 import { growthRouter } from './routes/growth';
 import { notificationsRouter } from './routes/notifications';
 import { pairsRouter } from './routes/pairs';
+import { liveSelfieRouter } from './routes/live-selfie';
 import { profileRouter } from './routes/profile';
 import { pushRouter } from './routes/push';
 import { safetyRouter } from './routes/safety';
@@ -78,6 +79,7 @@ export function createApp() {
 
   app.use('/api', apiLimiter, originGuard);
   app.use('/api/auth', authRouter);
+  app.use('/api/profile/live-selfie', liveSelfieRouter);
   app.use('/api/profile', profileRouter);
   app.use('/api/uploads', uploadsRouter);
   app.use('/api/discover', discoverRouter);
