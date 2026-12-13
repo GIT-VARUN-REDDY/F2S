@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:camera/camera.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
@@ -157,7 +157,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
       file = await camera.takePicture();
       raw = await file.readAsBytes();
       final original = raw;
-      final captured = await Isolate.run(() => makeSelfieJpeg(original));
+      final captured = await compute(makeSelfieJpeg, original);
       frame = captured;
       if (!mounted || epoch != _epoch) return;
       if (_step == _Step.front) {
@@ -282,6 +282,16 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
 Uint8List makeSelfieJpeg(Uint8List bytes) {
   final decoded = img.decodeJpg(bytes);
   if (decoded == null) throw const FormatException('Not a camera JPEG');
+  return _safeJpeg(decoded);
+}
+
+Uint8List makePilotPhotoJpeg(Uint8List bytes) {
+  final decoded = img.decodePng(bytes);
+  if (decoded == null) throw const FormatException('Unreadable normalized gallery pixels');
+  return _safeJpeg(decoded);
+}
+
+Uint8List _safeJpeg(img.Image decoded) {
   final upright = img.bakeOrientation(decoded);
   final larger = upright.width > upright.height
       ? upright.width
