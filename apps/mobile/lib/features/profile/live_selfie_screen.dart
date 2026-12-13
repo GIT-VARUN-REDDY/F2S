@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:isolate';
 
 import 'package:camera/camera.dart';
 import 'package:crypto/crypto.dart';
@@ -9,16 +7,31 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
 import '../../core/api_client.dart';
+import 'live_pose_hold.dart';
 
 /// The verification captures never use the profile uploader or photo gallery.
 class LiveSelfieScreen extends StatefulWidget {
-  const LiveSelfieScreen({super.key});
+  const LiveSelfieScreen({super.key, this.onStart, this.onSubmit})
+    : assert((onStart == null) == (onSubmit == null));
+
+  final Future<({String id, int direction})> Function(
+    String digest,
+    CancelTokenSource cancel,
+  )?
+  onStart;
+  final Future<Object> Function(
+    String id,
+    Uint8List first,
+    Uint8List second,
+    CancelTokenSource cancel,
+  )?
+  onSubmit;
 
   @override
   State<LiveSelfieScreen> createState() => _LiveSelfieScreenState();
 }
 
-enum _Step { consent, front, turning }
+enum _Step { consent, front, turning, verified }
 
 class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     with WidgetsBindingObserver {
@@ -27,9 +40,18 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
   bool _busy = false;
   int _epoch = 0;
   String? _challenge;
-  bool _left = false;
+  int _direction = 0;
+  double _neutral = 0;
+  final _hold = LivePoseHold();
+  final _clock = Stopwatch()..start();
+  final _pose = const MethodChannel('app.pairzee/selfie_pose');
+  int _lastFrameMs = -1000;
+  bool _analyzing = false;
+  Timer? _deadline;
+  String _hint = 'Center your face in the frame.';
   Uint8List? _front;
   String? _error;
+  Object? _verified;
   CancelTokenSource? _submission;
 
   @override
@@ -43,7 +65,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     if ((state == AppLifecycleState.inactive ||
             state == AppLifecycleState.paused ||
             state == AppLifecycleState.detached) &&
-        _step != _Step.consent) {
+        _step != _Step.consent && _step != _Step.verified) {
       _reset('The camera session ended. Start again when ready.');
     }
   }
@@ -56,6 +78,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
 
   void _reset(String? message) {
     ++_epoch;
+    _deadline?.cancel();
     _submission?.cancel();
     final camera = _camera;
     _camera = null;
@@ -75,6 +98,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ++_epoch;
+    _deadline?.cancel();
     _submission?.cancel();
     final camera = _camera;
     if (camera != null) unawaited(camera.dispose());
@@ -88,6 +112,10 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
       _busy = true;
       _error = null;
     });
+    _hold.clear();
+    _direction = 0;
+    _neutral = 0;
+    _hint = 'Center your face in the frame.';
     CameraController? pending;
     try {
       final cameras = await availableCameras();
@@ -98,22 +126,38 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
         throw const FormatException('No front camera available.');
       }
       if (epoch != _epoch || !mounted) return;
-      pending =
-          CameraController(front, ResolutionPreset.medium, enableAudio: false);
+      pending = CameraController(
+        front,
+        ResolutionPreset.medium,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.yuv420,
+      );
       await pending.initialize();
       await pending.lockCaptureOrientation(DeviceOrientation.portraitUp);
       if (epoch != _epoch || !mounted) return;
       _camera = pending;
       pending = null;
+      final camera = _camera!;
+      await camera.startImageStream((frame) {
+        if (mounted && epoch == _epoch && !_busy && !_analyzing) {
+          unawaited(
+            _analyze(frame, camera.description.sensorOrientation, epoch),
+          );
+        }
+      });
+      if (epoch != _epoch || !mounted) return;
       setState(() {
         _step = _Step.front;
         _busy = false;
       });
+      _timeStep(epoch);
     } on CameraException catch (e) {
       if (epoch == _epoch) {
-        _reset(e.code.startsWith('CameraAccess')
-            ? 'Allow Pairzee to use the camera in Android settings, then try again.'
-            : 'Couldn’t open the camera. Try again.');
+        _reset(
+          e.code.startsWith('CameraAccess')
+              ? 'Allow Pairzee to use the camera in Android settings, then try again.'
+              : 'Couldn’t open the camera. Try again.',
+        );
       }
     } catch (_) {
       if (epoch == _epoch) _reset('A working front camera is required.');
@@ -122,123 +166,317 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     }
   }
 
-  Future<void> _capture() async {
-    final camera = _camera;
-    if (camera == null || _busy) return;
-    final epoch = _epoch;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final submission = _submission = CancelTokenSource();
-    Uint8List? frame;
-    Uint8List? raw;
-    XFile? file;
-    try {
-      file = await camera.takePicture();
-      raw = await file.readAsBytes();
-      final original = raw;
-      final captured = await Isolate.run(() => makeSelfieJpeg(original));
-      frame = captured;
-      if (!mounted || epoch != _epoch) return;
-      if (_step == _Step.front) {
-        final challenge = await ApiClient.startLiveSelfie(
-            sha256.convert(captured).toString(), submission);
-        if (!mounted || epoch != _epoch) return;
-        _front = captured;
-        frame = null;
-        _challenge = challenge.id;
-        setState(() {
-          _left = challenge.direction == 1;
-          _step = _Step.turning;
-        });
-      } else {
-        final verified = await ApiClient.submitLiveSelfie(
-            _challenge!, _front!, captured, submission);
-        if (mounted && epoch == _epoch) Navigator.of(context).pop(verified);
+  void _timeStep(int epoch) {
+    _deadline?.cancel();
+    _deadline = Timer(const Duration(seconds: 35), () {
+      if (mounted && epoch == _epoch) {
+        _reset('No steady pose detected. Try again with your face centered.');
       }
+    });
+  }
+
+  void _showHint(String hint) {
+    if (_hint != hint) setState(() => _hint = hint);
+  }
+
+  Future<void> _analyze(CameraImage frame, int rotation, int epoch) async {
+    final now = _clock.elapsedMilliseconds;
+    if (now - _lastFrameMs < 135) return;
+    _lastFrameMs = now;
+    _analyzing = true;
+    Uint8List? pixels;
+    Uint8List? capture;
+    try {
+      pixels = _packNv21(frame);
+      final args = <String, Object>{
+        'bytes': pixels,
+        'width': frame.width,
+        'height': frame.height,
+        'rotation': rotation,
+      };
+      final pose = await _pose.invokeMethod<double>('pose', args);
+      if (!mounted || epoch != _epoch) return;
+      final ready = LivePoseHold.qualifies(
+        pose,
+        direction: _direction,
+        neutral: _neutral,
+      );
+      final held = _hold.observe(ready, now);
+      _showHint(
+        pose == null
+            ? 'Keep one whole face inside the frame.'
+            : ready
+            ? 'Hold still…'
+            : _direction == 0
+            ? 'Look straight ahead.'
+            : (pose - _neutral) * _direction < -.09
+            ? 'Turn the other way.'
+            : pose.abs() > .36
+            ? 'Turn back slightly. Keep both eyes visible.'
+            : 'Keep turning slowly.',
+      );
+      if (!held || pose == null) return;
+      _deadline?.cancel();
+      setState(() {
+        _busy = true;
+        _hint = _step == _Step.front
+            ? 'First frame captured.'
+            : 'Turn detected. Comparing photos…';
+      });
+      capture = await _pose.invokeMethod<Uint8List>('jpeg', args);
+      if (!mounted || epoch != _epoch) return;
+      if (capture == null || capture.isEmpty) {
+        _reset('Couldn’t capture the camera frame. Try again.');
+        return;
+      }
+      await _verifyFrame(capture, pose, epoch);
+      if (identical(capture, _front)) capture = null;
     } on ApiError catch (e) {
       if (mounted && epoch == _epoch) _reset(e.message);
+    } on PlatformException {
+      if (mounted && epoch == _epoch) {
+        _reset(
+          'Live camera detection didn’t start. Reopen the camera and try again.',
+        );
+      }
     } catch (_) {
       if (mounted && epoch == _epoch) {
-        _reset('Couldn’t use that capture. Try again in good light.');
+        _reset('Couldn’t finish the camera check. Try again.');
       }
     } finally {
-      raw?.fillRange(0, raw.length, 0);
-      frame?.fillRange(0, frame.length, 0);
-      if (file != null) {
-        try {
-          await File(file.path).delete();
-        } on FileSystemException {/* OS cache is app-private. */}
+      capture?.fillRange(0, capture.length, 0);
+      pixels?.fillRange(0, pixels.length, 0);
+      _analyzing = false;
+    }
+  }
+
+  Future<void> _verifyFrame(Uint8List captured, double pose, int epoch) async {
+    final submission = _submission = CancelTokenSource();
+    try {
+      if (_step == _Step.front) {
+        final challenge = await (widget.onStart ?? ApiClient.startLiveSelfie)(
+          sha256.convert(captured).toString(),
+          submission,
+        );
+        if (!mounted || epoch != _epoch) return;
+        _front = captured;
+        _neutral = pose;
+        _challenge = challenge.id;
+        _hold.clear();
+        setState(() {
+          _direction = challenge.direction;
+          _step = _Step.turning;
+          _busy = false;
+          _hint = 'Turn slowly. Capture is automatic.';
+        });
+        _timeStep(epoch);
+      } else {
+        final camera = _camera;
+        if (camera?.value.isStreamingImages == true) {
+          await camera!.stopImageStream();
+        }
+        if (!mounted || epoch != _epoch) return;
+        final verified = await (widget.onSubmit ?? ApiClient.submitLiveSelfie)(
+          _challenge!,
+          _front!,
+          captured,
+          submission,
+        );
+        if (mounted && epoch == _epoch) {
+          _camera = null;
+          if (camera != null) unawaited(camera.dispose());
+          _wipe();
+          setState(() {
+            _verified = verified;
+            _step = _Step.verified;
+            _busy = false;
+          });
+        }
       }
+    } finally {
       if (identical(_submission, submission)) _submission = null;
-      if (mounted && epoch == _epoch) setState(() => _busy = false);
+    }
+  }
+
+  // CameraX supplies Y/U/V planes; Android devices may pad rows and interleave
+  // chroma. Repack exactly once, without ever mirroring the evidence frame.
+  static Uint8List _packNv21(CameraImage frame) {
+    final w = frame.width, h = frame.height, planes = frame.planes;
+    if (planes.length != 3 || w.isOdd || h.isOdd || w > 1280 || h > 1280) {
+      throw const FormatException('Unsupported camera format');
+    }
+    final packed = Uint8List(w * h * 3 ~/ 2);
+    try {
+      final y = planes[0], u = planes[1], v = planes[2];
+      final yPixel = y.bytesPerPixel ?? 1;
+      final uPixel = u.bytesPerPixel ?? 1, vPixel = v.bytesPerPixel ?? 1;
+      for (var row = 0; row < h; row++) {
+        if (yPixel == 1) {
+          packed.setRange(row * w, (row + 1) * w, y.bytes, row * y.bytesPerRow);
+        } else {
+          for (var col = 0; col < w; col++) {
+            packed[row * w + col] = y.bytes[row * y.bytesPerRow + col * yPixel];
+          }
+        }
+      }
+      var out = w * h;
+      for (var row = 0; row < h ~/ 2; row++) {
+        for (var col = 0; col < w ~/ 2; col++) {
+          packed[out++] = v.bytes[row * v.bytesPerRow + col * vPixel];
+          packed[out++] = u.bytes[row * u.bytesPerRow + col * uPixel];
+        }
+      }
+      return packed;
+    } catch (_) {
+      packed.fillRange(0, packed.length, 0);
+      rethrow;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final camera = _camera;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Verify your photo')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          children: [
-            Text(
-              switch (_step) {
-                _Step.consent => 'Show that your photo is you',
-                _Step.front => 'Look straight at the camera',
-                _Step.turning => _left
-                    ? 'Turn slightly to your left'
-                    : 'Turn slightly to your right',
-              },
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 10),
-            Text(_step == _Step.consent
-                ? 'Pairzee compares two live camera shots only to your main profile photo. '
-                    'The shots stay private and are used only for this check. '
-                    'Keep your face in good light. The check doesn’t verify your name or age.'
-                : 'Keep your whole face visible and take the shot when ready.'),
-            if (_error case final error?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                  liveRegion: true,
-                  child: Text(error,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error))),
-            ],
-            const SizedBox(height: 16),
-            if (camera != null && camera.value.isInitialized) ...[
-              Center(
-                child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(maxWidth: 310, maxHeight: 370),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: CameraPreview(camera),
-                  ),
+    final theme = Theme.of(context);
+    if (_step == _Step.consent || _step == _Step.verified) {
+      final verified = _step == _Step.verified;
+      return Scaffold(
+        appBar: AppBar(title: const Text('Verify your photo')),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(verified ? Icons.verified_rounded : Icons.face_retouching_natural_rounded,
+                        color: theme.colorScheme.primary, size: 76),
+                    const SizedBox(height: 24),
+                    Text(verified ? 'Photo verified' : 'Show that your photo is you',
+                        textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
+                    const SizedBox(height: 12),
+                    Text(
+                      verified
+                        ? 'Your live selfie matched your main profile photo.'
+                        : 'Pairzee compares two live camera shots only to your main profile photo. '
+                          'The shots stay private and are used only for this check. '
+                          'The check doesn’t verify your name or age.',
+                      textAlign: TextAlign.center,
+                    ),
+                    if (_error case final error?) ...[
+                      const SizedBox(height: 20),
+                      Semantics(liveRegion: true, child: Card(
+                        color: theme.colorScheme.errorContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(error, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                        ),
+                      )),
+                    ],
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: verified ? () => Navigator.of(context).pop(_verified) : (_busy ? null : _start),
+                      child: Text(verified ? 'Done' : _busy ? 'Opening camera…' : 'Agree and open camera'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-            ],
-            FilledButton(
-              onPressed: _busy
-                  ? null
-                  : _step == _Step.consent
-                      ? _start
-                      : _capture,
-              child: Text(_busy
-                  ? 'Please wait…'
-                  : _step == _Step.consent
-                      ? 'Agree and open camera'
-                      : _step == _Step.front
-                          ? 'Take first shot'
-                          : 'Take second shot'),
             ),
-          ],
+          ),
         ),
+      );
+    }
+    final turning = _step == _Step.turning;
+    final left = _direction == 1;
+    final label = _busy
+        ? (turning ? 'Checking your selfie' : 'First frame captured')
+        : (turning ? (left ? 'Slowly turn left' : 'Slowly turn right') : 'Look straight ahead');
+    return Scaffold(
+      backgroundColor: const Color(0xff170f1d),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (camera != null && camera.value.isInitialized)
+            ClipRect(child: FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: camera.value.previewSize!.height,
+                height: camera.value.previewSize!.width,
+                child: CameraPreview(camera),
+              ),
+            )),
+          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            stops: [0, .3, .54, 1],
+            colors: [Color(0xdf170f1d), Color(0x11170f1d), Color(0x11170f1d), Color(0xff170f1d)],
+          ))),
+          SafeArea(
+            child: LayoutBuilder(builder: (context, bounds) {
+              final guide = (bounds.maxWidth * .62).clamp(96.0, 220.0).toDouble();
+              return Column(
+                children: [
+                  Align(alignment: Alignment.centerLeft, child: IconButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    tooltip: 'Close selfie check',
+                  )),
+                  Text(turning ? 'STEP 2 OF 2' : 'STEP 1 OF 2',
+                      style: const TextStyle(letterSpacing: 2, color: Color(0xffffcbdf))),
+                  const Spacer(),
+                  AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+                    width: guide, height: (guide * 1.25).clamp(80.0, bounds.maxHeight * .39 + 80).toDouble(),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.all(Radius.elliptical(guide / 2, guide * .625)),
+                      border: Border.all(width: 2.5, color: _hint.startsWith('Hold')
+                        ? const Color(0xffaff0ce) : const Color(0xffffcbdf)),
+                    ),
+                  ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      if (turning && !_busy)
+                        _TurnArrow(left: left),
+                      const SizedBox(height: 6),
+                      Text(label, textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white)),
+                      const SizedBox(height: 4),
+                      Semantics(liveRegion: true, child: Text(_hint, textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xfff4dce8)))),
+                      if (_busy) const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: LinearProgressIndicator(color: Color(0xffffcbdf)),
+                      ),
+                      TextButton(onPressed: () => _reset(null), child: const Text('Restart', style: TextStyle(color: Colors.white))),
+                    ]),
+                  ),
+                ],
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TurnArrow extends StatelessWidget {
+  const _TurnArrow({required this.left});
+  final bool left;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = !MediaQuery.disableAnimationsOf(context);
+    return ExcludeSemantics(
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(left),
+        tween: Tween(begin: 0.0, end: left ? -24.0 : 24.0),
+        duration: motion ? const Duration(milliseconds: 700) : Duration.zero,
+        curve: Curves.easeOutCubic,
+        builder: (_, dx, child) => Transform.translate(offset: Offset(dx, 0), child: child),
+        child: Icon(left ? Icons.west_rounded : Icons.east_rounded, size: 42, color: const Color(0xffffcbdf)),
       ),
     );
   }
@@ -247,18 +485,36 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
 Uint8List makeSelfieJpeg(Uint8List bytes) {
   final decoded = img.decodeJpg(bytes);
   if (decoded == null) throw const FormatException('Not a camera JPEG');
+  return _safeJpeg(decoded);
+}
+
+Uint8List makePilotPhotoJpeg(Uint8List bytes) {
+  final decoded = img.decodePng(bytes);
+  if (decoded == null) {
+    throw const FormatException('Unreadable normalized gallery pixels');
+  }
+  return _safeJpeg(decoded);
+}
+
+Uint8List _safeJpeg(img.Image decoded) {
   final upright = img.bakeOrientation(decoded);
-  final larger =
-      upright.width > upright.height ? upright.width : upright.height;
+  final larger = upright.width > upright.height
+      ? upright.width
+      : upright.height;
   final image = larger <= 640
       ? upright
-      : img.copyResize(upright,
+      : img.copyResize(
+          upright,
           width: upright.width >= upright.height ? 640 : null,
           height: upright.height > upright.width ? 640 : null,
-          interpolation: img.Interpolation.average);
+          interpolation: img.Interpolation.average,
+        );
   // Use a fresh image so camera EXIF, including any location, never leaves the device.
-  final clean =
-      img.Image(width: image.width, height: image.height, numChannels: 3);
+  final clean = img.Image(
+    width: image.width,
+    height: image.height,
+    numChannels: 3,
+  );
   img.compositeImage(clean, image);
   return img.encodeJpg(clean, quality: 85);
 }
