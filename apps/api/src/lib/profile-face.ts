@@ -73,14 +73,28 @@ export async function verifyProfileFace(
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version <= 0) throw unavailable();
   checking = true;
   let pass: boolean;
+  let quality: FaceControlStats | undefined;
+  let jpeg: Uint8Array | undefined;
   try {
-    pass = await checkProfileJpeg(await readProfileJpeg(publicId, version, diagnostic), diagnostic, observeControl);
+    jpeg = await readProfileJpeg(publicId, version, diagnostic);
+    pass = await checkProfileJpeg(jpeg, diagnostic, (stats) => {
+      quality = stats;
+      observeControl?.(stats);
+    });
   } catch {
     throw unavailable();
   } finally {
+    jpeg?.fill(0);
     checking = false;
   }
   if (!pass) {
-    throw badRequest('Choose a clear, well-lit photo of yourself with only one face.', 'PROFILE_PHOTO_NO_CLEAR_FACE');
+    if (quality && quality.otherFaces > 0) {
+      throw badRequest('We found more than one face. Choose a photo with only you in it.', 'PROFILE_PHOTO_NO_CLEAR_FACE');
+    }
+    if (quality && quality.bestShortSidePixels > 0 &&
+        quality.bestShortSidePixels < Math.max(48, Math.min(quality.width, quality.height) * .20)) {
+      throw badRequest('Your face looks too small in this photo. Choose a closer head-and-shoulders photo with your full face visible.', 'PROFILE_PHOTO_NO_CLEAR_FACE');
+    }
+    throw badRequest('We couldn’t detect one clear face. Choose a front-facing photo without a heavy filter, crop or shadow across your face.', 'PROFILE_PHOTO_NO_CLEAR_FACE');
   }
 }

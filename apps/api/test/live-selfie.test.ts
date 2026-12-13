@@ -4,6 +4,15 @@ import { readFile, access } from 'node:fs/promises';
 import { createChallengeStore, splitCaptures, maxSelfieJpeg } from '../src/lib/live-selfie-challenges';
 import { compareLiveSelfie, cosine, loadSelfieModels, pose } from '../src/lib/live-selfie-models';
 
+test('capture failures are actionable and not reported as a face mismatch', async () => {
+  const { selfieCaptureError } = await import('../src/lib/live-selfie-feedback');
+  assert.equal(selfieCaptureError('profile-face').code, 'SELFIE_PROFILE_FACE');
+  assert.equal(selfieCaptureError('turn').code, 'SELFIE_TURN_RETRY');
+  assert.equal(selfieCaptureError('live').code, 'SELFIE_LIVE_RETRY');
+  assert.equal(selfieCaptureError('front-face').code, 'SELFIE_FRONT_FACE');
+  assert.equal(selfieCaptureError('turned-face').code, 'SELFIE_TURN_FACE');
+});
+
 test('one owner, one fresh challenge, one photo, one use', () => {
   let now = 5;
   const store = createChallengeStore(() => now);

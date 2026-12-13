@@ -96,11 +96,13 @@ type DetectorStage = 'jpeg-decode' | 'jpeg-dimensions' | 'model-load' | 'model-i
 
 export async function checkProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: DetectorStage) => void,
   observeControl?: (stats: FaceControlStats) => void): Promise<boolean> {
-  return Boolean(await inspectProfileJpeg(jpeg, diagnostic, observeControl));
+  const result = await inspectProfileJpeg(jpeg, diagnostic, observeControl);
+  result?.image.data.fill(0);
+  return Boolean(result);
 }
 
 export async function inspectProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: DetectorStage) => void,
-  observeControl?: (stats: FaceControlStats) => void) {
+  observeControl?: (stats: FaceControlStats) => void, uprightOnly = false) {
   diagnostic?.('jpeg-decode');
   const image = decode(jpeg, {
     useTArray: true,
@@ -121,7 +123,7 @@ export async function inspectProfileJpeg(jpeg: Uint8Array, diagnostic?: (stage: 
   // plausible upright orientations are ambiguous, not proof of one person.
   const input = new Float32Array(PLANE * 3);
   let found: { image: typeof image; rotation: number; box: FaceBox } | undefined;
-  for (const rotation of [0, 270, 90, 180] as const) {
+  for (const rotation of (uprightOnly ? [0] : [0, 270, 90, 180]) as readonly number[]) {
     const rotatedWidth = rotation === 90 || rotation === 270 ? height : width;
     const rotatedHeight = rotation === 90 || rotation === 270 ? width : height;
     if (rotation) input.fill(0);

@@ -51,6 +51,8 @@ function pixels(face: Face, size: number, coords: (x: number, y: number) => numb
   const { width, height, data } = face.image;
   const output = new Float32Array(size * size * 3);
   const mean = [151.2405, 119.595, 107.8395], scale = [63.0105, 56.457, 55.0035];
+  const at = (i: number, j: number, channel: number) =>
+    i >= 0 && i < width && j >= 0 && j < height ? data[(j * width + i) * 3 + channel]! : 0;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const [rx, ry] = coords(x, y) as [number, number];
     const [px, py] = face.rotation === 90 ? [ry, height - 1 - rx]
@@ -59,9 +61,8 @@ function pixels(face: Face, size: number, coords: (x: number, y: number) => numb
     const ix = Math.floor(px), iy = Math.floor(py);
     const fx = px - ix, fy = py - iy;
     for (let c = 0; c < 3; c++) {
-      const at = (i: number, j: number) => i >= 0 && i < width && j >= 0 && j < height ? data[(j * width + i) * 3 + c]! : 0;
-      const value = (at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy)
-        + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy;
+      const value = (at(ix, iy, c) * (1 - fx) + at(ix + 1, iy, c) * fx) * (1 - fy)
+        + (at(ix, iy + 1, c) * (1 - fx) + at(ix + 1, iy + 1, c) * fx) * fy;
       output[c * size * size + y * size + x] = spoof ? (value - mean[c]!) / scale[c]! : value;
     }
   }
@@ -93,25 +94,28 @@ export function pose(points: readonly number[]) {
 
 export type SelfieVerdict = 'match' | 'mismatch' | 'capture';
 
+export type CaptureIssue = 'profile-face' | 'front-face' | 'turned-face' | 'turn' | 'live';
+
 export async function compareLiveSelfie(profile: Uint8Array, straight: Uint8Array, turning: Uint8Array,
-  direction: -1 | 1): Promise<SelfieVerdict> {
+  direction: -1 | 1, onIssue?: (issue: CaptureIssue) => void): Promise<SelfieVerdict> {
+  const capture = (issue: CaptureIssue) => { onIssue?.(issue); return 'capture' as const; };
   const faces: Face[] = [], vectors: Float32Array[] = [];
   try {
-    for (const image of [profile, straight, turning]) {
-      const face = await inspectProfileJpeg(image);
+    for (const [image, issue] of [[profile, 'profile-face'], [straight, 'front-face'], [turning, 'turned-face']] as const) {
+      const face = await inspectProfileJpeg(image, undefined, undefined, issue !== 'profile-face');
       if (face) faces.push(face);
-      if (!face?.box.landmarks?.every(Number.isFinite)) return 'capture';
+      if (!face?.box.landmarks?.every(Number.isFinite)) return capture(issue);
     }
     const [p, a, b] = faces as [Face, Face, Face];
     const neutral = pose(a.box.landmarks!), side = pose(b.box.landmarks!);
-    if (!Number.isFinite(neutral) || !Number.isFinite(side) || Math.abs(neutral) > 0.16 || (side - neutral) * direction < 0.12) return 'capture';
+    if (!Number.isFinite(neutral) || !Number.isFinite(side) || Math.abs(neutral) > 0.16 || (side - neutral) * direction < 0.12) return capture('turn');
     const [ort, identity, spoof] = await loadSelfieModels();
     for (const f of [a, b]) {
       const { x, y, w, h } = f.box;
       const live = await run(ort, spoof, pixels(f, 128, (i, j) => [x + i * w / 127, y + j * h / 127], true), 128, 2);
       const credible = live[0]! >= 0.90 && live[1]! <= 0.10;
       live.fill(0);
-      if (!credible) return 'capture';
+      if (!credible) return capture('live');
     }
     for (const f of [p, a, b]) vectors.push(await run(ort, identity,
       pixels(f, 112, alignment(f.box.landmarks!), false), 112, 128));

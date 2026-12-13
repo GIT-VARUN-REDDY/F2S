@@ -4,8 +4,9 @@ import rateLimit from 'express-rate-limit';
 import { env } from '../config/env';
 import { asyncHandler, AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { createChallengeStore, maxSelfieJpeg, splitCaptures } from '../lib/live-selfie-challenges';
+import { selfieCaptureError } from '../lib/live-selfie-feedback';
 import { LIVE_SELFIE_REVISION, liveSelfieAvailable } from '../lib/live-selfie-policy';
-import { compareLiveSelfie } from '../lib/live-selfie-models';
+import { compareLiveSelfie, loadSelfieModels, type CaptureIssue } from '../lib/live-selfie-models';
 import { PROFILE_FACE_REVISION, ownsProfilePhotoId } from '../lib/profile-face-policy';
 import { readProfileJpeg } from '../lib/profile-face';
 import { toMe } from '../lib/serialize';
@@ -21,6 +22,7 @@ const limit = (max: number) => rateLimit({
   keyGenerator: (req) => String(req.user!._id),
 });
 const unavailable = () => new AppError(503, 'SELFIE_CHECK_UNAVAILABLE', 'The selfie check is temporarily unavailable. Try again in a moment.');
+
 
 liveSelfieRouter.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
@@ -43,6 +45,9 @@ liveSelfieRouter.post('/challenge', limit(8), asyncHandler(async (req, res) => {
   }
   const c = challenges.issue(String(account._id), photo.publicId, digest);
   if (!c) throw unavailable();
+  // Warm the comparison models during the guided turn, rather than after upload.
+  // Scope this to one authorized, rate-limited challenge; never warm photos here.
+  void loadSelfieModels().catch(() => undefined);
   res.json({ challenge: c.id, direction: c.direction, expiresAt: c.expires });
 }));
 
@@ -71,15 +76,16 @@ liveSelfieRouter.post('/submit', limit(6),
       if (!images || createHash('sha256').update(images[0]).digest('hex') !== challenge.digest) throw badRequest('Retake both camera shots.', 'SELFIE_CAPTURE_RETRY');
       working = active = true;
       let verdict;
+      let issue: CaptureIssue | undefined;
       try {
         const { uploadVersion } = await verifyImageUpload(profile.publicId, { timeout: 6500 });
         if (!uploadVersion || !Number.isSafeInteger(uploadVersion) || uploadVersion <= 0) throw Error('Unversioned asset');
         profileBytes = await readProfileJpeg(profile.publicId, uploadVersion);
-        verdict = await compareLiveSelfie(profileBytes, images[0], images[1], challenge.direction);
+        verdict = await compareLiveSelfie(profileBytes, images[0], images[1], challenge.direction, (value) => { issue = value; });
       } catch {
         throw unavailable();
       }
-      if (verdict === 'capture') throw badRequest('Use good lighting and follow the camera prompts. You can try again.', 'SELFIE_CAPTURE_RETRY');
+      if (verdict === 'capture') throw selfieCaptureError(issue);
       if (verdict === 'mismatch') throw badRequest('The selfie didn’t match your main photo. Try again or change your photo.', 'SELFIE_NOT_MATCHED');
       const user = await User.findOneAndUpdate({ _id: account._id, 'photos.0.publicId': challenge.publicId },
         { $set: { 'photos.0.selfieMatchRevision': LIVE_SELFIE_REVISION, 'photos.0.faceCheckRevision': PROFILE_FACE_REVISION } }, { new: true });
