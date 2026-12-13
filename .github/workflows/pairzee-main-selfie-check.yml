@@ -69,3 +69,5 @@ jobs:
 # Verify the profile-first regular app flow.
 
 # Respect Flutter's settings-level dependency repositories.
+
+# Verify photo preparation against the preserved API client.
