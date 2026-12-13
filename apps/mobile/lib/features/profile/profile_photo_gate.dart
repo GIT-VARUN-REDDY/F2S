@@ -27,6 +27,7 @@ class ProfilePhotoGate extends StatefulWidget {
 class _ProfilePhotoGateState extends State<ProfilePhotoGate> {
   bool _busy = false;
   String? _error;
+  String _stage = 'Choosing a photo…';
 
   Future<String?> _pick(ImageSource source) async {
     final image = await ImagePicker().pickImage(
@@ -40,8 +41,10 @@ class _ProfilePhotoGateState extends State<ProfilePhotoGate> {
   }
 
   Future<UserMe> _check(String path) async {
+    if (mounted) setState(() => _stage = 'Uploading your photo…');
     final upload = await ApiClient.uploadMedia(File(path), 'profile');
     if (upload.publicId.isEmpty) throw ApiError('The photo did not upload.');
+    if (mounted) setState(() => _stage = 'Looking for one clear face…');
     return ApiClient.repairMainProfilePhoto(upload.publicId);
   }
 
@@ -52,6 +55,7 @@ class _ProfilePhotoGateState extends State<ProfilePhotoGate> {
     setState(() {
       _busy = true;
       _error = null;
+      _stage = 'Choosing a photo…';
     });
     try {
       final chosen = await (widget.pickPhoto ?? _pick)(source);
@@ -70,7 +74,7 @@ class _ProfilePhotoGateState extends State<ProfilePhotoGate> {
       setState(() {
         _error = switch (error.code) {
           'PROFILE_PHOTO_NO_CLEAR_FACE' =>
-            'We couldn’t find one clear face. Try a well-lit photo of just you.',
+            error.message,
           'PROFILE_PHOTO_CHECK_UNAVAILABLE' =>
             'The photo check is temporarily unavailable. Try again shortly.',
           _ => 'Couldn’t update your photo. Try again.',
@@ -206,9 +210,9 @@ class _ProfilePhotoGateState extends State<ProfilePhotoGate> {
                       label: const Text('Choose a photo'),
                     ),
                     if (_busy)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: PairzeeDotLoader(label: 'Checking your photo…'),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: PairzeeDotLoader(label: _stage),
                       ),
                     const SizedBox(height: 8),
                     Wrap(

@@ -41,3 +41,5 @@ jobs:
           flutter --no-version-check build apk --debug --no-pub
           APK=build/app/outputs/flutter-apk/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee' "
+
+# Check photo progress and regular app entry point.
