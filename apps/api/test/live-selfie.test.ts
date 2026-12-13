@@ -84,11 +84,13 @@ test('HTTP challenge is account-scoped and Discover enforcement preserves existi
   const { User } = await import('../src/models/User');
   const { Pair } = await import('../src/models/Pair');
   const { createServer } = await import('node:http');
-  const { once } = await import('node:events');
   const { createHash } = await import('node:crypto');
   await mongoose.connect(uri, { dbName: `selfie_${process.pid}_${Date.now()}` });
-  const server = createServer(createApp()).listen(0, '127.0.0.1');
-  await once(server, 'listening');
+  const server = createServer(createApp());
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolve(); });
+  });
   t.after(async () => { server.close(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); });
   const origin = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}/api`;
   const entry = (id: typeof mongoose.Types.ObjectId.prototype, label: string, verified = false) => ({

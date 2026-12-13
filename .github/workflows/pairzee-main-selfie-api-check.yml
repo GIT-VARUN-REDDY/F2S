@@ -36,3 +36,5 @@ jobs:
       - run: npm run build -w @f2s/api
       - run: node --import tsx --test apps/api/test/*.test.ts
 
+
+# Requalify after updating the verification regression test.
