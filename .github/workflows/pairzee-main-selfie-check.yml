@@ -36,6 +36,27 @@ jobs:
       - run: flutter --no-version-check pub get --enforce-lockfile
       - run: flutter --no-version-check analyze --no-pub
       - run: flutter --no-version-check test --no-pub
+      - name: Prefer Google's Maven Central mirror for Kotlin artifacts
+        run: |
+          GRADLE_CACHE="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_CACHE/init.d"
+          cat > "$GRADLE_CACHE/init.d/pairzee-ci-central.gradle" <<'GRADLE'
+          def addKotlinMirror = { repos ->
+              repos.maven {
+                  name = 'GoogleCentralMirrorKotlin'
+                  url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  content { includeGroupByRegex('org[.]jetbrains([.].*)?') }
+              }
+          }
+          gradle.beforeSettings { settings ->
+              addKotlinMirror(settings.pluginManagement.repositories)
+              addKotlinMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+              addKotlinMirror(project.buildscript.repositories)
+              addKotlinMirror(project.repositories)
+          }
+          GRADLE
       - name: Compile regular Android app without publishing
         run: |
           flutter --no-version-check build apk --debug --no-pub
