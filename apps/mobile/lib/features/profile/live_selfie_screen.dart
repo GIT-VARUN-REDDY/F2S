@@ -271,8 +271,9 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
         _timeStep(epoch);
       } else {
         final camera = _camera;
-        if (camera?.value.isStreamingImages == true)
+        if (camera?.value.isStreamingImages == true) {
           await camera!.stopImageStream();
+        }
         if (!mounted || epoch != _epoch) return;
         final verified = await (widget.onSubmit ?? ApiClient.submitLiveSelfie)(
           _challenge!,
@@ -409,8 +410,9 @@ Uint8List makeSelfieJpeg(Uint8List bytes) {
 
 Uint8List makePilotPhotoJpeg(Uint8List bytes) {
   final decoded = img.decodePng(bytes);
-  if (decoded == null)
+  if (decoded == null) {
     throw const FormatException('Unreadable normalized gallery pixels');
+  }
   return _safeJpeg(decoded);
 }
 

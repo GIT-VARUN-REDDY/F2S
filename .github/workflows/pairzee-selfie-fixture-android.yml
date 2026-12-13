@@ -85,3 +85,5 @@ jobs:
 # Recheck compilation after explicit nonnullable capture types.
 
 # Live-turn camera qualification build.
+
+# Qualify the lint-clean live-turn pilot.

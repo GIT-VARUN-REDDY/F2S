@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/features/profile/live_pose_hold.dart';
+import 'package:pairzee/features/profile/live_pose_hold.dart';
 
 void main() {
   test('turn must be in the issued direction relative to the first frame', () {

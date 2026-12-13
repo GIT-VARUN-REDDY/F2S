@@ -96,8 +96,9 @@ class _StartState extends State<_Start> {
           profile,
           profileCheck: true,
         );
-        if (checked['ready'] != true)
+        if (checked['ready'] != true) {
           throw ApiError('The photo check did not finish. Please try again.');
+        }
       } finally {
         cancel.cancel();
       }
@@ -170,35 +171,40 @@ class _StartState extends State<_Start> {
     } on ApiError catch (e) {
       if (mounted) setState(() => _result = e.message);
     } on FormatException {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _result =
               'Android could not read this photo format. Try a JPG or PNG copy on your phone.',
         );
+      }
     } on PlatformException {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _result =
               'Could not open the photo picker. Check that the photo is saved on this phone.',
         );
+      }
     } on TimeoutException {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _result =
               'The test server took too long. Check your connection and try again.',
         );
+      }
     } on SocketException {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _result =
               'Could not reach the test server. Check your connection and try again.',
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _result =
               'Could not prepare this test. Try selecting the photo again.',
         );
+      }
     } finally {
       original?.fillRange(0, original.length, 0);
       photo?.fillRange(0, photo.length, 0);
