@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { encode } from 'jpeg-js';
-import { compareLiveSelfie, loadSelfieModels } from '../src/lib/live-selfie-models';
+import { compareLiveSelfie, loadSelfieModels, validatePilotProfile } from '../src/lib/live-selfie-models';
 import { inspectProfileJpeg } from '../src/lib/profile-face-detector';
 import { newFixture } from './fixture-http';
 
@@ -34,7 +34,7 @@ async function main() {
     res.setHeader('X-Robots-Tag','noindex');
     const ready=req.url==='/healthz'&&req.method==='GET';
     res.writeHead(ready?200:404).end(JSON.stringify(ready?{ready:true,mode:'preflight-only'}:{error:'Not found'}));
-  }):newFixture({token:process.env.PAIRZEE_FIXTURE_TOKEN??'',expires:Number(process.env.PAIRZEE_FIXTURE_EXPIRES_MS),compare:compareLiveSelfie});
+  }):newFixture({token:process.env.PAIRZEE_FIXTURE_TOKEN??'',expires:Number(process.env.PAIRZEE_FIXTURE_EXPIRES_MS),compare:compareLiveSelfie,validateProfile:validatePilotProfile});
   app.listen(port,'0.0.0.0');
 }
 main().catch(()=>{console.error('Fixture startup failed');process.exitCode=1;});

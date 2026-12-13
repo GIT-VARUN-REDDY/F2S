@@ -36,6 +36,7 @@ export function newFixture(opts: {
   token: string;
   expires: number;
   compare: (profile: Buffer, front: Buffer, turn: Buffer, direction: -1 | 1) => Promise<'match' | 'mismatch' | 'capture'>;
+  validateProfile: (photo: Buffer) => Promise<boolean>;
   clock?: () => number;
 }) {
   const clock = opts.clock ?? Date.now;
@@ -43,6 +44,7 @@ export function newFixture(opts: {
       opts.expires <= clock() || opts.expires > clock() + 72 * 60 * 60_000) throw Error('Missing or invalid pilot access');
   const key = h('Bearer ' + opts.token);
   const challenges = createChallengeStore(clock);
+  let baseline: {digest: string; expires: number} | undefined;
   let stamps: number[] = [], active = false, reading = false;
   function json(res: ServerResponse, status: number, value: object) {
     res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store',
@@ -51,10 +53,13 @@ export function newFixture(opts: {
   }
   const server = createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') return json(res, 200, {ok: true});
-    if (req.method !== 'POST' || (req.url !== '/challenge' && req.url !== '/submit') ||
+    if (req.method !== 'POST' || (req.url !== '/profile-check' && req.url !== '/challenge' && req.url !== '/submit') ||
         clock() >= opts.expires || !timingSafeEqual(h(req.headers.authorization ?? ''), key)) {
       req.resume();
       return json(res, 404, {error: 'Not found'});
+    }
+    if (req.url === '/profile-check' && req.headers['x-photo-consent'] !== 'fixture-profile-v2') {
+      req.resume(); return json(res, 400, {error: 'Consent required'});
     }
     const type = req.url === '/challenge' ? 'application/json' : 'application/octet-stream';
     if (req.headers['content-type'] !== type) { req.resume(); return json(res, 415, {error: 'Unexpected input'}); }
@@ -66,13 +71,26 @@ export function newFixture(opts: {
     let bytes: Buffer | undefined;
     reading = true;
     try {
-      bytes = await read(req, req.url === '/challenge' ? 512 : bodyLimit);
+      bytes = await read(req, req.url === '/challenge' ? 512 : req.url === '/profile-check' ? maxSelfieJpeg : bodyLimit);
       if (clock() >= opts.expires) throw new RequestError(404);
+      if (req.url === '/profile-check') {
+        baseline = undefined;
+        if (bytes.length < 4 || bytes[0] !== 255 || bytes[1] !== 216 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) {
+          return json(res, 400, {code:'PROFILE_DECODE_FAILED'});
+        }
+        if (!(await opts.validateProfile(bytes))) return json(res, 422, {code:'PROFILE_FACE_REQUIRED'});
+        if (clock() >= opts.expires) throw new RequestError(404);
+        baseline = {digest:h(bytes).toString('hex'), expires:Math.min(clock()+8*60_000,opts.expires)};
+        return json(res, 200, {ready:true});
+      }
       if (req.url === '/challenge') {
         let payload;
         try { payload = JSON.parse(bytes.toString('utf8')); } catch { throw new RequestError(400); }
         if (payload?.consent !== 'fixture-selfie-v1' || !/^[a-f0-9]{64}$/.test(payload?.frontDigest ?? '') ||
             !/^[a-f0-9]{64}$/.test(payload?.profileDigest ?? '')) throw new RequestError(400);
+        if (!baseline || baseline.expires <= clock() || baseline.digest !== payload.profileDigest) {
+          return json(res, 409, {code:'PROFILE_CHECK_NEEDED'});
+        }
         const c = challenges.issue('fixture', payload.profileDigest, payload.frontDigest);
         if (!c) throw new RequestError(503);
         return json(res, 200, {challenge:c.id, direction:c.direction, expiresAt:Math.min(c.expires, opts.expires)});
@@ -82,7 +100,11 @@ export function newFixture(opts: {
       const n = bytes.readUInt32BE();
       if (n < 4 || n > maxSelfieJpeg || n + 4 >= bytes.length) throw new RequestError(400);
       const photo = bytes.subarray(4,4+n);
-      const c = challenges.consume('fixture', id, h(photo).toString('hex'));
+      const digest = h(photo).toString('hex');
+      const c = challenges.consume('fixture', id, digest);
+      if (!baseline || baseline.expires <= clock() || baseline.digest !== digest) {
+        return json(res, 409, {code:'PROFILE_CHECK_NEEDED'});
+      }
       const frames = splitCaptures(bytes.subarray(4+n));
       if (!c || !frames || photo[0] !== 255 || photo[1] !== 216 || photo.at(-2) !== 255 || photo.at(-1) !== 217 ||
           photo.equals(frames[0]) || photo.equals(frames[1]) || h(frames[0]).toString('hex') !== c.digest) throw new RequestError(400);

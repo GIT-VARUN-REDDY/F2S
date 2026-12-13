@@ -91,6 +91,24 @@ export function pose(points: readonly number[]) {
   return ((points[4]! - points[0]!) * dx + (points[5]! - points[1]!) * dy) / (dx * dx + dy * dy) - 0.5;
 }
 
+// Calculate the baseline once during intake and discard it. The final
+// comparison recomputes it from the same digest-bound JPEG.
+export async function validatePilotProfile(jpeg: Uint8Array): Promise<boolean> {
+  let face;
+  try {
+    try { face = await inspectProfileJpeg(jpeg); }
+    catch (err) {
+      if (err instanceof Error && /jpeg|SOI|marker|Huffman|quantization|decode/i.test(err.message)) return false;
+      throw err;
+    }
+    if (!face?.box.landmarks?.every(Number.isFinite)) return false;
+    const [ort, identity] = await loadSelfieModels();
+    const pattern = await run(ort, identity, pixels(face, 112, alignment(face.box.landmarks), false), 112, 128);
+    try { return pattern.some(x => x !== 0); }
+    finally { pattern.fill(0); }
+  } finally { face?.image.data.fill(0); }
+}
+
 export type SelfieVerdict = 'match' | 'mismatch' | 'capture';
 
 export async function compareLiveSelfie(profile: Uint8Array, straight: Uint8Array, turning: Uint8Array,
