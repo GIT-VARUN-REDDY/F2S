@@ -82,7 +82,7 @@ android {
         testInstrumentationRunner = "app.pairzee.pairzee.NativeCallSmokeInstrumentation"
         manifestPlaceholders["pairzeeAppLabel"] = "Pairzee"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

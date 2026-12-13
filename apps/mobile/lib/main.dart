@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
+import 'core/config.dart';
 import 'core/update_service.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/calls/call_overlay.dart';
@@ -20,7 +21,7 @@ import 'theme/pairzee_theme.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
-  runApp(PairzeeApp(appState: state));
+  runApp(PairzeeApp(appState: state, checkForUpdates: !AppConfig.playBuild));
   WidgetsBinding.instance.addPostFrameCallback((_) {
     state.boot();
   });

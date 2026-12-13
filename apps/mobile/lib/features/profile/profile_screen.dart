@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/api_client.dart';
+import '../../core/config.dart';
 import '../../core/app_state.dart';
 import '../../core/media_decode.dart';
 import '../../core/models.dart';
@@ -1160,7 +1161,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                   ),
                                 ),
-                              ListTile(
+                              if (!AppConfig.playBuild)
+                                ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: Icon(
                                   Icons.system_update_rounded,

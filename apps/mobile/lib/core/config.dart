@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Build-time & persisted runtime endpoints for Pairzee Mobile.
 /// Zero backend credentials or private API keys live in this client.
 class AppConfig {
+  static const bool playBuild = bool.fromEnvironment('PAIRZEE_PLAY_BUILD');
   static const String defaultApiUrl = String.fromEnvironment(
     'API_URL',
     defaultValue: 'https://pairzee-api.onrender.com',
