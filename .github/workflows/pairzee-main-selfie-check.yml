@@ -66,3 +66,5 @@ jobs:
 # Check photo progress and regular app entry point.
 
 # Requalify after updating the verification regression test.
+
+# Verify the profile-first regular app flow.

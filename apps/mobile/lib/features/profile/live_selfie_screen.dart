@@ -52,6 +52,8 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
   Uint8List? _front;
   String? _error;
   Object? _verified;
+  String? _prepared;
+  String _starting = 'Checking your main photo…';
   CancelTokenSource? _submission;
 
   @override
@@ -85,6 +87,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     if (camera != null) unawaited(camera.dispose());
     _wipe();
     _challenge = null;
+    _prepared = null;
     if (mounted) {
       setState(() {
         _busy = false;
@@ -117,7 +120,15 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     _neutral = 0;
     _hint = 'Center your face in the frame.';
     CameraController? pending;
+    final preparation = _submission = CancelTokenSource();
     try {
+      if (widget.onStart == null) {
+        setState(() => _starting = 'Checking your main photo…');
+        final reference = await ApiClient.prepareLiveSelfie(preparation);
+        if (epoch != _epoch || !mounted) return;
+        _prepared = reference;
+      }
+      setState(() => _starting = 'Opening camera…');
       final cameras = await availableCameras();
       final front = cameras
           .where((c) => c.lensDirection == CameraLensDirection.front)
@@ -151,6 +162,8 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
         _busy = false;
       });
       _timeStep(epoch);
+    } on ApiError catch (e) {
+      if (epoch == _epoch) _reset(e.message);
     } on CameraException catch (e) {
       if (epoch == _epoch) {
         _reset(
@@ -162,6 +175,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     } catch (_) {
       if (epoch == _epoch) _reset('A working front camera is required.');
     } finally {
+      if (identical(_submission, preparation)) _submission = null;
       await pending?.dispose();
     }
   }
@@ -254,10 +268,11 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     final submission = _submission = CancelTokenSource();
     try {
       if (_step == _Step.front) {
-        final challenge = await (widget.onStart ?? ApiClient.startLiveSelfie)(
-          sha256.convert(captured).toString(),
-          submission,
-        );
+        final digest = sha256.convert(captured).toString();
+        final custom = widget.onStart;
+        final challenge = custom == null
+            ? await ApiClient.startLiveSelfie(digest, submission, reference: _prepared)
+            : await custom(digest, submission);
         if (!mounted || epoch != _epoch) return;
         _front = captured;
         _neutral = pose;
@@ -361,7 +376,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
                       verified
                         ? 'Your live selfie matched your main profile photo.'
                         : 'Pairzee compares two live camera shots only to your main profile photo. '
-                          'The shots stay private and are used only for this check. '
+                          'The shots stay private. A temporary comparison is held in memory only for this check. '
                           'The check doesn’t verify your name or age.',
                       textAlign: TextAlign.center,
                     ),
@@ -378,7 +393,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: verified ? () => Navigator.of(context).pop(_verified) : (_busy ? null : _start),
-                      child: Text(verified ? 'Done' : _busy ? 'Opening camera…' : 'Agree and open camera'),
+                      child: Text(verified ? 'Done' : _busy ? _starting : 'Agree and open camera'),
                     ),
                   ],
                 ),
