@@ -51,7 +51,7 @@ class _StartState extends State<_Start> {
       builder: (dialog) => AlertDialog(
         title: const Text('Check your test photo'),
         content: const Text(
-          'The test server checks the photo for one clear face and calculates a face pattern in memory. It does not save the photo or the pattern. The camera will open for a separate live-selfie check only if the photo passes. Use only photos you have permission to test.',
+          'The test server checks the photo for one clear face and calculates a face pattern in memory. It does not save the photo or the pattern. The camera will open for a separate live-selfie check only if the photo passes. Use an unedited camera photo. Drawings, anime, and screenshots are not acceptable profile photos.',
         ),
         actions: [
           TextButton(

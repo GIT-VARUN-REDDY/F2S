@@ -83,3 +83,5 @@ jobs:
 # Private test: only encrypted output is shared by this job.
 
 # Recheck compilation after explicit nonnullable capture types.
+
+# Live-turn camera qualification build.
