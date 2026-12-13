@@ -346,12 +346,27 @@ class ApiClient {
   }
 
   // ---- Profile & Uploads ----
-  static Future<String> prepareLiveSelfie(CancelTokenSource cancellation) async {
+  static Future<String> prepareLiveSelfie(
+    CancelTokenSource cancellation,
+  ) async {
     try {
-      final res = await _dio.post<Map<String, dynamic>>('/profile/live-selfie/prepare',
-        data: {'consent': 'live-selfie-v1'}, cancelToken: cancellation._token);
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/profile/live-selfie/prepare',
+        data: {'consent': 'live-selfie-v1'},
+        cancelToken: cancellation._token,
+      );
       final reference = res.data?['reference'];
-      if (reference is! String || !RegExp(r'^[\w-]{24}
+      if (reference is! String || !RegExp(r'^[\w-]{24}$').hasMatch(reference)) {
+        throw ApiError('The profile-photo check did not finish. Try again.');
+      }
+      return reference;
+    } catch (e) {
+      if (e is ApiError) rethrow;
+      _rethrow(e);
+    }
+  }
+
+  static Future<({String id, int direction})> startLiveSelfie(
     String frontDigest, CancelTokenSource cancellation, {String? reference}
   ) async {
     try {

@@ -54,7 +54,6 @@ jobs:
           }
           gradle.beforeProject { project ->
               addKotlinMirror(project.buildscript.repositories)
-              addKotlinMirror(project.repositories)
           }
           GRADLE
       - name: Compile regular Android app without publishing
@@ -68,3 +67,5 @@ jobs:
 # Requalify after updating the verification regression test.
 
 # Verify the profile-first regular app flow.
+
+# Respect Flutter's settings-level dependency repositories.
