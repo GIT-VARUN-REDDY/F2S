@@ -135,7 +135,7 @@ export async function compareLiveSelfie(profile: Uint8Array | Float32Array, stra
       live.fill(0);
       if (!credible) return capture('live');
     }
-    for (const f of [p, a, b]) vectors.push(await run(ort, identity,
+    for (const f of faces) vectors.push(await run(ort, identity,
       pixels(f, 112, alignment(f.box.landmarks!), false), 112, 128));
     // Pilot thresholds, not deployment-grade operating points; calibrate on consented devices.
     return cosine(vectors[0]!, vectors[1]!) >= 0.49 && cosine(vectors[0]!, vectors[2]!) >= 0.42 &&
