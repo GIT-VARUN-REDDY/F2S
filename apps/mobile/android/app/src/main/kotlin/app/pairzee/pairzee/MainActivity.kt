@@ -22,6 +22,7 @@ import java.io.File
 import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
+    private var selfiePose: SelfiePoseChannel? = null
     private val channelName = "app.pairzee/security"
     private var pipCallId: Int? = null
     private val appUpdates by lazy { PairzeeUpdateDownload(applicationContext) }
@@ -30,6 +31,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ActiveCallHost.bind(this, flutterEngine)
+        selfiePose = SelfiePoseChannel(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "inspectIntegrity" -> {
@@ -283,6 +285,8 @@ class MainActivity : FlutterActivity() {
         !ActiveCallHost.retain(flutterEngine)
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        selfiePose?.close()
+        selfiePose = null
         ActiveCallHost.unbind(this, flutterEngine)
         // Clear the old activity's handlers when reusing its Flutter engine.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler(null)

@@ -1,7 +1,7 @@
 name: Pairzee Photo Pilot private Android build
 on:
   push:
-    branches: ['dot/pairzee-selfie-photo-first-android']
+    branches: ['dot/pairzee-selfie-live-turn-android']
     paths: ['.github/workflows/pairzee-selfie-fixture-android.yml']
 permissions:
   contents: read

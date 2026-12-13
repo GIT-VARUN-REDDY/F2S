@@ -46,11 +46,25 @@ class _StartState extends State<_Start> {
       setState(() => _result = 'Enter the private test code first.');
       return;
     }
-    final agreed = await showDialog<bool>(context: context, builder: (dialog) =>
-      AlertDialog(title: const Text('Check your test photo'),
-        content: const Text('The test server checks the photo for one clear face and calculates a face pattern in memory. It does not save the photo or the pattern. The camera will open for a separate live-selfie check only if the photo passes. Use only photos you have permission to test.'),
-        actions: [TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Agree and choose photo'))]));
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Check your test photo'),
+        content: const Text(
+          'The test server checks the photo for one clear face and calculates a face pattern in memory. It does not save the photo or the pattern. The camera will open for a separate live-selfie check only if the photo passes. Use only photos you have permission to test.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Agree and choose photo'),
+          ),
+        ],
+      ),
+    );
     if (agreed != true || !mounted || _working) return;
     setState(() {
       _working = true;
@@ -75,8 +89,15 @@ class _StartState extends State<_Start> {
       setState(() => _result = 'Checking for one clear face…');
       final cancel = CancelTokenSource();
       try {
-        final checked = await _post('profile-check', token, cancel, profile, profileCheck: true);
-        if (checked['ready'] != true) throw ApiError('The photo check did not finish. Please try again.');
+        final checked = await _post(
+          'profile-check',
+          token,
+          cancel,
+          profile,
+          profileCheck: true,
+        );
+        if (checked['ready'] != true)
+          throw ApiError('The photo check did not finish. Please try again.');
       } finally {
         cancel.cancel();
       }
@@ -129,10 +150,11 @@ class _StartState extends State<_Start> {
                   challenge: id,
                 );
                 return switch (response['verdict']) {
-                  'match' => 'Photo matched.',
+                  'match' =>
+                    'Face matched in this test. A real profile photo is still required.',
                   'mismatch' => 'Photo did not match.',
                   'capture' =>
-                    'Capture was inconclusive. Try again in good light.',
+                    'The camera steps finished, but the server couldn’t confirm the live capture. No photo was verified.',
                   _ => throw ApiError(
                     'The test server did not return a result.',
                   ),
@@ -148,15 +170,35 @@ class _StartState extends State<_Start> {
     } on ApiError catch (e) {
       if (mounted) setState(() => _result = e.message);
     } on FormatException {
-      if (mounted) setState(() => _result = 'Android could not read this photo format. Try a JPG or PNG copy on your phone.');
+      if (mounted)
+        setState(
+          () => _result =
+              'Android could not read this photo format. Try a JPG or PNG copy on your phone.',
+        );
     } on PlatformException {
-      if (mounted) setState(() => _result = 'Could not open the photo picker. Check that the photo is saved on this phone.');
+      if (mounted)
+        setState(
+          () => _result =
+              'Could not open the photo picker. Check that the photo is saved on this phone.',
+        );
     } on TimeoutException {
-      if (mounted) setState(() => _result = 'The test server took too long. Check your connection and try again.');
+      if (mounted)
+        setState(
+          () => _result =
+              'The test server took too long. Check your connection and try again.',
+        );
     } on SocketException {
-      if (mounted) setState(() => _result = 'Could not reach the test server. Check your connection and try again.');
+      if (mounted)
+        setState(
+          () => _result =
+              'Could not reach the test server. Check your connection and try again.',
+        );
     } catch (_) {
-      if (mounted) setState(() => _result = 'Could not prepare this test. Try selecting the photo again.');
+      if (mounted)
+        setState(
+          () => _result =
+              'Could not prepare this test. Try selecting the photo again.',
+        );
     } finally {
       original?.fillRange(0, original.length, 0);
       photo?.fillRange(0, photo.length, 0);
@@ -226,7 +268,9 @@ Future<Map<String, dynamic>> _post(
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     req.headers.set(
       HttpHeaders.contentTypeHeader,
-      challenge == null && !profileCheck ? 'application/json' : 'application/octet-stream',
+      challenge == null && !profileCheck
+          ? 'application/json'
+          : 'application/octet-stream',
     );
     if (challenge != null) req.headers.set('x-selfie-challenge', challenge);
     if (profileCheck) req.headers.set('x-photo-consent', 'fixture-profile-v2');
@@ -234,16 +278,17 @@ Future<Map<String, dynamic>> _post(
     req.add(bytes);
     final response = await req.close().timeout(const Duration(seconds: 38));
     if (response.statusCode != 200) {
-      throw ApiError(
-        switch (response.statusCode) {
-          404 => 'Check the test code or ask for a fresh one.',
-          409 => 'The photo check expired. Choose the photo again.',
-          422 when profileCheck => 'No single clear face was found. Choose a front-facing photo with only you in it.',
-          400 when profileCheck => 'The server could not read the prepared photo. Try a different file.',
-          429 => 'Too many quick attempts. Wait a few minutes and try again.',
-          _ => 'The test service could not complete the check. Try again shortly.',
-        },
-      );
+      throw ApiError(switch (response.statusCode) {
+        404 => 'Check the test code or ask for a fresh one.',
+        409 => 'The photo check expired. Choose the photo again.',
+        422 when profileCheck =>
+          'No single clear face was found. Choose a front-facing photo with only you in it.',
+        400 when profileCheck =>
+          'The server could not read the prepared photo. Try a different file.',
+        429 => 'Too many quick attempts. Wait a few minutes and try again.',
+        _ =>
+          'The test service could not complete the check. Try again shortly.',
+      });
     }
     final body = BytesBuilder(copy: false);
     await for (final chunk in response.timeout(const Duration(seconds: 8))) {
@@ -268,10 +313,14 @@ Future<Uint8List> _normalizeGalleryPhoto(Uint8List bytes) async {
     if (descriptor.width < 48 || descriptor.height < 48) {
       throw ApiError('This photo is too small. Choose a larger photo.');
     }
-    final longest = descriptor.width > descriptor.height ? descriptor.width : descriptor.height;
+    final longest = descriptor.width > descriptor.height
+        ? descriptor.width
+        : descriptor.height;
     final scale = longest > 640 ? 640 / longest : 1.0;
-    codec = await descriptor.instantiateCodec(targetWidth: (descriptor.width * scale).round(),
-        targetHeight: (descriptor.height * scale).round());
+    codec = await descriptor.instantiateCodec(
+      targetWidth: (descriptor.width * scale).round(),
+      targetHeight: (descriptor.height * scale).round(),
+    );
     image = (await codec.getNextFrame()).image;
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     if (data == null) throw const FormatException();
