@@ -104,6 +104,26 @@ jobs:
               print(f'Native 16 KB alignment failures: {bad}')
               assert not bad, 'One or more native libraries lack 16 KB ELF alignment'
           PY
+      - name: Validate AAB manifest and generated APK alignment
+        run: |
+          bt="$RUNNER_TEMP/bundletool.jar"
+          curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$bt"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bt" | sha256sum -c
+          aab=build/app/outputs/bundle/release/app-release.aab
+          java -jar "$bt" validate --bundle="$aab"
+          java -jar "$bt" dump manifest --bundle="$aab" --module=base > "$RUNNER_TEMP/play-manifest.xml"
+          java -jar "$bt" dump config --bundle="$aab" > "$RUNNER_TEMP/play-config.txt"
+          grep -F PAGE_ALIGNMENT_16K "$RUNNER_TEMP/play-config.txt"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as XML
+          manifest=XML.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'play-manifest.xml')).getroot()
+          android='{http://schemas.android.com/apk/res/android}'
+          assert manifest.get('package') == 'app.pairzee.pairzee'
+          assert manifest.get(android+'versionCode') == '21'
+          assert manifest.get(android+'versionName') == '1.0.11'
+          assert manifest.find('uses-sdk').get(android+'targetSdkVersion') == '36'
+          assert all(el.get(android+'name') != 'android.permission.REQUEST_INSTALL_PACKAGES' for el in manifest.findall('uses-permission'))
+          PY
       - name: Encrypt the intermediate for local production signing
         run: |
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'PAIRZEE_CERT'
