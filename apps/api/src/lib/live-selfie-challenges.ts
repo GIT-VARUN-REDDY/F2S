@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 
 const validMs = 120_000;
 const maximumPending = 250;
-type Challenge = { id: string; publicId: string; direction: -1 | 1; digest: string; expires: number };
+type Challenge = { id: string; publicId: string; direction: -1 | 1; digest: string; expires: number; reference?: string };
 
 export function createChallengeStore(clock = Date.now) {
   const pending = new Map<string, Challenge & { timer: NodeJS.Timeout }>();
@@ -12,12 +12,12 @@ export function createChallengeStore(clock = Date.now) {
     pending.delete(key);
   };
   return {
-    issue(owner: string, publicId: string, digest: string) {
+    issue(owner: string, publicId: string, digest: string, reference?: string) {
       const now = clock();
       for (const [key, value] of pending) if (value.expires <= now) remove(key);
       if (pending.size >= maximumPending && !pending.has(owner)) return;
       const value: Challenge = { id: randomBytes(18).toString('base64url'), publicId,
-        direction: randomInt(2) === 0 ? -1 : 1, digest, expires: now + validMs };
+        direction: randomInt(2) === 0 ? -1 : 1, digest, reference, expires: now + validMs };
       remove(owner);
       const timer = setTimeout(() => remove(owner), validMs);
       timer.unref();

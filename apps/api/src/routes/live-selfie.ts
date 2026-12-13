@@ -6,7 +6,8 @@ import { asyncHandler, AppError, badRequest, conflict, forbidden, notFound } fro
 import { createChallengeStore, maxSelfieJpeg, splitCaptures } from '../lib/live-selfie-challenges';
 import { selfieCaptureError } from '../lib/live-selfie-feedback';
 import { LIVE_SELFIE_REVISION, liveSelfieAvailable } from '../lib/live-selfie-policy';
-import { compareLiveSelfie, loadSelfieModels, type CaptureIssue } from '../lib/live-selfie-models';
+import { createSelfieReferenceStore } from '../lib/live-selfie-reference-store';
+import { compareLiveSelfie, loadSelfieModels, prepareSelfieReference, type CaptureIssue } from '../lib/live-selfie-models';
 import { PROFILE_FACE_REVISION, ownsProfilePhotoId } from '../lib/profile-face-policy';
 import { readProfileJpeg } from '../lib/profile-face';
 import { toMe } from '../lib/serialize';
@@ -16,6 +17,7 @@ import { User } from '../models/User';
 
 export const liveSelfieRouter = Router();
 const challenges = createChallengeStore();
+const references = createSelfieReferenceStore();
 let active = false;
 const limit = (max: number) => rateLimit({
   windowMs: 10 * 60_000, limit: max, standardHeaders: 'draft-7', legacyHeaders: false,
@@ -33,6 +35,39 @@ liveSelfieRouter.use((req, res, next) => {
   next();
 });
 
+liveSelfieRouter.post('/prepare', limit(6), asyncHandler(async (req, res) => {
+  const account = req.user!, photo = account.photos[0];
+  const owner = String(account._id);
+  if (!account.onboarded || !photo || !ownsProfilePhotoId(photo.publicId, owner)) {
+    throw forbidden('Add your main profile photo before verifying it.', 'ADD_PROFILE_PHOTO');
+  }
+  if (req.body?.consent !== 'live-selfie-v1') throw badRequest('Agree to the selfie check first.', 'SELFIE_CONSENT_REQUIRED');
+  if (active) throw unavailable();
+  active = true;
+  let jpeg: Uint8Array | undefined;
+  let vector: Float32Array | undefined;
+  try {
+    try {
+      const { uploadVersion } = await verifyImageUpload(photo.publicId, { timeout: 6500 });
+      if (!uploadVersion || !Number.isSafeInteger(uploadVersion) || uploadVersion <= 0) throw Error('Unversioned asset');
+      jpeg = await readProfileJpeg(photo.publicId, uploadVersion);
+      vector = await prepareSelfieReference(jpeg);
+    } catch {
+      throw unavailable();
+    }
+    if (!vector) throw selfieCaptureError('profile-face');
+    if (req.aborted || res.destroyed) return;
+    const reference = references.put(owner, photo.publicId, vector);
+    if (!reference) throw unavailable();
+    vector = undefined; // store owns the buffer now; it wipes on replacement/expiry.
+    res.json({ reference });
+  } finally {
+    jpeg?.fill(0);
+    vector?.fill(0);
+    active = false;
+  }
+}));
+
 liveSelfieRouter.post('/challenge', limit(8), asyncHandler(async (req, res) => {
   const account = req.user!, photo = account.photos[0];
   if (!account.onboarded || !photo || !ownsProfilePhotoId(photo.publicId, String(account._id))) {
@@ -43,7 +78,12 @@ liveSelfieRouter.post('/challenge', limit(8), asyncHandler(async (req, res) => {
   if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest)) {
     throw badRequest('Retake the first camera shot.', 'SELFIE_CAPTURE_RETRY');
   }
-  const c = challenges.issue(String(account._id), photo.publicId, digest);
+  const reference = req.body?.reference;
+  if (reference !== undefined && (typeof reference !== 'string' ||
+      !references.has(String(account._id), reference, photo.publicId))) {
+    throw badRequest('The profile-photo check expired. Start a new selfie check.', 'SELFIE_SESSION_EXPIRED');
+  }
+  const c = challenges.issue(String(account._id), photo.publicId, digest, reference);
   if (!c) throw unavailable();
   // Warm the comparison models during the guided turn, rather than after upload.
   // Scope this to one authorized, rate-limited challenge; never warm photos here.
@@ -64,6 +104,7 @@ liveSelfieRouter.post('/submit', limit(6),
     const account = req.user!, profile = account.photos[0];
     const body = Buffer.isBuffer(req.body) ? req.body : undefined;
     let profileBytes: Uint8Array | undefined;
+    let prepared: Float32Array | undefined;
     let working = false;
     try {
       const id = req.get('x-selfie-challenge') ?? '';
@@ -74,14 +115,20 @@ liveSelfieRouter.post('/submit', limit(6),
       if (!challenge) throw badRequest('Start a new selfie check.', 'SELFIE_SESSION_EXPIRED');
       const images = body && splitCaptures(body);
       if (!images || createHash('sha256').update(images[0]).digest('hex') !== challenge.digest) throw badRequest('Retake both camera shots.', 'SELFIE_CAPTURE_RETRY');
+      if (challenge.reference) {
+        prepared = references.consume(String(account._id), challenge.reference, profile.publicId);
+        if (!prepared) throw badRequest('The profile-photo check expired. Start a new selfie check.', 'SELFIE_SESSION_EXPIRED');
+      }
       working = active = true;
       let verdict;
       let issue: CaptureIssue | undefined;
       try {
-        const { uploadVersion } = await verifyImageUpload(profile.publicId, { timeout: 6500 });
-        if (!uploadVersion || !Number.isSafeInteger(uploadVersion) || uploadVersion <= 0) throw Error('Unversioned asset');
-        profileBytes = await readProfileJpeg(profile.publicId, uploadVersion);
-        verdict = await compareLiveSelfie(profileBytes, images[0], images[1], challenge.direction, (value) => { issue = value; });
+        if (!prepared) {
+          const { uploadVersion } = await verifyImageUpload(profile.publicId, { timeout: 6500 });
+          if (!uploadVersion || !Number.isSafeInteger(uploadVersion) || uploadVersion <= 0) throw Error('Unversioned asset');
+          profileBytes = await readProfileJpeg(profile.publicId, uploadVersion);
+        }
+        verdict = await compareLiveSelfie(prepared ?? profileBytes!, images[0], images[1], challenge.direction, (value) => { issue = value; });
       } catch {
         throw unavailable();
       }
@@ -94,6 +141,7 @@ liveSelfieRouter.post('/submit', limit(6),
     } finally {
       body?.fill(0);
       profileBytes?.fill(0);
+      prepared?.fill(0);
       if (working) active = false;
     }
   }),

@@ -38,3 +38,5 @@ jobs:
 
 
 # Requalify after updating the verification regression test.
+
+# Test bounded in-memory preparation for the regular client.

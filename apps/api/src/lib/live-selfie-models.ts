@@ -92,21 +92,39 @@ export function pose(points: readonly number[]) {
   return ((points[4]! - points[0]!) * dx + (points[5]! - points[1]!) * dy) / (dx * dx + dy * dy) - 0.5;
 }
 
+export async function prepareSelfieReference(jpeg: Uint8Array): Promise<Float32Array | undefined> {
+  const face = await inspectProfileJpeg(jpeg);
+  try {
+    const landmarks = face?.box.landmarks;
+    if (!face || !landmarks?.every(Number.isFinite)) return;
+    const [ort, identity] = await loadSelfieModels();
+    const vector = await run(ort, identity, pixels(face, 112, alignment(landmarks), false), 112, 128);
+    if (vector.some((value) => value !== 0)) return vector;
+    vector.fill(0);
+  } finally {
+    face?.image.data.fill(0);
+  }
+}
+
 export type SelfieVerdict = 'match' | 'mismatch' | 'capture';
 
 export type CaptureIssue = 'profile-face' | 'front-face' | 'turned-face' | 'turn' | 'live';
 
-export async function compareLiveSelfie(profile: Uint8Array, straight: Uint8Array, turning: Uint8Array,
+export async function compareLiveSelfie(profile: Uint8Array | Float32Array, straight: Uint8Array, turning: Uint8Array,
   direction: -1 | 1, onIssue?: (issue: CaptureIssue) => void): Promise<SelfieVerdict> {
   const capture = (issue: CaptureIssue) => { onIssue?.(issue); return 'capture' as const; };
   const faces: Face[] = [], vectors: Float32Array[] = [];
   try {
-    for (const [image, issue] of [[profile, 'profile-face'], [straight, 'front-face'], [turning, 'turned-face']] as const) {
+    const prepared = profile instanceof Float32Array;
+    if (prepared) vectors.push(profile);
+    const inputs: Array<readonly [Uint8Array, CaptureIssue]> = [[straight, 'front-face'], [turning, 'turned-face']];
+    if (!prepared) inputs.unshift([profile, 'profile-face']);
+    for (const [image, issue] of inputs) {
       const face = await inspectProfileJpeg(image, undefined, undefined, issue !== 'profile-face');
       if (face) faces.push(face);
       if (!face?.box.landmarks?.every(Number.isFinite)) return capture(issue);
     }
-    const [p, a, b] = faces as [Face, Face, Face];
+    const a = faces[prepared ? 0 : 1]!, b = faces[prepared ? 1 : 2]!;
     const neutral = pose(a.box.landmarks!), side = pose(b.box.landmarks!);
     if (!Number.isFinite(neutral) || !Number.isFinite(side) || Math.abs(neutral) > 0.16 || (side - neutral) * direction < 0.12) return capture('turn');
     const [ort, identity, spoof] = await loadSelfieModels();
