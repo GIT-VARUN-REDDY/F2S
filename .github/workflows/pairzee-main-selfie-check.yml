@@ -43,3 +43,5 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee' "
 
 # Check photo progress and regular app entry point.
+
+# Requalify after updating the verification regression test.

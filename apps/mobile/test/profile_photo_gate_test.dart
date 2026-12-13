@@ -51,7 +51,7 @@ void main() {
       pickPhoto: (_) async => 'test-placeholder',
       checkPhoto: (_) async {
         if (++calls == 1) {
-          throw ApiError('Rejected', code: 'PROFILE_PHOTO_NO_CLEAR_FACE');
+          throw ApiError('We found more than one face. Choose a photo with only you in it.', code: 'PROFILE_PHOTO_NO_CLEAR_FACE');
         }
         return account(requiredPhoto: false);
       },
@@ -60,7 +60,7 @@ void main() {
     await tester.ensureVisible(pick);
     await tester.tap(pick);
     await tester.pumpAndSettle();
-    expect(find.textContaining('one clear face.'), findsOneWidget);
+    expect(find.textContaining('more than one face.'), findsOneWidget);
     expect(app.user?.profilePhotoRequired, isTrue);
     await tester.ensureVisible(pick);
     await tester.tap(pick);
