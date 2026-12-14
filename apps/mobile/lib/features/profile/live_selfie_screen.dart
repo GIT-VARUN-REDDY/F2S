@@ -416,6 +416,45 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     }
     final turning = _step == _Step.turning;
     final left = _direction == 1;
+    if (_busy && turning) {
+      return Scaffold(
+        body: SelfieStageSurface(
+          child: SafeArea(
+            child: LayoutBuilder(builder: (context, viewport) => SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: (viewport.maxHeight - 48).clamp(0.0, double.infinity).toDouble()),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const SelfieStageArt(icon: Icons.verified_user_outlined, working: true),
+                  const SizedBox(height: 30),
+                  const Text('CAPTURE COMPLETE', style: TextStyle(letterSpacing: 2.4, color: Color(0xfff5c4df))),
+                  const SizedBox(height: 10),
+                  Text('Checking your selfie', textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 12),
+                  AnimatedSwitcher(
+                    duration: selfieMotionDuration(context),
+                    child: Semantics(
+                      key: ValueKey(_hint),
+                      liveRegion: true,
+                      child: Text(_hint, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xfff7dce9))),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text('You can lower your phone now.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xffe0bcd3))),
+                  const SizedBox(height: 24),
+                  TextButton(
+                    onPressed: () => _reset('Check cancelled. Start again when ready.'),
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
+                    child: const Text('Cancel check'),
+                  ),
+                ]),
+              ),
+            )),
+          ),
+        ),
+      );
+    }
     final label = _busy
         ? (turning ? 'Checking your selfie' : 'First frame captured')
         : (turning ? (left ? 'Slowly turn left' : 'Slowly turn right') : 'Look straight ahead');
@@ -483,6 +522,77 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
             }),
           ),
         ],
+      ),
+    );
+  }
+}
+
+Duration selfieMotionDuration(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 340);
+
+class SelfieStageSurface extends StatelessWidget {
+  const SelfieStageSurface({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: RadialGradient(
+        center: Alignment(-.65, -.7),
+        radius: 1.4,
+        colors: [Color(0xff532f57), Color(0xff2f1d3a), Color(0xff190f23)],
+      ),
+    ),
+    child: SizedBox.expand(child: child),
+  );
+}
+
+// Native vector artwork stays crisp without loading a bitmap or exposing a photo.
+class SelfieStageArt extends StatelessWidget {
+  const SelfieStageArt({super.key, required this.icon, this.working = false});
+  final IconData icon;
+  final bool working;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: .9, end: 1),
+          curve: Curves.easeOutCubic,
+          duration: selfieMotionDuration(context),
+          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+          child: SizedBox.square(
+            dimension: 132,
+            child: Stack(alignment: Alignment.center, children: [
+              Container(
+                width: 112,
+                height: 112,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [Color(0xfff7bad8), Color(0xffa96da8), Color(0xff734987)],
+                  ),
+                  boxShadow: [BoxShadow(color: Color(0x66994d95), blurRadius: 26)],
+                ),
+                child: Icon(icon, size: 48, color: const Color(0xff321733)),
+              ),
+              if (working && !reduceMotion)
+                const SizedBox.square(
+                  dimension: 132,
+                  child: CircularProgressIndicator(
+                    color: Color(0xffffd4e9),
+                    backgroundColor: Color(0x40ffd4e9),
+                    strokeWidth: 2,
+                  ),
+                ),
+            ]),
+          ),
+        ),
       ),
     );
   }
