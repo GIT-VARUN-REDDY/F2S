@@ -33,6 +33,7 @@ class _Start extends StatefulWidget {
 class _StartState extends State<_Start> {
   final _code = TextEditingController();
   bool _working = false;
+  String? _photoStage;
   static const _matchedKey = 'selfie-test.matched';
   static const _matchedText = 'Face matched in this test. Your Pairzee account was not changed.';
   bool _matched = false;
@@ -42,6 +43,7 @@ class _StartState extends State<_Start> {
   void initState() {
     super.initState();
     unawaited(_loadResult());
+    unawaited(_warmTestServer());
   }
 
   Future<void> _loadResult() async {
@@ -126,11 +128,13 @@ class _StartState extends State<_Start> {
       if (await picked.length() > 24 * 1024 * 1024) {
         throw ApiError('That file is over 24 MB. Choose a smaller copy.');
       }
+      setState(() => _photoStage = 'Preparing your photo');
       final bytes = await picked.readAsBytes();
       original = bytes;
-      final profile = await _normalizeGalleryPhoto(bytes);
+      final profile = await _normalizeGalleryPhoto(bytes).timeout(const Duration(seconds: 12));
+      photo = profile;
       if (!mounted) return;
-      setState(() => _result = 'Checking for one clear face…');
+      setState(() => _photoStage = 'Checking for one clear face');
       final cancel = CancelTokenSource();
       try {
         final checked = await _post(
@@ -139,18 +143,27 @@ class _StartState extends State<_Start> {
           cancel,
           profile,
           profileCheck: true,
-        );
+        ).timeout(const Duration(seconds: 45));
         if (checked['ready'] != true) {
           throw ApiError('The photo check did not finish. Please try again.');
         }
       } finally {
         cancel.cancel();
       }
-      photo = profile;
       if (!mounted) return;
+      setState(() => _photoStage = null);
       final result = await Navigator.of(context).push<String>(
-        MaterialPageRoute<String>(
-          builder: (_) => LiveSelfieScreen(
+        PageRouteBuilder<String>(
+          transitionDuration: selfieMotionDuration(context),
+          reverseTransitionDuration: selfieMotionDuration(context),
+          transitionsBuilder: (context, animation, secondary, child) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: animation.drive(Tween(begin: const Offset(0, .05), end: Offset.zero).chain(CurveTween(curve: Curves.easeOutCubic))),
+              child: child,
+            ),
+          ),
+          pageBuilder: (_, animation, secondary) => LiveSelfieScreen(
             onStart: (digest, cancel) async {
               final response = await _post(
                 'challenge',
@@ -271,46 +284,102 @@ class _StartState extends State<_Start> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Pairzee Selfie Test 2')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          const Text(
-            'Private Android test. It does not sign you into Pairzee or change any profile. Choose a photo you have permission to test.',
-          ),
-          const SizedBox(height: 16),
-          if (_matched) ...[
-            const Icon(Icons.verified_rounded, size: 60),
-            const SizedBox(height: 12),
-            const Text('Test completed', textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            const Text(_matchedText, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: _working ? null : _testAgain, child: const Text('Run another test')),
-          ] else ...[
-          TextField(
-            controller: _code,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(labelText: 'Private test code'),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _working ? null : _begin,
-            child: const Text('Choose test photo'),
-          ),
-          if (_result case final result?) ...[
-            const SizedBox(height: 16),
-            Text(result),
-          ],
-          ],
-        ],
+  Widget build(BuildContext context) {
+    final processing = _working ? _photoStage : null;
+    final headline = _matched ? 'Test completed' : processing ?? 'Verify your photo';
+    return Theme(
+      data: ThemeData.dark(useMaterial3: true).copyWith(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xffe9a4ce), brightness: Brightness.dark,
+        ),
       ),
-    ),
-  );
+      child: Scaffold(
+        body: SelfieStageSurface(
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const Text('P A I R Z E E   /   P R I V A T E   T E S T', textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xffefb4d3), fontWeight: FontWeight.w700, fontSize: 11)),
+                    const SizedBox(height: 28),
+                    AnimatedSwitcher(
+                      duration: selfieMotionDuration(context),
+                      child: SelfieStageArt(
+                        key: ValueKey((_matched, processing != null)),
+                        icon: _matched ? Icons.verified_rounded : Icons.face_retouching_natural_rounded,
+                        working: processing != null,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    AnimatedSwitcher(
+                      duration: selfieMotionDuration(context),
+                      child: Text(headline, key: ValueKey(headline), textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white)),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _matched ? _matchedText
+                        : processing != null ? 'Keep this screen open. Next: a guided selfie.'
+                        : 'A clear photo, then a guided selfie. This private test won’t change your Pairzee account.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xffefd5e4), fontSize: 15, height: 1.45),
+                    ),
+                    const SizedBox(height: 24),
+                    if (_matched) OutlinedButton(
+                      onPressed: _working ? null : _testAgain,
+                      child: const Text('Run another test'),
+                    ) else if (processing == null) ...[
+                      TextField(
+                        controller: _code,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: const InputDecoration(
+                          filled: true, fillColor: Color(0xff422943),
+                          prefixIcon: Icon(Icons.key_rounded),
+                          labelText: 'Private test code',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(18)), borderSide: BorderSide.none),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: _working ? null : _begin,
+                        icon: const Icon(Icons.add_a_photo_outlined),
+                        label: const Text('Choose test photo'),
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+                      ),
+                      if (_result case final result?) ...[
+                        const SizedBox(height: 16),
+                        Semantics(liveRegion: true, child: Text(result,
+                          textAlign: TextAlign.center, style: const TextStyle(color: Color(0xfffbd0e7)))),
+                      ],
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _warmTestServer() async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  try {
+    final request = await client.getUrl(Uri.https(_host, '/healthz'));
+    request.followRedirects = false;
+    final response = await request.close().timeout(const Duration(seconds: 45));
+    await response.drain<void>().timeout(const Duration(seconds: 5));
+  } catch (_) {
+    // Warming does not block consent, gallery interaction or the actual check.
+  } finally {
+    client.close(force: true);
+  }
 }
 
 Future<Map<String, dynamic>> _post(
