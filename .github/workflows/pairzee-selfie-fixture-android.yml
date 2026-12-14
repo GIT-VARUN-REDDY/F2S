@@ -2,7 +2,7 @@ name: Pairzee private updated selfie test
 on:
   push:
     branches: ['dot/pairzee-selfie-device-dec14']
-    paths: ['.github/workflows/pairzee-selfie-fixture-android.yml']
+    paths: ['.github/workflows/pairzee-selfie-fixture-android.yml', 'apps/mobile/**']
 permissions:
   contents: read
 jobs:
@@ -113,3 +113,5 @@ jobs:
 # Verify isolated request cancellation with the updated camera.
 
 # Package the comparison timeout fix for physical Android testing.
+
+# Qualify reopening the test after a confirmed match.
