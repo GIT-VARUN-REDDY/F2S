@@ -82,9 +82,10 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     ++_epoch;
     _deadline?.cancel();
     _submission?.cancel();
+    _analyzing = false;
     final camera = _camera;
     _camera = null;
-    if (camera != null) unawaited(camera.dispose());
+    if (camera != null) unawaited(camera.dispose().catchError((Object _) {}));
     _wipe();
     _challenge = null;
     _prepared = null;
@@ -104,7 +105,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     _deadline?.cancel();
     _submission?.cancel();
     final camera = _camera;
-    if (camera != null) unawaited(camera.dispose());
+    if (camera != null) unawaited(camera.dispose().catchError((Object _) {}));
     _wipe();
     super.dispose();
   }
@@ -235,9 +236,16 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
         _busy = true;
         _hint = _step == _Step.front
             ? 'First frame captured.'
-            : 'Turn detected. Comparing photos…';
+            : 'Turn detected. Preparing the final frame…';
       });
-      capture = await _pose.invokeMethod<Uint8List>('jpeg', args);
+      var frameTimedOut = false;
+      capture = await _pose.invokeMethod<Uint8List>('jpeg', args).then((value) {
+        if (frameTimedOut && value != null) value.fillRange(0, value.length, 0);
+        return value;
+      }).timeout(const Duration(seconds: 8), onTimeout: () {
+        frameTimedOut = true;
+        throw ApiError('The camera couldn’t save the frame in time. Restart and try again.');
+      });
       if (!mounted || epoch != _epoch) return;
       if (capture == null || capture.isEmpty) {
         _reset('Couldn’t capture the camera frame. Try again.');
@@ -260,7 +268,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     } finally {
       capture?.fillRange(0, capture.length, 0);
       pixels?.fillRange(0, pixels.length, 0);
-      _analyzing = false;
+      if (epoch == _epoch) _analyzing = false;
     }
   }
 
@@ -287,19 +295,22 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
         _timeStep(epoch);
       } else {
         final camera = _camera;
-        if (camera?.value.isStreamingImages == true) {
-          await camera!.stopImageStream();
-        }
+        // The accepted frames are already copied. CameraX teardown must not
+        // block submission; _busy prevents new frames from being analyzed.
         if (!mounted || epoch != _epoch) return;
+        _showHint('Turn detected. Comparing photos…');
         final verified = await (widget.onSubmit ?? ApiClient.submitLiveSelfie)(
           _challenge!,
           _front!,
           captured,
           submission,
-        );
+        ).timeout(const Duration(seconds: 45), onTimeout: () {
+          submission.cancel();
+          throw ApiError('The photo comparison timed out. Check your connection and restart.');
+        });
         if (mounted && epoch == _epoch) {
           _camera = null;
-          if (camera != null) unawaited(camera.dispose());
+          if (camera != null) unawaited(camera.dispose().catchError((Object _) {}));
           _wipe();
           setState(() {
             _verified = verified;
