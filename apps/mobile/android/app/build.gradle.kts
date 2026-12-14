@@ -9,6 +9,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val selfiePilot = providers.environmentVariable("PAIRZEE_SELFIE_PILOT").orNull == "1"
 val pushQa = providers.environmentVariable("PAIRZEE_PUSH_QA").orNull == "1"
 val keystoreProps = Properties()
 val keystorePropsFile = File(System.getProperty("user.home"), ".pairzee-keystore/key.properties")
@@ -102,7 +103,10 @@ android {
 
     buildTypes {
         getByName("debug") {
-            if (pushQa) {
+            if (selfiePilot) {
+                applicationIdSuffix = ".selfietest"
+                manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Selfie Test"
+            } else if (pushQa) {
                 applicationIdSuffix = ".pushqa"
                 manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Push QA"
             }
@@ -136,6 +140,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
-if (file("google-services.json").exists() || (pushQa && file("src/debug/google-services.json").exists())) {
+if (!selfiePilot && (file("google-services.json").exists() || (pushQa && file("src/debug/google-services.json").exists()))) {
     apply(plugin = "com.google.gms.google-services")
 }
