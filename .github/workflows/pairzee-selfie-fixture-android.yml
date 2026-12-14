@@ -109,3 +109,5 @@ jobs:
 # Live-turn camera qualification build.
 
 # Qualify the lint-clean live-turn pilot.
+
+# Verify isolated request cancellation with the updated camera.
