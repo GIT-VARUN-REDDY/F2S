@@ -70,10 +70,12 @@ class _StartState extends State<_Start> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_matchedKey);
     } catch (_) {}
-    if (mounted) setState(() {
-      _matched = false;
-      _result = null;
-    });
+    if (mounted) {
+      setState(() {
+        _matched = false;
+        _result = null;
+      });
+    }
   }
 
   @override
