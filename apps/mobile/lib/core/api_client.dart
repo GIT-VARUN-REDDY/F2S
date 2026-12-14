@@ -20,6 +20,7 @@ class ApiError implements Exception {
 class CancelTokenSource {
   final _token = CancelToken();
   void cancel() => _token.cancel();
+  Future<void> get whenCanceled => _token.whenCancel.then<void>((_) {});
 }
 
 class ApiClient {
