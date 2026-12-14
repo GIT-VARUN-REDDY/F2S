@@ -114,6 +114,7 @@ class _StartState extends State<_Start> {
     if (agreed != true || !mounted || _working) return;
     setState(() {
       _working = true;
+      _photoStage = null;
       _result = null;
     });
     Uint8List? photo;
