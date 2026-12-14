@@ -391,7 +391,10 @@ Future<Map<String, dynamic>> _post(
   String? challenge,
   bool profileCheck = false,
 }) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+  final isFinal = challenge != null;
+  final budget = isFinal ? const Duration(seconds: 25) : const Duration(seconds: 16);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  final watchdog = Timer(budget, () => client.close(force: true));
   unawaited(cancel.whenCanceled.then((_) => client.close(force: true)));
   try {
     final req = await client.postUrl(Uri.https(_host, '/$path'));
@@ -407,7 +410,7 @@ Future<Map<String, dynamic>> _post(
     if (profileCheck) req.headers.set('x-photo-consent', 'fixture-profile-v2');
     req.contentLength = bytes.length;
     req.add(bytes);
-    final response = await req.close().timeout(const Duration(seconds: 38));
+    final response = await req.close().timeout(budget);
     if (response.statusCode != 200) {
       throw ApiError(switch (response.statusCode) {
         404 => 'Check the test code or ask for a fresh one.',
@@ -427,7 +430,16 @@ Future<Map<String, dynamic>> _post(
       body.add(chunk);
     }
     return jsonDecode(utf8.decode(body.takeBytes())) as Map<String, dynamic>;
+  } on IOException {
+    throw ApiError(isFinal
+      ? 'No match result came back. This isn’t a rejection. Check your connection and try again.'
+      : 'The test service didn’t respond. Check your connection and try again.');
+  } on TimeoutException {
+    throw ApiError(isFinal
+      ? 'No match result came back. This isn’t a rejection. Check your connection and try again.'
+      : 'The test service didn’t respond. Check your connection and try again.');
   } finally {
+    watchdog.cancel();
     client.close(force: true);
   }
 }
