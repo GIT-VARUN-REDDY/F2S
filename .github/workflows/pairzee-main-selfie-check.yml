@@ -50,6 +50,8 @@ jobs:
           }
           gradle.beforeSettings { settings ->
               addKotlinMirror(settings.pluginManagement.repositories)
+              // Explicit repositories replace Gradle's implicit Plugin Portal.
+              settings.pluginManagement.repositories.gradlePluginPortal()
               addKotlinMirror(settings.dependencyResolutionManagement.repositories)
           }
           gradle.beforeProject { project ->
