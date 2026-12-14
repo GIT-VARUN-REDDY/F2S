@@ -1,7 +1,7 @@
 name: Pairzee private updated selfie test
 on:
   push:
-    branches: ['dot/pairzee-selfie-device-dec14']
+    branches: ['dot/pairzee-selfie-roseglass-dec15']
     paths: ['.github/workflows/pairzee-selfie-fixture-android.yml', 'apps/mobile/**']
 permissions:
   contents: read
@@ -64,7 +64,7 @@ jobs:
           flutter --no-version-check build apk --debug --no-pub --target-platform android-arm64 --target lib/main_photo_pilot.dart
           APK=build/app/outputs/flutter-apk/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee.selfietest2'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee.selfietest3'"
           mkdir -p encrypted-output
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'CERT'
           -----BEGIN CERTIFICATE-----
@@ -115,3 +115,5 @@ jobs:
 # Package the comparison timeout fix for physical Android testing.
 
 # Qualify reopening the test after a confirmed match.
+
+# Qualify the redesigned verification stages.
