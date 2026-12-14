@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/api_client.dart' show ApiError, CancelTokenSource;
 import 'features/profile/live_selfie_screen.dart';
 
@@ -32,7 +33,48 @@ class _Start extends StatefulWidget {
 class _StartState extends State<_Start> {
   final _code = TextEditingController();
   bool _working = false;
+  static const _matchedKey = 'selfie-test.matched';
+  static const _matchedText = 'Face matched in this test. Your Pairzee account was not changed.';
+  bool _matched = false;
   String? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadResult());
+  }
+
+  Future<void> _loadResult() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted && !_working && (prefs.getBool(_matchedKey) ?? false)) {
+        setState(() => _matched = true);
+      }
+    } catch (_) {
+      // If local preferences are unavailable, the private test is still usable.
+    }
+  }
+
+  Future<void> _recordMatch() async {
+    if (mounted) setState(() => _matched = true);
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 2));
+      await prefs.setBool(_matchedKey, true).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // The confirmed result can still be shown even if it can't be saved.
+    }
+  }
+
+  Future<void> _testAgain() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_matchedKey);
+    } catch (_) {}
+    if (mounted) setState(() {
+      _matched = false;
+      _result = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -150,9 +192,11 @@ class _StartState extends State<_Start> {
                   packet,
                   challenge: id,
                 );
+                if (response['verdict'] == 'match') {
+                  await _recordMatch();
+                  return _matchedText;
+                }
                 return switch (response['verdict']) {
-                  'match' =>
-                    'Face matched in this test. Your Pairzee account was not changed.',
                   'mismatch' => throw ApiError('The live selfie did not match the selected photo. Choose a recent photo of yourself and retry.'),
                   'capture' => throw ApiError('The server couldn’t confirm the live capture. Try steady light and follow the arrow slowly.'),
                   _ => throw ApiError(
@@ -226,7 +270,7 @@ class _StartState extends State<_Start> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Pairzee Selfie Test')),
+    appBar: AppBar(title: const Text('Pairzee Selfie Test 2')),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
@@ -235,6 +279,15 @@ class _StartState extends State<_Start> {
             'Private Android test. It does not sign you into Pairzee or change any profile. Choose a photo you have permission to test.',
           ),
           const SizedBox(height: 16),
+          if (_matched) ...[
+            const Icon(Icons.verified_rounded, size: 60),
+            const SizedBox(height: 12),
+            const Text('Test completed', textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            const Text(_matchedText, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            OutlinedButton(onPressed: _working ? null : _testAgain, child: const Text('Run another test')),
+          ] else ...[
           TextField(
             controller: _code,
             obscureText: true,
@@ -250,6 +303,7 @@ class _StartState extends State<_Start> {
           if (_result case final result?) ...[
             const SizedBox(height: 16),
             Text(result),
+          ],
           ],
         ],
       ),
