@@ -64,7 +64,7 @@ jobs:
           flutter --no-version-check build apk --debug --no-pub --target-platform android-arm64 --target lib/main_photo_pilot.dart
           APK=build/app/outputs/flutter-apk/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee.selfietest'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee.selfietest2'"
           mkdir -p encrypted-output
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'CERT'
           -----BEGIN CERTIFICATE-----
@@ -111,3 +111,5 @@ jobs:
 # Qualify the lint-clean live-turn pilot.
 
 # Verify isolated request cancellation with the updated camera.
+
+# Package the comparison timeout fix for physical Android testing.
