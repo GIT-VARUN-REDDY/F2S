@@ -13,7 +13,7 @@ import 'live_pose_hold.dart';
 
 /// The verification captures never use the profile uploader or photo gallery.
 class LiveSelfieScreen extends StatefulWidget {
-  const LiveSelfieScreen({super.key, this.onStart, this.onSubmit})
+  const LiveSelfieScreen({super.key, this.onStart, this.onSubmit, this.loadStatus = ApiClient.liveSelfieStatus})
     : assert((onStart == null) == (onSubmit == null));
 
   final Future<({String id, int direction})> Function(
@@ -28,6 +28,8 @@ class LiveSelfieScreen extends StatefulWidget {
     CancelTokenSource cancel,
   )?
   onSubmit;
+
+  final Future<SelfieStatus> Function(CancelTokenSource, {String? id}) loadStatus;
 
   @override
   State<LiveSelfieScreen> createState() => _LiveSelfieScreenState();
@@ -151,7 +153,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
       _statusError = null;
     });
     try {
-      final result = await ApiClient.liveSelfieStatus(cancel, id: id)
+      final result = await widget.loadStatus(cancel, id: id)
           .timeout(const Duration(seconds: 10), onTimeout: () {
         cancel.cancel();
         throw TimeoutException('Selfie status unavailable');
@@ -190,7 +192,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
         cancel.cancel();
         if (identical(_statusRequest, cancel)) _statusRequest = null;
       }
-      if (error is ApiError) throw error;
+      if (error is ApiError) rethrow;
       throw ApiError('Couldn’t confirm the upload. Check your connection and try again.');
     }
   }
