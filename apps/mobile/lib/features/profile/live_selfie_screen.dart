@@ -164,7 +164,13 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
       if (error is! ApiError || error.statusCode != 404) {
         setState(() => _statusError = 'Couldn’t reach Pairzee. Check your connection and try again.');
       }
-      _pollStatus();
+      final expectedBy = _processing?.deadline;
+      if (expectedBy == null || DateTime.now().isBefore(expectedBy)) {
+        _pollStatus();
+      } else {
+        setState(() => _statusError =
+            'Couldn’t confirm the result. Reconnect and tap Check status. This isn’t a rejection.');
+      }
     } finally {
       if (identical(_statusRequest, cancel)) _statusRequest = null;
       if (mounted && epoch == _epoch) setState(() => _reading = false);
@@ -609,10 +615,11 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const SelfieStageArt(icon: Icons.hourglass_top_rounded, working: true),
                 const SizedBox(height: 30),
-                Text('Selfie check in progress', textAlign: TextAlign.center,
+                Text(_statusError == null ? 'Selfie check in progress' : 'Check status unavailable',
+                  textAlign: TextAlign.center,
                   style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
                 const SizedBox(height: 12),
-                const Text('You can leave now. Come back to Verify your photo for your result. A check can take up to 10 minutes.',
+                const Text('You can leave now. Return to Discover to check your result. A check can take up to 10 minutes.',
                   textAlign: TextAlign.center, style: TextStyle(color: Color(0xfff7dce9))),
                 if (_statusError case final error?) ...[
                   const SizedBox(height: 12),
