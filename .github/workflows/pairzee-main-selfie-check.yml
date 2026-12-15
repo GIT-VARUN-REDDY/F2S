@@ -2,7 +2,7 @@ name: Pairzee regular app selfie checks
 on:
   push:
     branches: ['dot/pairzee-regular-selfie-android']
-    paths: ['.github/workflows/pairzee-main-selfie-check.yml']
+    paths: ['.github/workflows/pairzee-main-selfie-check.yml', 'apps/mobile/**']
 permissions:
   contents: read
 jobs:
