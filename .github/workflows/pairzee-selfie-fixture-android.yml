@@ -1,7 +1,7 @@
 name: Pairzee private updated selfie test
 on:
   push:
-    branches: ['dot/pairzee-selfie-roseglass-dec15']
+    branches: ['dot/pairzee-selfie-return-pilot-android']
     paths: ['.github/workflows/pairzee-selfie-fixture-android.yml', 'apps/mobile/**']
 permissions:
   contents: read
@@ -64,7 +64,7 @@ jobs:
           flutter --no-version-check build apk --debug --no-pub --target-platform android-arm64 --target lib/main_photo_pilot.dart
           APK=build/app/outputs/flutter-apk/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee.selfietest3'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee.selfiereturnqa'"
           mkdir -p encrypted-output
           cat > "$RUNNER_TEMP/build-transfer-public.pem" <<'CERT'
           -----BEGIN CERTIFICATE-----
