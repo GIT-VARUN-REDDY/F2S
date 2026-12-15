@@ -11,6 +11,14 @@ export interface IPhoto {
   selfieMatchRevision?: number;
 }
 
+export type SelfieJob = {
+  id: string;
+  photoId: string;
+  state: 'pending' | 'verified' | 'rejected' | 'retry';
+  deadline: Date;
+  message?: string;
+};
+
 export interface IUser {
   _id: Types.ObjectId;
   email: string;
@@ -25,6 +33,7 @@ export interface IUser {
   city: string;
   location?: { type: 'Point'; coordinates: [number, number] } | null;
   photos: IPhoto[];
+  selfieJob?: SelfieJob;
   mood?: MoodId | null;
   onboarded: boolean;
   discoverable: boolean;
@@ -95,6 +104,17 @@ const userSchema = new Schema<IUser>(
     city: { type: String, default: '', maxlength: 80 },
     location: { type: pointSchema, default: undefined },
     photos: { type: [photoSchema], default: [] },
+    selfieJob: {
+      type: new Schema<SelfieJob>({
+        id: { type: String, required: true },
+        photoId: { type: String, required: true },
+        state: { type: String, enum: ['pending', 'verified', 'rejected', 'retry'], required: true },
+        deadline: { type: Date, required: true },
+        message: { type: String, maxlength: 220 },
+      }, { _id: false }),
+      select: false,
+      default: undefined,
+    },
     mood: { type: String, enum: [...MOOD_IDS], default: null },
     onboarded: { type: Boolean, default: false },
     discoverable: { type: Boolean, default: true },
