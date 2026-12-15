@@ -104,8 +104,8 @@ android {
     buildTypes {
         getByName("debug") {
             if (selfiePilot) {
-                applicationIdSuffix = ".selfietest3"
-                manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Selfie Test 3"
+                applicationIdSuffix = ".selfiereturnqa"
+                manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Selfie Return Test"
             } else if (pushQa) {
                 applicationIdSuffix = ".pushqa"
                 manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Push QA"
