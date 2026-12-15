@@ -121,14 +121,18 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final me = widget.appState.user;
     final photo = me?.photos.firstOrNull?.publicId;
     if (me == null || !me.liveSelfieEnabled || me.photoVerified || photo == null ||
-        _selfieStatusRequest != null) return;
+        _selfieStatusRequest != null) {
+      return;
+    }
     final cancellation = _selfieStatusRequest = CancelTokenSource();
     try {
       final status = await ApiClient.liveSelfieStatus(cancellation)
           .timeout(const Duration(seconds: 8));
       final updated = widget.appState.user;
       if (!mounted || updated == null || updated.id != me.id ||
-          updated.photos.firstOrNull?.publicId != photo) return;
+          updated.photos.firstOrNull?.publicId != photo) {
+        return;
+      }
       if (status.state == 'verified' && status.user?.photoVerified == true &&
           status.user?.id == updated.id &&
           status.user?.photos.firstOrNull?.publicId == photo) {
