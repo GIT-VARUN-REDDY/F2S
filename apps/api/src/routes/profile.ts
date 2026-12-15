@@ -101,6 +101,10 @@ profileRouter.patch(
     // silently dropping one of the user's secondary photos.
     const replaced = remaining.length >= MAX_PHOTOS ? remaining.shift() : undefined;
     const photos = [photo, ...remaining].slice(0, MAX_PHOTOS);
+    if (user.photos[0]?.publicId !== photos[0]?.publicId) {
+      user.set('selfieJob', undefined);
+      user.markModified('selfieJob');
+    }
     user.set('photos', keepVerificationOnlyOnSamePrimary(photos, user.photos[0]));
     await user.save();
     if (replaced) void destroyAssets([replaced.publicId]);
@@ -131,6 +135,10 @@ profileRouter.put(
     photos[0] = await approvedMainPhoto(photos[0]!, photos[0]!.uploadVersion);
     const removed = user.photos.map((p) => p.publicId).filter((id) => !ids.includes(id));
 
+    if (user.photos[0]?.publicId !== photos[0]?.publicId) {
+      user.set('selfieJob', undefined);
+      user.markModified('selfieJob');
+    }
     user.set({
       name: input.name,
       dob: new Date(`${input.dob}T00:00:00.000Z`),
