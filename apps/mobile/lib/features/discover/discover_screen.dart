@@ -44,7 +44,7 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   List<ProfileDto> _items = [];
   List<Map<String, dynamic>> _requests = [];
   final Set<String> _skippedIds = {};
@@ -76,6 +76,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   final _photoBuffer = DiscoverPhotoBuffer();
   int? _deckDecodeWidth;
   bool _warmScheduled = false;
+  String? _pendingSelfiePhoto;
+  String? _pendingSelfieOwner;
+  CancelTokenSource? _selfieStatusRequest;
 
   int get _activeFilterCount =>
       (_filterGenders.isNotEmpty ? 1 : 0) +
@@ -88,6 +91,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_syncSelfieStatus());
     _snapCtrl.addListener(() {
       if (_snapAnim != null && mounted) {
         _drag.value = _snapAnim!.value;
@@ -99,11 +104,50 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _selfieStatusRequest?.cancel();
     _snapCtrl.dispose();
     _drag.dispose();
     _photoBuffer.dispose();
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_syncSelfieStatus());
+  }
+
+  Future<void> _syncSelfieStatus() async {
+    final me = widget.appState.user;
+    final photo = me?.photos.firstOrNull?.publicId;
+    if (me == null || !me.liveSelfieEnabled || me.photoVerified || photo == null ||
+        _selfieStatusRequest != null) return;
+    final cancellation = _selfieStatusRequest = CancelTokenSource();
+    try {
+      final status = await ApiClient.liveSelfieStatus(cancellation)
+          .timeout(const Duration(seconds: 8));
+      final updated = widget.appState.user;
+      if (!mounted || updated == null || updated.id != me.id ||
+          updated.photos.firstOrNull?.publicId != photo) return;
+      if (status.state == 'verified' && status.user?.photoVerified == true &&
+          status.user?.id == updated.id &&
+          status.user?.photos.firstOrNull?.publicId == photo) {
+        widget.appState.setUser(updated.withPhotoVerdict(true));
+      }
+      setState(() {
+        _pendingSelfieOwner = status.state == 'pending' ? me.id : null;
+        _pendingSelfiePhoto = status.state == 'pending' ? photo : null;
+      });
+    } catch (_) {
+      // Discover remains usable when the optional status call is offline.
+    } finally {
+      cancellation.cancel();
+      if (identical(_selfieStatusRequest, cancellation)) _selfieStatusRequest = null;
+    }
+  }
+
+  bool _hasPendingSelfie(UserMe me) =>
+      me.id == _pendingSelfieOwner && me.photos.firstOrNull?.publicId == _pendingSelfiePhoto;
 
   Future<void> _checkTutorial() async {
     final uid = widget.appState.user?.id;
@@ -1091,14 +1135,20 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     child: Row(
                       children: [
-                        const Expanded(child: Text('Verify your photo to appear in Discover.')),
+                        Expanded(child: Text(_hasPendingSelfie(me)
+                          ? 'Your photo check is in progress.'
+                          : 'Verify your photo to appear in Discover.')),
                         TextButton(
-                          child: const Text('Verify photo'),
+                          child: Text(_hasPendingSelfie(me) ? 'Check status' : 'Verify photo'),
                           onPressed: () async {
                             final result = await Navigator.of(context).push<UserMe>(
                               MaterialPageRoute(builder: (_) => const LiveSelfieScreen()),
                             );
-                            if (!mounted || result?.photoVerified != true) return;
+                            if (!mounted) return;
+                            if (result?.photoVerified != true) {
+                              unawaited(_syncSelfieStatus());
+                              return;
+                            }
                             final current = widget.appState.user;
                             if (current != null && current.id == result!.id &&
                                 current.photos.firstOrNull?.publicId == result.photos.firstOrNull?.publicId) {
