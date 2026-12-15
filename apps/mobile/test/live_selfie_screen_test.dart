@@ -10,7 +10,11 @@ void main() {
   testWidgets(
       'camera gate explains the private comparison before opening camera',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: LiveSelfieScreen()));
+    await tester.pumpWidget(MaterialApp(
+      home: LiveSelfieScreen(loadStatus: (_, {String? id}) async =>
+        (state: 'none', id: null, deadline: null, message: null, user: null)),
+    ));
+    await tester.pumpAndSettle();
     expect(find.text('Agree and open camera'), findsOneWidget);
     expect(
         find.textContaining('only to your main profile photo'), findsOneWidget);
