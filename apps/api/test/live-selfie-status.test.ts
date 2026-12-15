@@ -47,7 +47,7 @@ test('selfie metadata is read only by its owner, expires safely, and is bound to
       const r = await fetch(url + check, { headers: { authorization: 'Bearer ' + signAccessToken(id) } });
       assert.equal(r.status, 200);
       assert.equal(r.headers.get('cache-control'), 'private, no-store');
-      return r.json();
+      return await r.json() as { state: string; id?: string; message?: string; photoId?: string; user?: { photoVerified?: boolean; selfieJob?: unknown } };
     };
     const unauthenticated = await fetch(url);
     assert.equal(unauthenticated.status, 401);
@@ -62,14 +62,14 @@ test('selfie metadata is read only by its owner, expires safely, and is bound to
     await User.updateOne({ _id: owner._id }, { $set: { 'selfieJob.deadline': new Date(Date.now() - 1) } });
     const late = await read(owner.id);
     assert.equal(late.state, 'retry');
-    assert.match(late.message, /isn’t a rejection/);
+    assert.match(late.message ?? '', /isn’t a rejection/);
     await User.updateOne({ _id: owner._id }, { $set: { 'selfieJob.state': 'verified' } });
     assert.equal((await read(owner.id)).state, 'none');
     await User.updateOne({ _id: owner._id }, { $set: { 'photos.0.selfieMatchRevision': LIVE_SELFIE_REVISION } });
     const success = await read(owner.id);
     assert.equal(success.state, 'verified');
-    assert.equal(success.user.photoVerified, true);
-    assert.equal(success.user.selfieJob, undefined);
+    assert.equal(success.user?.photoVerified, true);
+    assert.equal(success.user?.selfieJob, undefined);
     await User.updateOne({ _id: owner._id }, { $set: { 'photos.0.publicId': photo + '-changed' } });
     assert.equal((await read(owner.id)).state, 'none');
   } finally {
