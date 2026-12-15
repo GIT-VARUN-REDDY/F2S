@@ -46,6 +46,33 @@ export function newFixture(opts: {
   const challenges = createChallengeStore(clock);
   let baseline: {digest: string; expires: number} | undefined;
   let stamps: number[] = [], active = false, reading = false;
+  type Outcome = { id: string; state: 'pending' | 'verified' | 'rejected' | 'retry'; deadline: number; message?: string };
+  let result: Outcome | undefined;
+  function visible() {
+    if (!result) return { state: 'none' };
+    if (result.state === 'pending' && result.deadline <= clock()) {
+      return { ...result, state: 'retry', message: 'No result came back. This isn’t a rejection.' };
+    }
+    return result;
+  }
+  async function finish(job: Outcome, packet: Buffer, photo: Buffer, frames: readonly [Buffer, Buffer], direction: -1 | 1) {
+    try {
+      const verdict = await opts.compare(photo, frames[0], frames[1], direction);
+      if (result === job && clock() < job.deadline) {
+        job.state = verdict === 'match' ? 'verified' : verdict === 'mismatch' ? 'rejected' : 'retry';
+        if (job.state === 'rejected') job.message = 'The selfie didn’t match the selected photo.';
+        if (job.state === 'retry') job.message = 'Couldn’t confirm the live capture. Follow the arrow slowly in steady light.';
+      }
+    } catch {
+      if (result === job && clock() < job.deadline) {
+        job.state = 'retry';
+        job.message = 'No result came back. This isn’t a rejection.';
+      }
+    } finally {
+      packet.fill(0);
+      active = false;
+    }
+  }
   function json(res: ServerResponse, status: number, value: object) {
     res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex'});
@@ -53,8 +80,10 @@ export function newFixture(opts: {
   }
   const server = createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') return json(res, 200, {ok: true});
-    if (req.method !== 'POST' || (req.url !== '/profile-check' && req.url !== '/challenge' && req.url !== '/submit') ||
-        clock() >= opts.expires || !timingSafeEqual(h(req.headers.authorization ?? ''), key)) {
+    const accessible = clock() < opts.expires && timingSafeEqual(h(req.headers.authorization ?? ''), key);
+    if (accessible && req.method === 'GET' && req.url === '/status') return json(res, 200, visible());
+    if (!accessible || req.method !== 'POST' || (req.url !== '/profile-check' && req.url !== '/challenge' &&
+        req.url !== '/submit' && req.url !== '/return-submit')) {
       req.resume();
       return json(res, 404, {error: 'Not found'});
     }
@@ -70,11 +99,13 @@ export function newFixture(opts: {
     stamps.push(now);
     let bytes: Buffer | undefined;
     reading = true;
+    let handedOff = false;
     try {
       bytes = await read(req, req.url === '/challenge' ? 512 : req.url === '/profile-check' ? maxSelfieJpeg : bodyLimit);
       if (clock() >= opts.expires) throw new RequestError(404);
       if (req.url === '/profile-check') {
         baseline = undefined;
+        result = undefined;
         if (bytes.length < 4 || bytes[0] !== 255 || bytes[1] !== 216 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) {
           return json(res, 400, {code:'PROFILE_DECODE_FAILED'});
         }
@@ -109,14 +140,24 @@ export function newFixture(opts: {
       if (!c || !frames || photo[0] !== 255 || photo[1] !== 216 || photo.at(-2) !== 255 || photo.at(-1) !== 217 ||
           photo.equals(frames[0]) || photo.equals(frames[1]) || h(frames[0]).toString('hex') !== c.digest) throw new RequestError(400);
       active = true;
+      if (req.url === '/return-submit') {
+        const job: Outcome = {id, state: 'pending', deadline: Math.min(clock()+10*60_000, opts.expires)};
+        result = job;
+        handedOff = true;
+        void finish(job, bytes, photo, frames, c.direction);
+        return json(res, 202, job);
+      }
       const verdict = await opts.compare(photo,frames[0],frames[1],c.direction);
       if (clock() >= opts.expires) throw new RequestError(404);
       return json(res, 200, {verdict});
     } catch (err) {
       return json(res, err instanceof RequestError ? err.status : 503, {error:'Check unavailable or expired. Start again.'});
     } finally {
-      bytes?.fill(0);
-      reading = active = false;
+      reading = false;
+      if (!handedOff) {
+        bytes?.fill(0);
+        active = false;
+      }
     }
   });
   server.requestTimeout = 15_000;
