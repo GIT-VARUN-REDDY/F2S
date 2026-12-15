@@ -20,8 +20,16 @@ class ApiError implements Exception {
 class CancelTokenSource {
   final _token = CancelToken();
   void cancel() => _token.cancel();
-  Future<void> get whenCanceled => _token.whenCancel.then<void>((_) {});
+  Future<void> get whenCanceled => _token.whenCancel.then((_) {});
 }
+
+typedef SelfieStatus = ({
+  String state,
+  String? id,
+  DateTime? deadline,
+  String? message,
+  UserMe? user,
+});
 
 class ApiClient {
   static const _kAccess = 'pairzee.access_token';
@@ -397,6 +405,53 @@ class ApiClient {
           'Content-Length': packet.length, 'X-Selfie-Challenge': challenge,
         }));
       return UserMe.fromJson(response.data!['user'] as Map<String, dynamic>);
+    } catch (e) {
+      _rethrow(e);
+    } finally {
+      packet.fillRange(0, packet.length, 0);
+    }
+  }
+
+  static SelfieStatus _decodeSelfieStatus(Map<String, dynamic> json) {
+    final rawDeadline = json['deadline'];
+    final rawUser = json['user'];
+    final state = json['state'] as String? ?? (rawUser is Map ? 'verified' : 'none');
+    return (
+      state: state,
+      id: json['id'] as String?,
+      deadline: rawDeadline is String ? DateTime.tryParse(rawDeadline) : null,
+      message: json['message'] as String?,
+      user: rawUser is Map<String, dynamic> ? UserMe.fromJson(rawUser) : null,
+    );
+  }
+
+  static Future<SelfieStatus> liveSelfieStatus(CancelTokenSource cancellation,
+      {String? id}) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/profile/live-selfie/status',
+        queryParameters: {if (id != null) 'id': id},
+        cancelToken: cancellation._token,
+        options: Options(receiveTimeout: const Duration(seconds: 8)));
+      return _decodeSelfieStatus(res.data!);
+    } catch (e) {
+      _rethrow(e);
+    }
+  }
+
+  static Future<SelfieStatus> submitBackgroundSelfie(String challenge, Uint8List front,
+      Uint8List turning, CancelTokenSource cancellation) async {
+    final packet = Uint8List(4 + front.length + turning.length);
+    ByteData.sublistView(packet).setUint32(0, front.length);
+    packet.setRange(4, 4 + front.length, front);
+    packet.setRange(4 + front.length, packet.length, turning);
+    try {
+      final response = await _dio.post<Map<String, dynamic>>('/profile/live-selfie/submit',
+        queryParameters: {'mode': 'background'},
+        data: packet, cancelToken: cancellation._token,
+        options: Options(contentType: 'application/octet-stream',
+          sendTimeout: const Duration(seconds: 18), receiveTimeout: const Duration(seconds: 12),
+          headers: {'Content-Length': packet.length, 'X-Selfie-Challenge': challenge}));
+      return _decodeSelfieStatus(response.data!);
     } catch (e) {
       _rethrow(e);
     } finally {
