@@ -38,3 +38,37 @@ test('fixture only: explicit consent, token, immutable images, replay, expiry an
   a.equal((await finish(clean2)).status,400);
   t0+=601_000;a.equal((await start()).status,404);
 });
+
+test('phone pilot: already accepted request can be polled without uploading photos again', async t => {
+  const now = Date.now(), code = 'a'.repeat(43);
+  const photo = jpeg(5), front = jpeg(6), turn = jpeg(7);
+  let release!: (value: 'match') => void;
+  const verdict = new Promise<'match'>(resolve => { release = resolve; });
+  let seen: Buffer[] = [];
+  const server = newFixture({token:code,expires:now+600_000,validateProfile:async()=>true,
+    compare:async(p,f,b)=>{ seen = [p,f,b]; return verdict; }});
+  await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const base = 'http://127.0.0.1:'+(server.address() as {port:number}).port;
+  const auth = {authorization:'Bearer '+code};
+  const status = () => fetch(base+'/status',{headers:auth});
+  a.equal((await fetch(base+'/status')).status,404);
+  a.deepEqual(await (await status()).json(),{state:'none'});
+  const p = await fetch(base+'/profile-check',{method:'POST',headers:{...auth,
+    'content-type':'application/octet-stream','x-photo-consent':'fixture-profile-v2'},body:photo});
+  a.equal(p.status,200);
+  const c = await fetch(base+'/challenge',{method:'POST',headers:{...auth,'content-type':'application/json'},
+    body:JSON.stringify({consent:'fixture-selfie-v1',profileDigest:hash(photo),frontDigest:hash(front)})});
+  const {challenge}=await c.json();
+  const s=await fetch(base+'/return-submit',{method:'POST',headers:{...auth,
+    'content-type':'application/octet-stream','x-selfie-challenge':challenge},body:Buffer.concat([frame(photo),frame(front),turn])});
+  a.equal(s.status,202);
+  const pending = await s.json();
+  a.equal(pending.state,'pending');
+  a.equal(pending.id,challenge);
+  a.deepEqual(await (await status()).json(),pending);
+  release('match');
+  const restored = await (await status()).json();
+  a.equal(restored.state,'verified');
+  a.ok(seen.length===3 && seen.every(buf=>buf.every(byte=>byte===0)));
+});
