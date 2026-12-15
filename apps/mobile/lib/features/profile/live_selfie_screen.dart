@@ -13,8 +13,8 @@ import 'live_pose_hold.dart';
 
 /// The verification captures never use the profile uploader or photo gallery.
 class LiveSelfieScreen extends StatefulWidget {
-  const LiveSelfieScreen({super.key, this.onStart, this.onSubmit})
-    : assert((onStart == null) == (onSubmit == null));
+  const LiveSelfieScreen({super.key, this.onStart, this.onSubmit, this.loadStatus = ApiClient.liveSelfieStatus, this.onBackgroundSubmit})
+    : assert((onStart == null) == (onSubmit == null && onBackgroundSubmit == null));
 
   final Future<({String id, int direction})> Function(
     String digest,
@@ -28,6 +28,10 @@ class LiveSelfieScreen extends StatefulWidget {
     CancelTokenSource cancel,
   )?
   onSubmit;
+
+  final Future<SelfieStatus> Function(CancelTokenSource, {String? id}) loadStatus;
+  final Future<SelfieStatus> Function(String, Uint8List, Uint8List, CancelTokenSource)? onBackgroundSubmit;
+  bool get supportsBackgroundResult => onSubmit == null || onBackgroundSubmit != null;
 
   @override
   State<LiveSelfieScreen> createState() => _LiveSelfieScreenState();
@@ -63,20 +67,141 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
   String? _prepared;
   String _starting = 'Checking your main photo…';
   CancelTokenSource? _submission;
+  CancelTokenSource? _statusRequest;
+  Timer? _statusTimer;
+  SelfieStatus? _processing;
+  bool _reading = false;
+  String? _statusError;
+  bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.supportsBackgroundResult) unawaited(_readStatus());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if ((state == AppLifecycleState.inactive ||
-            state == AppLifecycleState.paused ||
-            state == AppLifecycleState.detached) &&
-        _step != _Step.consent && _step != _Step.verified) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      if (!_submitting && widget.supportsBackgroundResult &&
+          (_processing != null || _step == _Step.consent)) {
+        unawaited(_readStatus(id: _processing?.id));
+      }
+      return;
+    }
+    _statusTimer?.cancel();
+    if (!_submitting && _processing == null &&
+        (_step == _Step.front || _step == _Step.turning)) {
       _reset('The camera session ended. Start again when ready.');
+    }
+  }
+
+  void _pollStatus() {
+    _statusTimer?.cancel();
+    if (!_foreground || _processing == null) return;
+    _statusTimer = Timer(const Duration(seconds: 5), () {
+      unawaited(_readStatus(id: _processing?.id));
+    });
+  }
+
+  bool _applyStatus(SelfieStatus status) {
+    switch (status.state) {
+      case 'verified':
+        if (status.user == null) return false;
+        setState(() {
+          _processing = null;
+          _verified = status.user;
+          _step = _Step.verified;
+          _busy = false;
+        });
+        return true;
+      case 'pending':
+        if (status.id == null || status.deadline == null) return false;
+        setState(() {
+          _processing = status;
+          _busy = false;
+        });
+        _pollStatus();
+        return true;
+      case 'rejected':
+      case 'retry':
+        setState(() {
+          _processing = null;
+          _step = _Step.consent;
+          _busy = false;
+          _error = status.message ?? 'No result was available. Start a new check.';
+        });
+        return true;
+      default:
+        if (_processing != null) {
+          setState(() {
+            _processing = null;
+            _step = _Step.consent;
+            _error = 'That check is no longer available for this photo. Start a new check.';
+          });
+        }
+        return false;
+    }
+  }
+
+  Future<void> _readStatus({String? id}) async {
+    if (_reading || _submitting || (_busy && _processing == null)) return;
+    final epoch = _epoch;
+    final cancel = _statusRequest = CancelTokenSource();
+    setState(() {
+      _reading = true;
+      _statusError = null;
+    });
+    try {
+      final result = await widget.loadStatus(cancel, id: id)
+          .timeout(const Duration(seconds: 10), onTimeout: () {
+        cancel.cancel();
+        throw TimeoutException('Selfie status unavailable');
+      });
+      if (mounted && epoch == _epoch) _applyStatus(result);
+    } catch (error) {
+      if (!mounted || epoch != _epoch) return;
+      if (error is! ApiError || error.statusCode != 404) {
+        setState(() => _statusError = 'Couldn’t reach Pairzee. Check your connection and try again.');
+      }
+      final expectedBy = _processing?.deadline;
+      if (expectedBy == null || DateTime.now().isBefore(expectedBy)) {
+        _pollStatus();
+      } else {
+        setState(() => _statusError =
+            'Couldn’t confirm the result. Reconnect and tap Check status. This isn’t a rejection.');
+      }
+    } finally {
+      if (identical(_statusRequest, cancel)) _statusRequest = null;
+      if (mounted && epoch == _epoch) setState(() => _reading = false);
+    }
+  }
+
+  Future<SelfieStatus> _sendAndRecover(String id, Uint8List first, Uint8List second,
+      CancelTokenSource submission) async {
+    try {
+      return await (widget.onBackgroundSubmit ?? ApiClient.submitBackgroundSelfie)(id, first, second, submission)
+          .timeout(const Duration(seconds: 30), onTimeout: () {
+        submission.cancel();
+        throw ApiError('Couldn’t confirm the upload. Open verification to check its status.');
+      });
+    } catch (error) {
+      if (!mounted) rethrow;
+      final cancel = _statusRequest = CancelTokenSource();
+      try {
+        final acknowledged = await widget.loadStatus(cancel, id: id)
+            .timeout(const Duration(seconds: 10));
+        if (acknowledged.state != 'none') return acknowledged;
+      } catch (_) {
+        // No acknowledgement: never display a running verification.
+      } finally {
+        cancel.cancel();
+        if (identical(_statusRequest, cancel)) _statusRequest = null;
+      }
+      if (error is ApiError) rethrow;
+      throw ApiError('Couldn’t confirm the upload. Check your connection and try again.');
     }
   }
 
@@ -100,6 +225,10 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
     ++_epoch;
     _deadline?.cancel();
     _submission?.cancel();
+    _statusTimer?.cancel();
+    _statusRequest?.cancel();
+    _reading = false;
+    _processing = null;
     _analyzing = false;
     _submitting = false;
     _clearPreview();
@@ -121,6 +250,8 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _statusTimer?.cancel();
+    _statusRequest?.cancel();
     _previewDeadline?.cancel();
     _preview?.dispose();
     _preview = null;
@@ -400,7 +531,19 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
             unawaited(camera.dispose().catchError((Object _) {}));
           });
         }
-        final verified = await (widget.onSubmit ?? ApiClient.submitLiveSelfie)(
+
+        final custom = widget.onSubmit;
+        if (widget.supportsBackgroundResult) {
+          final status = await _sendAndRecover(_challenge!, _front!, captured, submission);
+          if (!mounted || epoch != _epoch) return;
+          _wipe();
+          setState(() => _submitting = false);
+          if (!_applyStatus(status)) {
+            _reset('Pairzee didn’t confirm the check. Start again when ready.');
+          }
+          return;
+        }
+        final verified = await custom!(
           _challenge!,
           _front!,
           captured,
@@ -463,6 +606,44 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
   Widget build(BuildContext context) {
     final camera = _camera;
     final theme = Theme.of(context);
+
+    if (_processing != null) {
+      return Scaffold(
+        backgroundColor: const Color(0xff190f23),
+        body: SelfieStageSurface(child: SafeArea(
+          child: Center(child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const SelfieStageArt(icon: Icons.hourglass_top_rounded, working: true),
+                const SizedBox(height: 30),
+                Text(_statusError == null ? 'Selfie check in progress' : 'Check status unavailable',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
+                const SizedBox(height: 12),
+                const Text('You can leave now. Return to Discover to check your result. A check can take up to 10 minutes.',
+                  textAlign: TextAlign.center, style: TextStyle(color: Color(0xfff7dce9))),
+                if (_statusError case final error?) ...[
+                  const SizedBox(height: 12),
+                  Semantics(liveRegion: true, child: Text(error,
+                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white))),
+                ],
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('Done for now'),
+                ),
+                TextButton(
+                  onPressed: _reading ? null : () => _readStatus(id: _processing?.id),
+                  style: TextButton.styleFrom(foregroundColor: const Color(0xffffd4e9)),
+                  child: const Text('Check status'),
+                ),
+              ]),
+            ),
+          )),
+        )),
+      );
+    }
     if (_step == _Step.consent || _step == _Step.verified) {
       final verified = _step == _Step.verified;
       return Scaffold(
@@ -493,7 +674,7 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
                           'The check doesn’t verify your name or age.',
                       textAlign: TextAlign.center,
                     ),
-                    if (_error case final error?) ...[
+                    if (_error ?? _statusError case final error?) ...[
                       const SizedBox(height: 20),
                       Semantics(liveRegion: true, child: Card(
                         color: theme.colorScheme.errorContainer,
@@ -505,8 +686,8 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
                     ],
                     const SizedBox(height: 24),
                     FilledButton(
-                      onPressed: verified ? () => Navigator.of(context).pop(_verified) : (_busy ? null : _start),
-                      child: Text(verified ? 'Done' : _busy ? _starting : 'Agree and open camera'),
+                      onPressed: verified ? () => Navigator.of(context).pop(_verified) : (_busy || _reading ? null : _start),
+                      child: Text(verified ? 'Done' : _reading ? 'Checking for a saved result…' : _busy ? _starting : 'Agree and open camera'),
                     ),
                   ],
                 ),
@@ -546,9 +727,11 @@ class _LiveSelfieScreenState extends State<LiveSelfieScreen>
                   const Text('Camera off. You can lower your phone.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xffe0bcd3))),
                   const SizedBox(height: 24),
                   TextButton(
-                    onPressed: () => _reset('Check cancelled. Start again when ready.'),
+                    onPressed: () => _reset(widget.supportsBackgroundResult
+                      ? 'Upload stopped here. If Pairzee received it, reopen Verify your photo to check.'
+                      : 'Check cancelled. Start again when ready.'),
                     style: TextButton.styleFrom(foregroundColor: Colors.white),
-                    child: const Text('Cancel check'),
+                    child: Text(widget.supportsBackgroundResult ? 'Stop waiting' : 'Cancel check'),
                   ),
                 ]),
               ),
