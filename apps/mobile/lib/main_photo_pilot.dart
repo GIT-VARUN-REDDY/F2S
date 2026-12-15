@@ -376,6 +376,11 @@ class _StartState extends State<_Start> {
                         label: const Text('Choose test photo'),
                         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
                       ),
+                      TextButton(
+                        onPressed: _working ? null : _checkSaved,
+                        style: TextButton.styleFrom(foregroundColor: const Color(0xffffd4e9)),
+                        child: const Text('Check saved result'),
+                      ),
                       if (_result case final result?) ...[
                         const SizedBox(height: 16),
                         Semantics(liveRegion: true, child: Text(result,
@@ -390,6 +395,42 @@ class _StartState extends State<_Start> {
         ),
       ),
     );
+  }
+}
+
+SelfieStatus _asStatus(Map<String, dynamic> data) {
+  final state = data['state'] as String? ?? 'none';
+  final deadline = data['deadline'];
+  return (
+    state: state, id: data['id'] as String?,
+    deadline: deadline is int ? DateTime.fromMillisecondsSinceEpoch(deadline, isUtc: true) : null,
+    message: data['message'] as String?,
+    user: state == 'verified' ? UserMe.fromJson({'id': 'private-selfie-test', 'photoVerified': true}) : null,
+  );
+}
+
+Future<SelfieStatus> _fixtureStatus(String token, CancelTokenSource cancel, {String? id}) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  final timeout = Timer(const Duration(seconds: 10), () => client.close(force: true));
+  unawaited(cancel.whenCanceled.then((_) => client.close(force: true)));
+  try {
+    final request = await client.getUrl(Uri.https(_host, '/status'));
+    request.followRedirects = false;
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    final response = await request.close();
+    if (response.statusCode == 404) throw ApiError('The private test code is incorrect or has expired.');
+    if (response.statusCode != 200) throw ApiError('Couldn’t load the test result.');
+    final buffer = BytesBuilder(copy: false);
+    await for (final part in response) {
+      if (buffer.length + part.length > 2048) throw const FormatException();
+      buffer.add(part);
+    }
+    final status = _asStatus(jsonDecode(utf8.decode(buffer.takeBytes())) as Map<String, dynamic>);
+    if (id != null && status.id != id) return _asStatus(const {'state': 'none'});
+    return status;
+  } finally {
+    timeout.cancel();
+    client.close(force: true);
   }
 }
 
@@ -435,7 +476,7 @@ Future<Map<String, dynamic>> _post(
     req.contentLength = bytes.length;
     req.add(bytes);
     final response = await req.close().timeout(budget);
-    if (response.statusCode != 200) {
+    if (response.statusCode != 200 && response.statusCode != 202) {
       throw ApiError(switch (response.statusCode) {
         404 => 'Check the test code or ask for a fresh one.',
         409 => 'The photo check expired. Choose the photo again.',
