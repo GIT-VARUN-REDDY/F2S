@@ -38,7 +38,7 @@ class _GamesHubState extends State<GamesHub> {
     _targetInviteId = widget.appState.focusedGameInviteId;
     widget.appState.addListener(_connectionChanged);
     _s1 = widget.appState.onGameState.listen((value) {
-      if (!mounted) return;
+      if (!mounted || pairzeeGameMeta(value['type']) == null) return;
       _eventRevision++;
       setState(() {
         _loaded = true;
@@ -53,7 +53,7 @@ class _GamesHubState extends State<GamesHub> {
       setState(() => _session = null);
     });
     _s3 = widget.appState.onGameInvite.listen((value) {
-      if (!mounted) return;
+      if (!mounted || pairzeeGameMeta(value['game']) == null) return;
       _eventRevision++;
       setState(() {
         _loaded = true;
@@ -159,8 +159,10 @@ class _GamesHubState extends State<GamesHub> {
       _loaded = true;
       if (result['ok'] == true) {
         final data = result['data'] as Map?;
-        _session = (data?['session'] as Map?)?.cast<String, dynamic>();
-        _invite = (data?['invite'] as Map?)?.cast<String, dynamic>();
+        final session = (data?['session'] as Map?)?.cast<String, dynamic>();
+        final invite = (data?['invite'] as Map?)?.cast<String, dynamic>();
+        _session = pairzeeGameMeta(session?['type']) == null ? null : session;
+        _invite = pairzeeGameMeta(invite?['game']) == null ? null : invite;
         _syncError = null;
       } else {
         _syncError = result['error']?.toString() ?? 'Could not load the game.';
@@ -275,9 +277,7 @@ class _GamesHubState extends State<GamesHub> {
         statusLabel = draw ? 'Draw game!' : (winner == meIdx ? 'You won!' : '$partnerName won!');
       } else {
         final turn = type == 'chess' ? (state['turn'] == 'w' ? 0 : 1) : state['turn'];
-        statusLabel = type == 'pong'
-            ? (state['phase'] == 'countdown' ? 'Get ready...' : 'Rally!')
-            : (turn == meIdx ? 'Your turn' : "$partnerName's turn");
+        statusLabel = turn == meIdx ? 'Your turn' : "$partnerName's turn";
       }
 
       return LiquidGlassCard(
@@ -313,7 +313,6 @@ class _GamesHubState extends State<GamesHub> {
               round: (_session!['round'] as int?) ?? 1,
               series: _session!['series'] as Map?,
               onMove: _move,
-              onPongInput: (dir) => widget.appState.socket?.emit('pong:input', {'dir': dir}),
             ),
             const SizedBox(height: 14),
             Row(
@@ -456,7 +455,6 @@ IconData _arcadeIcon(String game) => switch (game) {
   'tictactoe' => Icons.tag_rounded,
   'connect4' => Icons.grid_view_rounded,
   'chess' => Icons.workspace_premium_outlined,
-  'pong' => Icons.sports_tennis_rounded,
   'reversi' => Icons.flip_camera_android_outlined,
   'checkers' => Icons.dashboard_outlined,
   'dots' => Icons.more_horiz_rounded,
@@ -472,7 +470,6 @@ class PairzeeGameBoard extends StatelessWidget {
     required this.state,
     required this.me,
     required this.onMove,
-    required this.onPongInput,
     this.partnerName = 'Partner',
     this.round = 1,
     this.series,
@@ -485,7 +482,6 @@ class PairzeeGameBoard extends StatelessWidget {
   final int round;
   final Map? series;
   final void Function(Map<String, dynamic> move) onMove;
-  final void Function(int dir) onPongInput;
 
   @override
   Widget build(BuildContext context) {
@@ -493,7 +489,6 @@ class PairzeeGameBoard extends StatelessWidget {
       'tictactoe' => _TicTacToeView(state: state, me: me, onMove: onMove),
       'connect4' => _Connect4View(state: state, me: me, onMove: onMove),
       'chess' => _ChessView(state: state, me: me, onMove: onMove),
-      'pong' => _PongView(state: state, me: me, onInput: onPongInput),
       'reversi' => _ReversiView(state: state, me: me, onMove: onMove),
       'checkers' => _CheckersView(state: state, me: me, onMove: onMove),
       'dots' => _DotsView(state: state, me: me, onMove: onMove),
@@ -801,100 +796,6 @@ class _ChessViewState extends State<_ChessView> {
       ],
     );
   }
-}
-
-class _PongView extends StatelessWidget {
-  const _PongView({required this.state, required this.me, required this.onInput});
-  final Map<String, dynamic> state;
-  final int me;
-  final void Function(int dir) onInput;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
-    final paddles = (state['p'] as List?) ?? [250, 250];
-    final ball = (state['ball'] as Map<String, dynamic>?) ?? {'x': 400, 'y': 250};
-
-    return Column(
-      children: [
-        Text('You control the ${me == 0 ? 'left' : 'right'} paddle'),
-        const SizedBox(height: 8),
-        AspectRatio(
-          aspectRatio: 8 / 5,
-          child: Container(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: const Color(0xAA080716), border: Border.all(color: c.edge)),
-            child: CustomPaint(
-              painter: _PongPainter(
-                p0: (paddles[0] as num).toDouble() / 500,
-                p1: (paddles[1] as num).toDouble() / 500,
-                bx: (ball['x'] as num).toDouble() / 800,
-                by: (ball['y'] as num).toDouble() / 500,
-                tide: c.tide,
-                ember: c.ember,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: GestureDetector(
-                key: const ValueKey('pong-up'),
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (_) => onInput(-1),
-                onTapUp: (_) => onInput(0),
-                onTapCancel: () => onInput(0),
-                child: LiquidGlassCard(radius: 16, padding: const EdgeInsets.symmetric(vertical: 14), child: const Center(child: Icon(Icons.keyboard_arrow_up_rounded))),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: GestureDetector(
-                onTapDown: (_) => onInput(1),
-                onTapUp: (_) => onInput(0),
-                onTapCancel: () => onInput(0),
-                child: LiquidGlassCard(radius: 16, padding: const EdgeInsets.symmetric(vertical: 14), child: const Center(child: Icon(Icons.keyboard_arrow_down_rounded))),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _PongPainter extends CustomPainter {
-  _PongPainter({required this.p0, required this.p1, required this.bx, required this.by, required this.tide, required this.ember});
-  final double p0;
-  final double p1;
-  final double bx;
-  final double by;
-  final Color tide;
-  final Color ember;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final mid = Paint()..color = Colors.white24..strokeWidth = 2;
-    for (double y = 8; y < size.height; y += 16) {
-      canvas.drawLine(Offset(size.width / 2, y), Offset(size.width / 2, y + 8), mid);
-    }
-    final pw = size.width * (12 / 800);
-    final ph = size.height * (90 / 500);
-    final inset = size.width * (30 / 800);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(inset, p0 * size.height), width: pw, height: ph), const Radius.circular(4)),
-      Paint()..color = tide,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(size.width - inset, p1 * size.height), width: pw, height: ph), const Radius.circular(4)),
-      Paint()..color = ember,
-    );
-    canvas.drawCircle(Offset(bx * size.width, by * size.height), 7, Paint()..color = Colors.white);
-  }
-
-  @override
-  bool shouldRepaint(_PongPainter old) => old.p0 != p0 || old.p1 != p1 || old.bx != bx || old.by != by || old.tide != tide || old.ember != ember;
 }
 
 class _ReversiView extends StatelessWidget {

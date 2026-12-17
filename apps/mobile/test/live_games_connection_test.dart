@@ -17,6 +17,11 @@ class _GameAppState extends AppState {
   }
 
   var attempts = 0;
+  final invites = StreamController<Map<String, dynamic>>.broadcast(sync: true);
+
+  @override
+  Stream<Map<String, dynamic>> get onGameInvite => invites.stream;
+
   final _resolved = StreamController<Map<String, dynamic>>.broadcast(sync: true);
 
   @override
@@ -41,6 +46,7 @@ class _GameAppState extends AppState {
   @override
   void dispose() {
     unawaited(_resolved.close());
+    unawaited(invites.close());
     super.dispose();
   }
 }
@@ -76,6 +82,24 @@ void main() {
     app.connectAndReceiveAuthoritativeEvent();
     await tester.pump();
     expect(find.text('Play Together'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a retired invite never replaces an available invite',
+      (tester) async {
+    final app = _GameAppState();
+    addTearDown(app.dispose);
+    await tester.pumpWidget(_subject(app));
+    app.connectAndReceiveAuthoritativeEvent();
+    app.invites.add({'game': 'pong', 'by': 'partner'});
+    await tester.pump();
+    expect(find.text('Accept'), findsNothing);
+    expect(find.text('Paddle Rally'), findsNothing);
+    app.invites.add({'game': 'chess', 'by': 'partner'});
+    app.invites.add({'game': 'pong', 'by': 'partner'});
+    await tester.pump();
+    expect(find.textContaining('invited you to play Chess'), findsOneWidget);
+    expect(find.text('Accept'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

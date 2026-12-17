@@ -38,7 +38,7 @@ function event(socket: Socket, name: string, match: (value: any) => boolean = ()
 const ack = (socket: Socket, name: string, ...args: unknown[]) =>
   socket.timeout(5_000).emitWithAck(name, ...args);
 
-test('two paired accounts exchange chat and advance all nine games', { skip: !uri, timeout: 55_000 }, async () => {
+test('two paired accounts exchange chat and advance all eight games', { skip: !uri, timeout: 55_000 }, async () => {
   assert.ok(uri);
   const local = new URL(uri);
   assert.equal(local.protocol, 'mongodb:');
@@ -188,28 +188,13 @@ test('two paired accounts exchange chat and advance all nine games', { skip: !ur
       await sleep(350);
     }
 
-    const pongInvite = event(b, 'game:invite', (value) => value.game === 'pong');
-    assert.equal((await ack(a, 'game:invite', { game: 'pong' })).ok, true);
-    await pongInvite;
-    const pongStart = event(a, 'game:state', (value) => value.type === 'pong');
-    assert.equal((await ack(b, 'game:respond', { accept: true })).ok, true);
-    const pong = await pongStart;
-    const role = pong.players.indexOf(ids[0]);
-    const moved = event(a, 'game:state', (value) =>
-      value.type === 'pong' && value.state.p[role] < pong.state.p[role]);
-    a.emit('pong:input', { dir: -1 });
-    const pongAfter = await moved;
-    a.emit('pong:input', { dir: 0 });
-    const partnerRole = 1 - role;
-    const partnerMoved = event(a, 'game:state', (value) =>
-      value.type === 'pong' && value.state.p[partnerRole] > pongAfter.state.p[partnerRole]);
-    b.emit('pong:input', { dir: 1 });
-    await partnerMoved;
-    b.emit('pong:input', { dir: 0 });
-    fixtures.pong = { before: pong.state, after: pongAfter.state, move: { dir: -1 }, me: role };
-    const closePong = event(b, 'game:closed');
-    a.emit('game:quit');
-    await closePong;
+    // Older installed clients must not be able to start the retired game.
+    assert.equal((await ack(a, 'game:invite', { game: 'pong' })).ok, false);
+    const retired = await ack(b, 'game:sync');
+    assert.equal(retired.data.invite, null);
+    assert.equal(retired.data.session, null);
+    assert.equal((await ack(b, 'game:respond', { accept: true })).ok, false);
+    assert.equal((await ack(a, 'game:rematch')).ok, false);
 
     const stroke = event(b, 'board:stroke');
     a.emit('board:stroke', {

@@ -20,6 +20,9 @@ class PushIntent {
   final String? gameInviteId;
 
   static PushIntent? parse(String url, Map<String, dynamic> data) {
+    if (data['type'] == 'game_invite' && data['game'] == 'pong') {
+      return null;
+    }
     final route = Uri.tryParse(url);
     if (route == null || route.hasScheme || route.hasAuthority) return null;
     final requestId = data['requestId'];

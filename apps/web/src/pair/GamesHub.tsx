@@ -14,7 +14,6 @@ import { Connect4Board } from './games/Connect4Board';
 import { ChessBoard } from './games/ChessBoard';
 import { DotsBoard } from './games/DotsBoard';
 import { MancalaBoard } from './games/MancalaBoard';
-import { PongBoard } from './games/PongBoard';
 import { ReversiBoard } from './games/ReversiBoard';
 import { TicTacToeBoard } from './games/TicTacToeBoard';
 
@@ -50,8 +49,6 @@ function describe(s: GameSnapshot, me: PlayerIdx, partner: string): { text: stri
       const text = mine ? 'Your move' : `${partner}'s move`;
       return { text: s.state.inCheck ? `${text}. Check` : text, tone: mine ? 'turn' : 'wait' };
     }
-    case 'pong':
-      return s.state.phase === 'countdown' ? { text: 'Get ready', tone: 'turn' } : { text: 'Rally!', tone: 'turn' };
   }
 }
 
@@ -59,7 +56,6 @@ const SIDES: Record<GameType, [string, string]> = {
   tictactoe: ['X', 'O'],
   connect4: ['Tide discs', 'Ember discs'],
   chess: ['White', 'Black'],
-  pong: ['Left paddle', 'Right paddle'],
   reversi: ['Tide discs', 'Ember discs'],
   checkers: ['Tide pieces', 'Ember pieces'],
   dots: ['◆ Tide', '● Ember'],
@@ -72,15 +68,11 @@ const SIDES: Record<GameType, [string, string]> = {
 function GameBoard({
   snapshot,
   me,
-  names,
   onMove,
-  onPong,
 }: {
   snapshot: GameSnapshot;
   me: PlayerIdx;
-  names: [string, string];
   onMove: (move: unknown) => void;
-  onPong: (dir: -1 | 0 | 1) => void;
 }) {
   switch (snapshot.type) {
     case 'tictactoe':
@@ -89,8 +81,6 @@ function GameBoard({
       return <Connect4Board state={snapshot.state} me={me} onMove={onMove} />;
     case 'chess':
       return <ChessBoard state={snapshot.state} me={me} onMove={onMove} />;
-    case 'pong':
-      return <PongBoard state={snapshot.state} me={me} names={names} onInput={onPong} />;
     case 'reversi':
       return <ReversiBoard state={snapshot.state} me={me} onMove={onMove} />;
     case 'checkers':
@@ -122,18 +112,21 @@ export function GamesHub() {
     const sync = () =>
       ask<{ session: GameSnapshot | null; invite: GameInviteDTO | null }>(socket, 'game:sync')
         .then((r) => {
-          setSession(r.session);
-          setInvite(r.invite);
+          setSession(r.session && Object.prototype.hasOwnProperty.call(GAME_META, r.session.type) ? r.session : null);
+          setInvite(r.invite && Object.prototype.hasOwnProperty.call(GAME_META, r.invite.game) ? r.invite : null);
         })
         .catch(() => undefined)
         .finally(() => setLoaded(true));
     void sync();
     const onState = (g: GameSnapshot) => {
+      if (!Object.prototype.hasOwnProperty.call(GAME_META, g.type)) return;
       setSession(g);
       setInvite(null);
     };
     const onClosed = () => setSession(null);
-    const onInvite = (i: GameInviteDTO) => setInvite(i);
+    const onInvite = (i: GameInviteDTO) => {
+      if (Object.prototype.hasOwnProperty.call(GAME_META, i.game)) setInvite(i);
+    };
     const onResolved = () => setInvite(null);
     socket.on('connect', sync);
     socket.on('game:state', onState);
@@ -202,7 +195,6 @@ export function GamesHub() {
     },
     [socket, toast],
   );
-  const pong = useCallback((dir: -1 | 0 | 1) => socket?.emit('pong:input', { dir }), [socket]);
   const quit = () => {
     socket?.emit('game:quit');
     setSession(null);
@@ -249,7 +241,7 @@ export function GamesHub() {
         </p>
 
         <div className="stage__board">
-          <GameBoard key={`${session.type}-${session.round}`} snapshot={session} me={me} names={names} onMove={move} onPong={pong} />
+          <GameBoard key={`${session.type}-${session.round}`} snapshot={session} me={me} onMove={move} />
         </div>
 
         <footer className="stage__foot">
@@ -365,7 +357,5 @@ function isTurn(s: GameSnapshot, idx: number): boolean {
       return s.state.turn === idx;
     case 'chess':
       return (s.state.turn === 'w' ? 0 : 1) === idx;
-    case 'pong':
-      return false;
   }
 }

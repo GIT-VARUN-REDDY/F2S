@@ -1046,7 +1046,11 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                                       )
                                     else
                                       Text(
-                                        m.kind == 'game_invite' ? 'Game invite (${m.game?['type'] ?? 'game'})' : m.text,
+                                        m.kind == 'game_invite'
+                                            ? (pairzeeGameMeta(m.game?['type']) == null
+                                                ? 'Game invite no longer available'
+                                                : 'Game invite (${pairzeeGameMeta(m.game?['type'])!.label})')
+                                            : m.text,
                                         style: TextStyle(color: mine ? c.onAccent : c.ink, fontWeight: mine ? FontWeight.w600 : FontWeight.w400),
                                       ),
                                     ChatMessageMeta(

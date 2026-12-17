@@ -144,6 +144,9 @@ function GameInviteCard({ message, mine }: { message: MessageDTO; mine: boolean 
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const game = message.game!;
+  if (!Object.prototype.hasOwnProperty.call(GAME_META, game.type)) {
+    return <p>Game invite no longer available</p>;
+  }
   const meta = GAME_META[game.type];
 
   const respond = async (accept: boolean) => {

@@ -327,7 +327,6 @@ export interface ClientToServerEvents {
   'game:move': (p: { move: unknown }, ack: Ack) => void;
   'game:rematch': (ack: Ack) => void;
   'game:quit': () => void;
-  'pong:input': (p: { dir: number }) => void;
 
   'board:sync': (ack: Ack<StrokeChunk[]>) => void;
   'board:stroke': (c: StrokeChunk) => void;

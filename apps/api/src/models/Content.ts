@@ -34,7 +34,7 @@ export interface IMessage {
   kind: MessageKind;
   text: string;
   media?: { kind: 'image' | 'voice'; publicId: string; width?: number; height?: number; duration?: number } | null;
-  game?: { type: GameType; status: 'pending' | 'accepted' | 'declined' } | null;
+  game?: { type: GameType | 'pong'; status: 'pending' | 'accepted' | 'declined' } | null;
   clientId?: string;
   readAt?: Date | null;
   createdAt: Date;
@@ -63,7 +63,7 @@ const messageSchema = new Schema<IMessage>(
     game: {
       type: new Schema(
         {
-          type: { type: String, enum: [...GAME_TYPES] },
+          type: { type: String, enum: [...GAME_TYPES, 'pong'] },
           status: { type: String, enum: ['pending', 'accepted', 'declined'] },
         },
         { _id: false },

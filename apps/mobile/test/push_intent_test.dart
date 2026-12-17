@@ -35,6 +35,15 @@ void main() {
     },
   );
 
+  test('retired game invites cannot open Games', () {
+    const data = {'type': 'game_invite', 'game': 'pong', 'inviteId': 'old'};
+    expect(PushIntent.parse('/pair/games', data), isNull);
+    expect(
+      PushIntent.parse('/pair/games', {...data, 'game': 'chess'})?.destination,
+      PushDestination.games,
+    );
+  });
+
   test(
     'cold-start chat tap survives until matching pair restores and opens once',
     () async {

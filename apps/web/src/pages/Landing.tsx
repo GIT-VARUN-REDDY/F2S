@@ -50,7 +50,7 @@ const GROUPS: FeatureGroup[] = [
     title: 'A private space for the two of you',
     lead: 'Only a paired couple can enter. Nobody else can see in.',
     items: [
-      { icon: 'gamepad', title: 'Two-player games', text: 'Tic-Tac-Toe, Connect 4, Chess and Pong, with instant rematches.' },
+      { icon: 'gamepad', title: 'Two-player games', text: 'Tic-Tac-Toe, Connect 4 and Chess, with instant rematches.' },
       { icon: 'play', title: 'Watch together', text: 'Paste a YouTube link and play, pause and seek in sync.' },
       { icon: 'pencil', title: 'Shared whiteboard', text: 'Sketch, doodle and plan on one canvas, live.' },
       { icon: 'chat', title: 'Chat that follows you', text: 'A floating chat button appears only when you are paired. Photos, typing and read receipts included.' },

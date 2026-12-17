@@ -9,9 +9,9 @@ void main() {
 
   test('every arcade and welcome illustration is bundled and decodes',
       () async {
-    expect(kGames.length, 9);
-    expect(kGames.map((game) => game.id).toSet(), hasLength(9));
-    expect(kGames.map((game) => game.coverAsset).toSet(), hasLength(9));
+    expect(kGames.length, 8);
+    expect(kGames.map((game) => game.id).toSet(), hasLength(8));
+    expect(kGames.map((game) => game.coverAsset).toSet(), hasLength(8));
     var bytes = 0;
     for (final asset in [
       ...kGames.map((game) => game.coverAsset),
@@ -31,7 +31,7 @@ void main() {
       codec.dispose();
     }
     expect(bytes, lessThan(240 * 1024));
-    expect(pairzeeGameMeta('pong')?.label, 'Paddle Rally');
+    expect(pairzeeGameMeta('pong'), isNull);
     expect(pairzeeGameMeta('battleship')?.label, 'Fleet Hunt');
     expect(pairzeeGameMeta('unknown'), isNull);
   });

@@ -1,15 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  PONG,
   applyCheckers,
   applyChess,
   checkersLegalMoves,
   createCheckers,
   createChess,
-  createPong,
-  setPongDir,
-  stepPong,
   type CheckersState,
   type ChessMove,
   type MoveResult,
@@ -127,80 +123,4 @@ test('checkers stops a capture chain when crowning, and can win by last capture'
   const won = stateOf(applyCheckers(last, 0, { from: 17, to: 3 }));
   assert.equal(won.winner, 0);
   assert.deepEqual(checkersLegalMoves(won), []);
-});
-
-test('Pong changes only the controlling player’s paddle and honors release and bounds', () => {
-  const state = createPong();
-  setPongDir(state, 0, -1);
-  stepPong(state, 50, () => 0.5);
-  assert.deepEqual(state.p, [228, 250]);
-  assert.deepEqual([state.ball.x, state.ball.y], [400, 250]);
-  setPongDir(state, 0, 0);
-  stepPong(state, 50, () => 0.5);
-  assert.deepEqual(state.p, [228, 250]);
-  setPongDir(state, 1, 1);
-  for (let i = 0; i < 10; i++) stepPong(state, 50, () => 0.5);
-  assert.equal(state.p[1], PONG.H - PONG.PADDLE_H / 2);
-});
-
-test('Pong serves after the countdown, scores for the opposite side, and stops at seven', () => {
-  const state = createPong(1);
-  stepPong(state, PONG.COUNTDOWN_MS, () => 0.5);
-  assert.equal(state.phase, 'playing');
-  assert.equal(state.ball.vx, PONG.BALL_SPEED0);
-
-  state.ball = { x: -PONG.BALL_R - 1, y: 30, vx: -PONG.BALL_SPEED0, vy: 0 };
-  stepPong(state, 10, () => 0.5);
-  assert.deepEqual(state.score, [0, 1]);
-  assert.equal(state.phase, 'countdown');
-  assert.equal(state.serve, 0);
-  assert.deepEqual([state.ball.x, state.ball.y], [400, 250]);
-
-  state.score[1] = PONG.WIN_SCORE - 1;
-  state.phase = 'playing';
-  state.ball = { x: -PONG.BALL_R - 1, y: 30, vx: -PONG.BALL_SPEED0, vy: 0 };
-  stepPong(state, 10, () => 0.5);
-  assert.deepEqual(state.score, [0, PONG.WIN_SCORE]);
-  assert.equal(state.phase, 'over');
-  assert.equal(state.winner, 1);
-});
-
-test('Pong detects swept collisions at maximum speed on both paddle faces', () => {
-  for (const direction of [-1, 1]) {
-    const state = createPong();
-    state.phase = 'playing';
-    state.ball = {
-      x: direction === -1 ? 47 : PONG.W - 47,
-      y: PONG.H / 2,
-      vx: direction * PONG.BALL_MAX,
-      vy: 0,
-    };
-    stepPong(state, 50, () => 0.5);
-    assert.ok(state.ball.vx * direction < 0, 'the paddle should reflect the crossing');
-    assert.deepEqual(state.score, [0, 0]);
-  }
-});
-
-test('Pong does not reflect a fast crossing outside the paddle or after passing it', () => {
-  const state = createPong();
-  state.phase = 'playing';
-  state.ball = { x: 47, y: 170, vx: -PONG.BALL_MAX, vy: 0 };
-  stepPong(state, 50, () => 0.5);
-  assert.equal(state.ball.vx, -PONG.BALL_MAX);
-
-  // The paddle must not reach behind its collision face to recover a miss.
-  state.ball.y = PONG.H / 2;
-  stepPong(state, 50, () => 0.5);
-  assert.deepEqual(state.score, [0, 1]);
-});
-
-test('Pong finds the impact point after a preceding wall reflection', () => {
-  const state = createPong();
-  state.phase = 'playing';
-  state.p[0] = PONG.PADDLE_H / 2;
-  // Before reaching the left paddle, the ball strikes the upper wall.
-  state.ball = { x: 75, y: 14, vx: -600, vy: -450 };
-  stepPong(state, 50, () => 0.5);
-  assert.ok(state.ball.vx > 0);
-  assert.equal(state.ball.y, 26.5);
 });

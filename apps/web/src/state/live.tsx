@@ -267,7 +267,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
 
     const onInvite = (inv: GameInviteDTO) => {
-      if (inv.by === userRef.current?.id || quiet()) return;
+      if (inv.by === userRef.current?.id || quiet() ||
+          !Object.prototype.hasOwnProperty.call(GAME_META, inv.game)) return;
       chime();
       toast.show(`${pairRef.current?.partner.name ?? 'Your pair'} invited you to play ${GAME_META[inv.game].label}`, {
         action: {

@@ -4,7 +4,7 @@ The game board tests render the same `PairzeeGameBoard` used by the app. Each
 fixture includes an opening position and the server's post-input snapshot from
 a two-account run. The tests tap the real board, assert the emitted move, render
 the resulting board, and check that another move is blocked when it is the
-partner's turn. Pong uses a press and a release, not a turn-based move.
+partner's turn.
 
 To regenerate the fixtures, start a disposable MongoDB on localhost and run
 from the repository root:
@@ -17,7 +17,7 @@ node --import tsx --test apps/api/test/pair-space-live.test.ts
 
 The test creates and removes its own uniquely named database. Requires two
 local test Socket.IO clients; it does not touch production accounts. It covers
-accepting a pair, live chat, two moves in every turn-based game, a Pong input,
+accepting a pair, live chat, two moves in each supported game,
 and restoring a Tic-Tac-Toe board after reconnecting.
 
 ```sh

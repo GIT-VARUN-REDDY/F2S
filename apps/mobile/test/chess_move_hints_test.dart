@@ -36,7 +36,6 @@ void main() {
               state: {'fen': fen, 'turn': turn, 'legal': legal, 'draw': draw},
               me: me,
               onMove: onMove ?? (_) {},
-              onPongInput: (_) {},
             ),
           ),
         ),

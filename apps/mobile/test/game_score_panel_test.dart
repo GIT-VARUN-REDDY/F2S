@@ -46,7 +46,6 @@ void main() {
       '2'
     ),
     (
-      'pong',
       'Points',
       {
         'score': [2, 6]

@@ -51,12 +51,6 @@ class GameScorePanel extends StatelessWidget {
         series?['draws'] is int;
     final draws = hasSeries ? series!['draws'] as int : 0;
     final (title, hint, roles, int? Function(int) valueFor) = switch (type) {
-      'pong' => (
-          'Points',
-          'First to 7 wins',
-          ['Left paddle', 'Right paddle'],
-          (int p) => _at(state['score'], p),
-        ),
       'reversi' => (
           'Discs on board',
           'Most discs at the end wins',
@@ -105,7 +99,6 @@ class GameScorePanel extends StatelessWidget {
     final hasBoardColors = const {
       'tictactoe',
       'connect4',
-      'pong',
       'reversi',
       'checkers',
       'dots',

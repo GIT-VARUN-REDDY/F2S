@@ -13,7 +13,6 @@ const titles = {
   'tictactoe': 'Tic-Tac-Toe',
   'connect4': 'Connect 4',
   'chess': 'Chess',
-  'pong': 'Pong',
   'reversi': 'Reversi',
   'checkers': 'Checkers',
   'dots': 'Dots & Boxes',
@@ -63,7 +62,7 @@ void main() {
   for (final MapEntry(key: type, value: name) in titles.entries) {
     const scoreLabels = {
       'tictactoe': 'Round wins', 'connect4': 'Round wins', 'chess': 'Round wins',
-      'pong': 'Points', 'reversi': 'Discs on board', 'checkers': 'Pieces left',
+      'reversi': 'Discs on board', 'checkers': 'Pieces left',
       'dots': 'Boxes claimed', 'mancala': 'Stones in store', 'battleship': 'Enemy ships sunk',
     };
     testWidgets('$name sends the real move and draws the accepted server state', (tester) async {
@@ -77,7 +76,6 @@ void main() {
       final before = fixture['before'] as Map<String, dynamic>;
       final after = fixture['after'] as Map<String, dynamic>;
       final sent = <Map<String, dynamic>>[];
-      final input = <int>[];
       final surface = GlobalKey();
 
       Future<void> draw(Map<String, dynamic> state, {required bool accepted}) async {
@@ -100,14 +98,14 @@ void main() {
                     child: Column(
                       children: [
                         Text(accepted
-                          ? (type == 'pong' ? 'Paddle input applied' : (turn == me ? 'Your turn' : 'Partner’s turn'))
+                          ? (turn == me ? 'Your turn' : 'Partner’s turn')
                           : 'Opening position'),
                         const SizedBox(height: 10),
                         PairzeeGameBoard(type: type, state: state, me: me,
                           partnerName: 'Nila',
                           round: 3,
                           series: const {'wins': [1, 0], 'draws': 1},
-                          onMove: sent.add, onPongInput: input.add),
+                          onMove: sent.add),
                       ],
                     ),
                   ),
@@ -149,22 +147,13 @@ void main() {
         await tester.pump();
       }
 
-      if (type == 'pong') {
-        final gesture = await tester.startGesture(
-          tester.getCenter(find.byKey(const ValueKey('pong-up'))),
-        );
-        await tester.pump(const Duration(milliseconds: 120));
-        await gesture.up();
-        expect(input, [move['dir'], 0]);
-      } else {
-        for (final key in touchKeys[type]!) {
-          final finder = find.byKey(ValueKey(key));
-          await tester.ensureVisible(finder);
-          await tester.tap(finder);
-          await tester.pump();
-        }
-        expect(sent, [move]);
+      for (final key in touchKeys[type]!) {
+        final finder = find.byKey(ValueKey(key));
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pump();
       }
+      expect(sent, [move]);
       await draw(after, accepted: true);
       expect(after, isNot(equals(before)));
       final panel = find.byKey(const ValueKey('game-score-panel'));
@@ -178,7 +167,7 @@ void main() {
           matching: find.text('X')), findsOneWidget);
       }
       final afterTurn = type == 'chess' ? (after['turn'] == 'w' ? 0 : 1) : after['turn'];
-      if (type != 'pong' && afterTurn != me) {
+      if (afterTurn != me) {
         final target = find.byKey(ValueKey(touchKeys[type]!.last));
         await tester.ensureVisible(target);
         await tester.tap(target);
