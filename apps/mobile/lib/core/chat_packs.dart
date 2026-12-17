@@ -5,6 +5,30 @@ import 'package:path_provider/path_provider.dart';
 
 const _origin = 'https://pairzee.vercel.app/pack-media/v1';
 
+const _mediaBytes = <String, int>{
+  'mochi-bounce': 56946,
+  'mochi-call': 10418,
+  'mochi-comfort': 10556,
+  'mochi-dream': 10454,
+  'mochi-game': 10592,
+  'mochi-heart': 10790,
+  'mochi-hi': 10460,
+  'mochi-hug': 10600,
+  'mochi-joy': 10506,
+  'mochi-kiss': 10450,
+  'mochi-laugh': 10709,
+  'mochi-lol': 57620,
+  'mochi-oops': 9986,
+  'mochi-pulse': 24646,
+  'mochi-rain': 20644,
+  'mochi-sad': 9911,
+  'mochi-sleep': 10517,
+  'mochi-thinking': 10505,
+  'mochi-wave': 52497,
+  'mochi-yay': 10738,
+  'mochi-zzz': 24353,
+};
+
 class PairzeePackItem {
   const PairzeePackItem(this.id, this.label, this.symbol, {this.gif = false});
 
@@ -22,6 +46,7 @@ class PairzeePack {
   const PairzeePack(this.title, this.items);
   final String title;
   final List<PairzeePackItem> items;
+  int get downloadBytes => items.fold(0, (total, item) => total + (_mediaBytes[item.id] ?? 0));
 }
 
 const pairzeePacks = [

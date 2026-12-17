@@ -28,7 +28,10 @@ Widget? buildPairzeeChatMedia(
     child: Semantics(
       image: true,
       label: item.label,
-      child: _PackImage(item: item, load: true),
+      child: RepaintBoundary(child: TickerMode(
+        enabled: !MediaQuery.disableAnimationsOf(context),
+        child: _PackImage(item: item, load: true),
+      )),
     ),
   );
 }
@@ -218,7 +221,8 @@ class _MediaTrayState extends State<_MediaTray> {
           TextButton.icon(
             onPressed: busy ? null : () => _changePack(pack, remove: onDisk),
             icon: Icon(onDisk ? Icons.delete_outline : Icons.download_outlined),
-            label: Text(busy ? 'Working…' : onDisk ? 'Remove pack' : 'Download pack'),
+            label: Text(busy ? 'Working…' : onDisk ? 'Remove pack' :
+                'Download pack · ${(pack.downloadBytes / 1024).ceil()} KB'),
           ),
         if (_manage && onDisk && !builtIn)
           FutureBuilder<int>(

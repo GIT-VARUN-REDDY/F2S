@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +12,7 @@ import '../../core/media_decode.dart';
 import '../../core/models.dart';
 import '../../theme/pairzee_theme.dart';
 import 'chat_message_row.dart';
+import 'chat_media_tray.dart';
 import 'chat_typing_indicator.dart';
 import 'chat_voice_recorder.dart';
 
@@ -99,6 +101,8 @@ class _BubbleBevel extends CustomPainter {
 
 String _quoteLabel(ChatMessageDto message) => switch (message.kind) {
       'image' => 'Photo',
+      'sticker' => 'Sticker',
+      'gif' => 'GIF',
       'voice' => 'Voice note',
       'game_invite' => 'Game invite',
       _ => message.text.trim().isEmpty ? 'Message' : message.text.trim(),
@@ -643,11 +647,50 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     }
   }
 
+  bool get _canCompose =>
+      !_voice.hasVoice && !_sending && _failedSend == null && _samePair;
+
+  void _sendText() {
+    if (!_canCompose) return;
+    final text = _ctrl.text.trim();
+    if (text.isEmpty) return;
+    _ctrl.clear();
+    _stopLocalTyping();
+    _sendPayload({'kind': 'text', 'text': text});
+  }
+
+  Future<void> _openMedia(String tab) async {
+    if (!_canCompose) return;
+    _composerFocus.unfocus();
+    final picked = await showPairzeeMediaTray(context, initialTab: tab);
+    if (!mounted || !_canCompose || picked == null) return;
+    switch (picked.kind) {
+      case 'emoji':
+        final value = _ctrl.value;
+        final selection = value.selection;
+        final validSelection = selection.isValid && selection.end <= value.text.length;
+        final start = validSelection ? selection.start : value.text.length;
+        final end = validSelection ? selection.end : value.text.length;
+        final text = value.text.replaceRange(start, end, picked.value);
+        _ctrl.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: start + picked.value.length),
+        );
+        if (_appForeground) _typing.textChanged(text);
+        break;
+      case 'sticker':
+      case 'gif':
+        _stopLocalTyping();
+        _sendPayload({'kind': picked.kind, 'text': picked.value});
+        break;
+    }
+  }
+
   Future<void> _sendPhoto() async {
     if (_sending || _failedSend != null || !_samePair) return;
     try {
       final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
-      if (x == null) return;
+      if (x == null || !mounted || !_canCompose) return;
       final dto = await ApiClient.uploadMedia(File(x.path), 'chat_image');
       _sendPayload({
         'kind': 'image',
@@ -1023,6 +1066,15 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                                           Text('Voice note', style: TextStyle(color: mine ? c.onAccent : c.ink, fontWeight: FontWeight.w600)),
                                         ],
                                       )
+                                    else if (m.kind == 'sticker' || m.kind == 'gif')
+                                      buildPairzeeChatMedia(
+                                        context,
+                                        kind: m.kind,
+                                        value: m.text,
+                                      ) ?? Text(
+                                        m.kind == 'sticker' ? 'Sticker unavailable' : 'GIF unavailable',
+                                        style: TextStyle(color: mine ? c.onAccent : c.ink),
+                                      )
                                     else
                                       Text(
                                         m.kind == 'game_invite' ? 'Game invite (${m.game?['type'] ?? 'game'})' : m.text,
@@ -1100,35 +1152,41 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                   padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
                   child: Row(
                 children: [
-                  if (!_voice.hasVoice)
-                  IconButton(
-                    onPressed: _sendPhoto,
-                    tooltip: 'Attach photo',
-                    icon: const Icon(Icons.photo_outlined),
-                  ),
-                  IconButton(
-                    tooltip: switch (_voice.phase) {
-                      ChatVoicePhase.recording => 'Stop and send voice note',
-                      ChatVoicePhase.ready => _voice.error != null
-                          ? 'Retry voice note' : 'Send voice note',
-                      _ => 'Record voice note',
-                    },
-                    onPressed: switch (_voice.phase) {
-                      ChatVoicePhase.idle => _sending || _failedSend != null || !_samePair
-                          ? null : _voice.toggle,
-                      ChatVoicePhase.recording || ChatVoicePhase.ready => _voice.toggle,
-                      _ => null,
-                    },
-                    icon: Icon(
-                      switch (_voice.phase) {
-                        ChatVoicePhase.recording => Icons.stop_circle_rounded,
-                        ChatVoicePhase.ready => _voice.error != null
-                            ? Icons.refresh_rounded : Icons.send_rounded,
-                        _ => Icons.mic_none_rounded,
+                  if (!_voice.hasVoice) ...[
+                    PopupMenuButton<String>(
+                      tooltip: 'Attachments',
+                      enabled: _canCompose,
+                      icon: const Icon(Icons.more_horiz_rounded),
+                      onSelected: (item) {
+                        if (item == 'images') unawaited(_sendPhoto());
+                        if (item == 'gifs') unawaited(_openMedia('gifs'));
                       },
-                      color: _voice.phase == ChatVoicePhase.recording ? c.danger : null,
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'images',
+                          child: ListTile(leading: Icon(Icons.image_outlined), title: Text('Images')),
+                        ),
+                        PopupMenuItem(
+                          value: 'gifs',
+                          child: ListTile(leading: Icon(Icons.gif_box_outlined), title: Text('GIFs')),
+                        ),
+                        PopupMenuItem(
+                          enabled: false,
+                          child: ListTile(
+                            enabled: false,
+                            leading: Icon(Icons.attach_file_rounded),
+                            title: Text('Files'),
+                            subtitle: Text('Not supported yet'),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    IconButton(
+                      tooltip: 'Emoji and stickers',
+                      onPressed: _canCompose ? () => _openMedia('stickers') : null,
+                      icon: const Icon(Icons.emoji_emotions_outlined),
+                    ),
+                  ],
                   if (_voice.phase == ChatVoicePhase.recording ||
                       _voice.phase == ChatVoicePhase.ready)
                     IconButton(
@@ -1144,24 +1202,20 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                       onChanged: (value) {
                         if (_appForeground && _samePair) _typing.textChanged(value);
                       },
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         hintText: 'Message...',
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       ),
                     ),
                   ),
                   const SizedBox(width: 6),
-                  PairzeeAccentIconButton(
-                    tooltip: 'Send message',
-                    onPressed: () {
-                      if (_voice.hasVoice || _sending || _failedSend != null || !_samePair) return;
-                      final txt = _ctrl.text.trim();
-                      if (txt.isEmpty) return;
-                      _ctrl.clear();
-                      _stopLocalTyping();
-                      _sendPayload({'kind': 'text', 'text': txt});
-                    },
-                    icon: const Icon(Icons.send_rounded),
+                  ChatComposerAction(
+                    draft: _ctrl,
+                    phase: _voice.phase,
+                    voiceError: _voice.error != null,
+                    canCompose: _canCompose,
+                    onTextSend: _sendText,
+                    onVoiceToggle: _voice.toggle,
                   ),
                 ],
                   ),
@@ -1175,3 +1229,65 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
   }
 }
 
+
+/// Exactly one trailing action. A recording/draft always owns the action
+/// until sent or discarded, even if draft text is present.
+class ChatComposerAction extends StatelessWidget {
+  const ChatComposerAction({
+    super.key,
+    required this.draft,
+    required this.phase,
+    required this.voiceError,
+    required this.canCompose,
+    required this.onTextSend,
+    required this.onVoiceToggle,
+  });
+
+  final ValueListenable<TextEditingValue> draft;
+  final ChatVoicePhase phase;
+  final bool voiceError, canCompose;
+  final VoidCallback onTextSend, onVoiceToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: draft,
+      builder: (context, value, _) {
+        final textReady =
+            phase == ChatVoicePhase.idle && value.text.trim().isNotEmpty;
+        if (textReady) {
+          return PairzeeAccentIconButton(
+            tooltip: 'Send message',
+            onPressed: canCompose ? onTextSend : null,
+            icon: const Icon(Icons.send_rounded),
+          );
+        }
+        return IconButton(
+          tooltip: switch (phase) {
+            ChatVoicePhase.recording => 'Stop and send voice note',
+            ChatVoicePhase.ready =>
+              voiceError ? 'Retry voice note' : 'Send voice note',
+            ChatVoicePhase.starting => 'Starting voice note',
+            ChatVoicePhase.stopping => 'Saving voice note',
+            ChatVoicePhase.uploading => 'Sending voice note',
+            ChatVoicePhase.idle => 'Record voice note',
+          },
+          onPressed: switch (phase) {
+            ChatVoicePhase.idle => canCompose ? onVoiceToggle : null,
+            ChatVoicePhase.recording || ChatVoicePhase.ready => onVoiceToggle,
+            _ => null,
+          },
+          icon: Icon(
+            switch (phase) {
+              ChatVoicePhase.recording => Icons.stop_circle_rounded,
+              ChatVoicePhase.ready => voiceError ? Icons.refresh_rounded : Icons.send_rounded,
+              _ => Icons.mic_none_rounded,
+            },
+            color: phase == ChatVoicePhase.recording ? c.danger : null,
+          ),
+        );
+      },
+    );
+  }
+}
