@@ -276,6 +276,7 @@ class _MainShell extends StatefulWidget {
 
 class _MainShellState extends State<_MainShell> {
   final _callObscuresWatch = ValueNotifier<bool>(false);
+  bool _watchFullscreen = false;
 
   @override
   void dispose() {
@@ -296,7 +297,7 @@ class _MainShellState extends State<_MainShell> {
       children: [
         Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: PreferredSize(
+          appBar: _watchFullscreen ? null : PreferredSize(
             preferredSize: const Size.fromHeight(64 * _navSize),
             child: SafeArea(
               bottom: false,
@@ -461,11 +462,16 @@ class _MainShellState extends State<_MainShell> {
           ),
           body: Column(
             children: [
-              const CallAlertAccess(),
+              Visibility(visible: !_watchFullscreen, child: const CallAlertAccess()),
               Expanded(
                 child: WatchNavigationHost(
                   appState: appState,
                   obscuresWatch: _callObscuresWatch,
+                  onFullscreenChanged: (expanded) {
+                    if (mounted && expanded != _watchFullscreen) {
+                      setState(() => _watchFullscreen = expanded);
+                    }
+                  },
                   page: AnimatedSwitcher(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
@@ -524,7 +530,7 @@ class _MainShellState extends State<_MainShell> {
               ),
             ],
           ),
-          bottomNavigationBar: SafeArea(
+          bottomNavigationBar: _watchFullscreen ? null : SafeArea(
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
@@ -543,7 +549,7 @@ class _MainShellState extends State<_MainShell> {
             ),
           ),
         ),
-        Positioned(
+        if (!_watchFullscreen) Positioned(
           left: 12,
           right: 12,
           top: MediaQuery.paddingOf(context).top + 64 * _navSize,
