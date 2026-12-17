@@ -1371,7 +1371,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
 String _discoverInterestLabel(String id) {
   final interest = kInterests.where((item) => item.id == id).firstOrNull;
-  return interest == null ? id : '${interest.emoji} ${interest.label}';
+  return interest?.label ?? id;
 }
 
 class _PhotoInfoPill extends StatelessWidget {
