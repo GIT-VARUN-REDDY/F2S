@@ -21,6 +21,8 @@ class ActiveCallController {
   bool _listening = false;
   VoidCallback? _onEnd;
   final _pictureInPicture = ValueNotifier(false);
+  final _systemHold = ValueNotifier(false);
+  ValueListenable<bool> get systemHold => _systemHold;
   ValueListenable<bool> get pictureInPicture => _pictureInPicture;
 
   Future<bool> start({required bool video, required VoidCallback onEnd}) async {
@@ -71,6 +73,12 @@ class ActiveCallController {
 
   Future<void> _onNativeEvent(MethodCall call) async {
     final args = call.arguments;
+    if (call.method == 'systemHoldChanged') {
+      if (args is Map && _lease != null && args['id'] == _lease) {
+        _systemHold.value = args['held'] == true;
+      }
+      return;
+    }
     if (call.method == 'pictureInPictureChanged') {
       if (args is Map && _lease != null && args['id'] == _lease) {
         _pictureInPicture.value = args['active'] == true;
@@ -91,6 +99,7 @@ class ActiveCallController {
     final id = _lease;
     _lease = null;
     _onEnd = null;
+    if (_systemHold.value) _systemHold.value = false;
     if (id != null) {
       unawaited(_stopNative(id).whenComplete(() {
         if (!_disposed && _lease == null) _pictureInPicture.value = false;
@@ -116,5 +125,6 @@ class ActiveCallController {
       _listening = false;
     }
     _pictureInPicture.dispose();
+    _systemHold.dispose();
   }
 }
