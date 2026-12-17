@@ -1,0 +1,63 @@
+name: Verify Pairzee side-by-side Android packaging
+on:
+  push:
+    branches: ['dot/pairzee-fresh-install-dec17']
+permissions:
+  contents: read
+concurrency:
+  group: pairzee-fresh-install-debug
+  cancel-in-progress: true
+jobs:
+  smoke-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PAIRZEE_SIDE_BY_SIDE_SMOKE: '1'
+      CI: 'true'
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Android and Flutter toolchains
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          (for ((i=0;i<300;i++)); do echo y; done) > "$RUNNER_TEMP/licenses.in"
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' < "$RUNNER_TEMP/licenses.in"
+      - name: Analyze, test and compile isolated Android package
+        run: |
+          flutter --no-version-check pub get --enforce-lockfile
+          flutter --no-version-check analyze --no-pub
+          flutter --no-version-check test --no-pub
+          flutter --no-version-check build apk --debug --no-pub --target-platform android-arm64 --dart-define=API_URL=http://10.0.2.2:4000
+      - name: Verify application ID, label, signer and permission boundaries
+        run: |
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          "$sdk/apksigner" verify --print-certs "$apk"
+          "$sdk/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
+          grep -F "package: name='app.pairzee.pairzee.next.smoke' versionCode='22' versionName='1.0.12'" "$RUNNER_TEMP/apk-badging"
+          grep -F "application-label:'Pairzee Install Check'" "$RUNNER_TEMP/apk-badging"
+          grep -F "launchable-activity: name='app.pairzee.pairzee.MainActivity'" "$RUNNER_TEMP/apk-badging"
+          "$sdk/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions"
+          ! grep -Eq 'android.permission.(BLUETOOTH|FOREGROUND_SERVICE_MEDIA_PROJECTION)' "$RUNNER_TEMP/apk-permissions"
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('build/app/outputs/flutter-apk/app-debug.apk') as apk:
+              app = [name for name in apk.namelist() if name.endswith('kernel_blob.bin')]
+              assert len(app) == 1
+              data = apk.read(app[0])
+              assert b'http://10.0.2.2:4000' in data
+          PY

@@ -10,6 +10,8 @@ plugins {
 }
 
 val pushQa = providers.environmentVariable("PAIRZEE_PUSH_QA").orNull == "1"
+val sideBySideSmoke = providers.environmentVariable("PAIRZEE_SIDE_BY_SIDE_SMOKE").orNull == "1"
+check(!(pushQa && sideBySideSmoke)) { "Select only one Android smoke identity." }
 val keystoreProps = Properties()
 val keystorePropsFile = File(System.getProperty("user.home"), ".pairzee-keystore/key.properties")
 if (keystorePropsFile.exists()) {
@@ -33,6 +35,7 @@ val verifyPairzeeReleaseSigning = tasks.register("verifyPairzeeReleaseSigning") 
     description = "Require the official signing identity before packaging a Pairzee release."
     doLast {
         val store = releaseStore
+        check(!sideBySideSmoke) { "The side-by-side smoke identity must not produce a release." }
         if (!hasReleaseKey || store == null || !store.isFile) {
             throw GradleException("Pairzee release signing is not configured. Supply the official keystore and key.properties.")
         }
@@ -102,7 +105,10 @@ android {
 
     buildTypes {
         getByName("debug") {
-            if (pushQa) {
+            if (sideBySideSmoke) {
+                applicationIdSuffix = ".next.smoke"
+                manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Install Check"
+            } else if (pushQa) {
                 applicationIdSuffix = ".pushqa"
                 manifestPlaceholders["pairzeeAppLabel"] = "Pairzee Push QA"
             }
