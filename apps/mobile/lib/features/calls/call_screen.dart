@@ -1286,17 +1286,22 @@ class _CallAction extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(3, 0, 3, 10),
-                child: Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    height: 1.08,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 9,
-                    color: effectiveInk.withValues(
-                      alpha: onPressed == null ? .65 : 1,
+                child: SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(9) * 2.35,
+                  child: Center(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        height: 1.08,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 9,
+                        color: effectiveInk.withValues(
+                          alpha: onPressed == null ? .65 : 1,
+                        ),
+                      ),
                     ),
                   ),
                 ),
