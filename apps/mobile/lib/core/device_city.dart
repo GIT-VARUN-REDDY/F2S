@@ -19,7 +19,9 @@ class DeviceCity {
 
   static Future<String?> lookup(double lat, double lng) async {
     if (!lat.isFinite || !lng.isFinite ||
-        lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+        lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return null;
+    }
     try {
       return cityLabel(await _channel.invokeMethod<String>('lookup', {
         'lat': lat,
