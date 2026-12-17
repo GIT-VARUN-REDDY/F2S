@@ -313,10 +313,17 @@ class _AuthScreenState extends State<AuthScreen> {
                         style: OutlinedButton.styleFrom(
                           backgroundColor: Colors.white,
                           foregroundColor: const Color(0xFF1F1F1F),
+                          disabledBackgroundColor: const Color(0xFFF0EDF2),
+                          disabledForegroundColor: const Color(0xFF544C59),
                           minimumSize: const Size.fromHeight(50),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
                           ),
+                        ).copyWith(
+                          // Generic glass ink must not overlay the branded white
+                          // surface, especially behind the dark label at night.
+                          backgroundBuilder: (_, states, child) =>
+                              child ?? const SizedBox.shrink(),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
