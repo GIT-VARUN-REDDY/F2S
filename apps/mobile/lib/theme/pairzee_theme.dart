@@ -433,6 +433,7 @@ class LiquidGlassCard extends StatelessWidget {
     this.blur = 0,
     this.margin,
     this.onTap,
+    this.showShadow = true,
   });
 
   final Widget child;
@@ -443,6 +444,7 @@ class LiquidGlassCard extends StatelessWidget {
   final double blur;
   final EdgeInsetsGeometry? margin;
   final VoidCallback? onTap;
+  final bool showShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -511,7 +513,7 @@ class LiquidGlassCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: br,
         boxShadow: [
-          if (c.isDark)
+          if (c.isDark && showShadow)
             BoxShadow(
               color: const Color(0x500F041A),
               blurRadius: strong ? 19 : 11,
