@@ -15,6 +15,7 @@ import 'features/pair/partner_activity_notch.dart';
 import 'features/pair/watch_tab.dart';
 import 'features/profile/profile_photo_gate.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/shell/roseglass_navigation.dart';
 import 'theme/pairzee_theme.dart';
 
 void main() {
@@ -537,9 +538,10 @@ class _MainShellState extends State<_MainShell> {
               child: LiquidGlassCard(
                 strong: true,
                 blur: 9,
+                showShadow: false,
                 radius: 34 * _navSize,
                 padding: const EdgeInsets.all(6 * _navSize),
-                child: _RoseglassNavigation(
+                child: RoseglassNavigation(
                   index: tab,
                   showDiscover: !paired,
                   hasUnreadChat: appState.unreadChat > 0,
@@ -564,140 +566,6 @@ class _MainShellState extends State<_MainShell> {
           obscuresWatch: _callObscuresWatch,
         ),
       ],
-    );
-  }
-}
-
-class _RoseglassNavigation extends StatelessWidget {
-  const _RoseglassNavigation({
-    required this.index,
-    required this.hasUnreadChat,
-    required this.showDiscover,
-    required this.onSelect,
-  });
-
-  final int index;
-  final bool hasUnreadChat;
-  final bool showDiscover;
-  final ValueChanged<int> onSelect;
-  static const _labels = ['Discover', 'Pair Space', 'Profile'];
-  static const _icons = [
-    Icons.explore_outlined,
-    Icons.link_rounded,
-    Icons.person_outline_rounded,
-  ];
-  static const _selectedIcons = [
-    Icons.explore_rounded,
-    Icons.link_rounded,
-    Icons.person_rounded,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 240);
-    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-    final extent = 52 * _navSize + (scale > 1.3 ? 16.0 : 0.0);
-    final visible = showDiscover ? const [0, 1, 2] : const [1, 2];
-    final slot = visible.indexOf(index);
-    final selectedIndex = slot < 0 ? 0 : slot;
-    return SizedBox(
-      height: extent,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(
-            child: AnimatedAlign(
-              duration: duration,
-              curve: const Cubic(0.22, 1, 0.36, 1),
-              alignment: AlignmentDirectional(2.0 * selectedIndex / (visible.length - 1) - 1.0, 0),
-              child: FractionallySizedBox(
-                widthFactor: 1 / visible.length,
-                heightFactor: 1,
-                child: LiquidPill(
-                  selection: selectedIndex,
-                  child: CustomPaint(
-                    foregroundPainter: RoseglassRim(
-                      radius: 28,
-                      dark: c.isDark,
-                      bright: true,
-                    ),
-                    child: DecoratedBox(
-                      key: const ValueKey('roseglass-nav-indicator'),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(28),
-                        gradient: c.activePillGrad,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: List.generate(visible.length, (slot) {
-              final i = visible[slot];
-              final selected = slot == selectedIndex;
-              final fg = selected ? c.activePillInk : c.ink2;
-              final unread = i == 1 && hasUnreadChat;
-              void select() => onSelect(i);
-              return Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: selected,
-                  label: unread ? '${_labels[i]}, unread chat' : _labels[i],
-                  onTap: select,
-                  excludeSemantics: true,
-                  child: SpringTap(
-                    onTap: select,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Icon(
-                              selected ? _selectedIcons[i] : _icons[i],
-                              size: 22,
-                              color: fg,
-                            ),
-                            if (unread)
-                              const PositionedDirectional(
-                                end: -6,
-                                top: -2,
-                                child: ChatUnreadDot(),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            _labels[i],
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: fg,
-                              height: 1.13,
-                              fontSize: 11.5,
-                              fontWeight:
-                                  selected ? FontWeight.w800 : FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ],
-      ),
     );
   }
 }
