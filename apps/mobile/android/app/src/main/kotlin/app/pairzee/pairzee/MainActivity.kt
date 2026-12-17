@@ -273,6 +273,22 @@ class MainActivity : FlutterActivity() {
         return CallPipParams.build(action)
     }
 
+    /** Android Back from our already-minimized call. Never ends the call. */
+    internal fun backgroundActiveCall(id: Int): Boolean {
+        if (ActiveCallHost.startedId(this) != id || isFinishing) return false
+        if (supportsCallPictureInPicture() && pipCallId == id && !isInPictureInPictureMode) {
+            ActiveCallHost.pictureInPictureChanged(this, true)
+            val entered = try {
+                enterPictureInPictureMode(callPictureInPictureParams())
+            } catch (_: RuntimeException) {
+                false
+            }
+            if (entered) return true
+            ActiveCallHost.pictureInPictureChanged(this, false)
+        }
+        return moveTaskToBack(true)
+    }
+
     override fun onResume() {
         super.onResume()
         // An OEM or user setting can decline the leave gesture. Restore the

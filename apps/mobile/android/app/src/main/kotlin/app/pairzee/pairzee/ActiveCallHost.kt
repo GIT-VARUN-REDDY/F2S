@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,7 @@ internal object ActiveCallHost {
         var result: MethodChannel.Result?,
     ) {
         var started = false
+        var stopModeObserver: (() -> Unit)? = null
     }
 
     private var lease: Lease? = null
@@ -79,6 +81,13 @@ internal object ActiveCallHost {
                         end(context, next)
                     }
                 }
+                "background" -> {
+                    val current = lease
+                    val currentActivity = activity?.get()
+                    result.success(current != null && currentActivity != null &&
+                        current.engine === engine && current.id == id && current.started &&
+                        currentActivity.backgroundActiveCall(current.id))
+                }
                 "stop" -> {
                     val current = lease
                     if (current != null && id == current.id && current.engine === engine) {
@@ -109,12 +118,37 @@ internal object ActiveCallHost {
 
     fun expectedVideo(id: Int): Boolean? = lease?.takeIf { it.id == id }?.video
 
-    fun started(id: Int) {
+    fun started(context: Context, id: Int) {
         val current = lease?.takeIf { it.id == id } ?: return
         current.started = true
         activity?.get()?.updateCallPictureInPicture(id)
         current.result?.success(true)
         current.result = null
+        if (Build.VERSION.SDK_INT >= 31) observeCarrierAudioMode(context, current)
+    }
+
+    @android.annotation.TargetApi(31)
+    private fun observeCarrierAudioMode(context: Context, current: Lease) {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return
+        var last = false
+        val listener = AudioManager.OnModeChangedListener { mode ->
+            // MODE_RINGTONE and ordinary VoIP/ducking are not accepted carrier calls.
+            val held = mode == AudioManager.MODE_IN_CALL
+            if (lease === current && held != last) {
+                last = held
+                current.channel.invokeMethod("systemHoldChanged", mapOf("id" to current.id, "held" to held))
+            }
+        }
+        try {
+            audio.addOnModeChangedListener(context.mainExecutor, listener)
+            current.stopModeObserver = {
+                try { audio.removeOnModeChangedListener(listener) } catch (_: RuntimeException) { }
+            }
+            listener.onModeChanged(audio.mode)
+        } catch (_: RuntimeException) {
+            current.stopModeObserver?.invoke()
+            current.stopModeObserver = null
+        }
     }
 
     fun failed(context: Context, id: Int) {
@@ -130,6 +164,8 @@ internal object ActiveCallHost {
     fun serviceDestroyed(id: Int) {
         val current = lease?.takeIf { it.id == id } ?: return
         lease = null
+        current.stopModeObserver?.invoke()
+        current.stopModeObserver = null
         activity?.get()?.updateCallPictureInPicture(null)
         current.result?.success(false)
         current.result = null
@@ -140,6 +176,8 @@ internal object ActiveCallHost {
     private fun end(context: Context, current: Lease) {
         if (lease !== current) return
         lease = null
+        current.stopModeObserver?.invoke()
+        current.stopModeObserver = null
         activity?.get()?.updateCallPictureInPicture(null)
         current.result?.success(false)
         current.result = null

@@ -4,7 +4,9 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/native_call_bridge.dart';
+import '../../theme/pairzee_theme.dart';
 import 'active_call_controller.dart';
+import 'call_back_handler.dart';
 import 'call_picture_in_picture.dart';
 import 'call_recovery.dart';
 import 'call_screen.dart';
@@ -46,6 +48,10 @@ class CallOverlayState extends State<CallOverlay> {
   final _candidates = <RTCIceCandidate>[];
   bool _remoteDescription = false;
   String? _incomingCallId;
+  String? _serverCallId;
+  bool _remoteSystemHold = false;
+  bool _holdSocketOnline = false;
+  bool get _onHold => _activeCall.systemHold.value || _remoteSystemHold;
   AndroidCallAction? _pendingAndroidAction;
   AppLifecycleListener? _nativeLifecycle;
   final _activeCall = ActiveCallController();
@@ -61,6 +67,7 @@ class CallOverlayState extends State<CallOverlay> {
     super.initState();
     _app.addListener(_checkCallScope);
     _activeCall.pictureInPicture.addListener(_pictureInPictureChanged);
+    _activeCall.systemHold.addListener(_localHoldChanged);
     if (NativeCallBridge.available) {
       _nativeLifecycle = AppLifecycleListener(onResume: _readAndroidAction);
       NativeCallBridge.setActionListener(_readAndroidAction);
@@ -87,6 +94,14 @@ class CallOverlayState extends State<CallOverlay> {
       _app.onCallSignal.listen((data) => _signals?.add(data)),
       _app.onCallMedia.listen((data) {
         if (!mounted || _phase == PairzeeCallPhase.idle) return;
+        if (data['systemHold'] case final bool held) {
+          if (_serverCallId != null && data['callId'] == _serverCallId &&
+              _remoteSystemHold != held) {
+            setState(() => _remoteSystemHold = held);
+            _applyHoldTracks();
+          }
+          return;
+        }
         if (data['audio'] case final bool enabled) {
           setState(() => _partnerMic = enabled);
         }
@@ -112,7 +127,12 @@ class CallOverlayState extends State<CallOverlay> {
       // An ended pairing or cleared session may never deliver call:ended.
       // Don't emit a hangup into what could now be a different pair.
       _reset();
+      return;
     }
+    final online = _app.socket?.connected == true;
+    if (online == _holdSocketOnline) return;
+    _holdSocketOnline = online;
+    if (online) _sendHold();
   }
 
   void _incoming(Map<String, dynamic> data) {
@@ -122,6 +142,7 @@ class CallOverlayState extends State<CallOverlay> {
     final callId = data['callId'];
     if (callId is String) {
       _incomingCallId = callId;
+      _serverCallId = callId;
       _applyAndroidAction();
       final epoch = _epoch;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -207,6 +228,7 @@ class CallOverlayState extends State<CallOverlay> {
   void _begin({required bool video, required bool caller}) {
     final epoch = ++_epoch;
     _callScope = (_app.user?.id, _app.user?.pairId);
+    _holdSocketOnline = _app.socket?.connected == true;
     _signals = CallSignalQueue(onError: (error, stack) {
       if (_current(epoch)) _fail('Could not establish the call. Try again.');
     });
@@ -259,7 +281,12 @@ class CallOverlayState extends State<CallOverlay> {
     final epoch = _epoch;
     unawaited(_ack('call:invite', {'mode': _video ? 'video' : 'audio'})
         .then((result) {
-      if (!_current(epoch) || _phase != PairzeeCallPhase.outgoing) return;
+      if (!_current(epoch)) return;
+      if (result['data'] case {'callId': final String id}) {
+        _serverCallId = id;
+        if (_activeCall.systemHold.value) _sendHold();
+      }
+      if (_phase != PairzeeCallPhase.outgoing) return;
       if (result['ok'] == true) {
         _ringback.start();
       } else {
@@ -406,6 +433,7 @@ class CallOverlayState extends State<CallOverlay> {
       return local;
     }
     _localStream = local;
+    _applyHoldTracks();
     // _capture only runs once the peer accepted. Android 14+ requires the
     // app to be visible when a mic/camera service starts; don't wait for ICE.
     // A failed background lease must not block an ordinary in-app call.
@@ -579,6 +607,7 @@ class CallOverlayState extends State<CallOverlay> {
     _connectedAt ??= DateTime.now();
     if (_phase != PairzeeCallPhase.active) {
       setState(() => _phase = PairzeeCallPhase.active);
+      _sendHold();
     }
     _clock ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
@@ -678,6 +707,9 @@ class CallOverlayState extends State<CallOverlay> {
     _ringback.stop();
     _reconnectingTone.stop();
     _callScope = null;
+    _serverCallId = null;
+    _holdSocketOnline = false;
+    _remoteSystemHold = false;
     _activeCall.stop();
     final incomingId = _incomingCallId;
     _incomingCallId = null;
@@ -758,10 +790,72 @@ class CallOverlayState extends State<CallOverlay> {
   void _sendMedia() =>
       _app.socket?.emit('call:media', {'audio': _mic, 'video': _camera});
 
+  void _localHoldChanged() {
+    if (!mounted || _callScope == null) return;
+    setState(() {});
+    _applyHoldTracks();
+    _sendHold();
+  }
+
+  void _applyHoldTracks() {
+    _localStream?.getAudioTracks().forEach((track) => track.enabled = _mic && !_onHold);
+    _localStream?.getVideoTracks().forEach((track) => track.enabled = _camera && !_onHold);
+  }
+
+  void _sendHold() {
+    final id = _serverCallId;
+    final socket = _app.socket;
+    if (id == null || socket?.connected != true ||
+        _phase == PairzeeCallPhase.incoming ||
+        _phase == PairzeeCallPhase.outgoing ||
+        _phase == PairzeeCallPhase.idle) return;
+    socket!.emit('call:hold', {
+      'callId': id,
+      'systemHold': _activeCall.systemHold.value,
+    });
+  }
+
+  Widget _withHoldMessage(Widget child) {
+    if (!_onHold) return child;
+    final local = _activeCall.systemHold.value;
+    final c = PairzeeColors.of(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        Positioned(
+          left: 16,
+          right: 16,
+          top: MediaQuery.paddingOf(context).top + 112,
+          child: Center(
+            child: Semantics(
+              liveRegion: true,
+              child: Material(
+                color: c.glassSolid,
+                borderRadius: BorderRadius.circular(18),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Text(
+                    local
+                        ? 'Pairzee is on hold while you’re on another call.'
+                        : 'Your partner is on another call. Pairzee is on hold.',
+                    style: TextStyle(color: c.ink),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
     _app.removeListener(_checkCallScope);
     _activeCall.pictureInPicture.removeListener(_pictureInPictureChanged);
+    _activeCall.systemHold.removeListener(_localHoldChanged);
     _nativeLifecycle?.dispose();
     NativeCallBridge.setActionListener(null);
     for (final subscription in _listeners) {
@@ -800,7 +894,8 @@ class CallOverlayState extends State<CallOverlay> {
     final timer =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     final partnerPhoto = partner?.photos.firstOrNull?.thumb;
-    final remoteVideo = _video &&
+    final remoteVideo = !_onHold &&
+            _video &&
             _partnerCamera &&
             _remoteVideoReady &&
             _remoteRenderer != null
@@ -815,71 +910,79 @@ class CallOverlayState extends State<CallOverlay> {
           video: _video,
           reconnecting: _phase == PairzeeCallPhase.reconnecting,
           preview: remoteVideo,
+          onHold: _onHold,
         ),
       );
     }
     if (_minimized) {
       return Positioned.fill(
-        child: PairzeeMinimizedCall(
-          partnerName: name,
-          photo: partnerPhoto,
-          video: _video,
-          status: _phase == PairzeeCallPhase.reconnecting
-              ? 'Reconnecting…'
-              : timer,
-          preview: remoteVideo,
-          onRestore: () => setState(() => _minimized = false),
+        child: CallBackHandler(
+          onBack: _activeCall.canRequestBackground
+              ? () => unawaited(_activeCall.requestBackground())
+              : null,
+          child: _withHoldMessage(PairzeeMinimizedCall(
+            partnerName: name,
+            photo: partnerPhoto,
+            video: _video,
+            status: _phase == PairzeeCallPhase.reconnecting
+                ? 'Reconnecting…'
+                : timer,
+            preview: remoteVideo,
+            onRestore: () => setState(() => _minimized = false),
+          )),
         ),
       );
     }
     return Positioned.fill(
-      child: PairzeeCallScreen(
-        phase: _phase,
-        partnerName: name,
-        photo: partnerPhoto,
-        video: _video,
-        elapsed: timer,
-        remoteAudioStats: _partnerMic ? _remoteAudioStats : null,
-        micOn: _mic,
-        cameraOn: _camera,
-        speakerOn: _speaker,
-        remoteVideo: remoteVideo,
-        partnerCameraOn: _partnerCamera,
-        localVideo: _localRenderer == null
+      child: CallBackHandler(
+        onBack: _phase == PairzeeCallPhase.incoming ||
+                _phase == PairzeeCallPhase.outgoing
             ? null
-            : RTCVideoView(_localRenderer!,
-                mirror: true,
-                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
-        onAccept: _accept,
-        onEnd: endCall,
-        onMinimize: () => setState(() => _minimized = true),
-        onMute: () {
-          setState(() => _mic = !_mic);
-          _localStream
-              ?.getAudioTracks()
-              .forEach((track) => track.enabled = _mic);
-          _sendMedia();
-        },
-        onCamera: () {
-          setState(() => _camera = !_camera);
-          _localStream
-              ?.getVideoTracks()
-              .forEach((track) => track.enabled = _camera);
-          _sendMedia();
-        },
-        onSwitchCamera: () async {
-          final track = _localStream?.getVideoTracks().firstOrNull;
-          if (track == null) return;
-          try {
-            await Helper.switchCamera(track);
-          } catch (_) {
-            _notice('Could not switch the camera.');
-          }
-        },
-        onSpeaker: () {
-          setState(() => _speaker = !_speaker);
-          unawaited(_routeAudio(_speaker));
-        },
+            : () => setState(() => _minimized = true),
+        child: _withHoldMessage(PairzeeCallScreen(
+          phase: _phase,
+          partnerName: name,
+          photo: partnerPhoto,
+          video: _video,
+          elapsed: timer,
+          remoteAudioStats: _partnerMic && !_onHold ? _remoteAudioStats : null,
+          micOn: _mic,
+          cameraOn: _camera,
+          speakerOn: _speaker,
+          remoteVideo: remoteVideo,
+          partnerCameraOn: _partnerCamera,
+          localVideo: _onHold || _localRenderer == null
+              ? null
+              : RTCVideoView(_localRenderer!,
+                  mirror: true,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+          onAccept: _accept,
+          onEnd: endCall,
+          onMinimize: () => setState(() => _minimized = true),
+          onMute: () {
+            setState(() => _mic = !_mic);
+            _applyHoldTracks();
+            _sendMedia();
+          },
+          onCamera: () {
+            setState(() => _camera = !_camera);
+            _applyHoldTracks();
+            _sendMedia();
+          },
+          onSwitchCamera: () async {
+            final track = _localStream?.getVideoTracks().firstOrNull;
+            if (track == null) return;
+            try {
+              await Helper.switchCamera(track);
+            } catch (_) {
+              _notice('Could not switch the camera.');
+            }
+          },
+          onSpeaker: () {
+            setState(() => _speaker = !_speaker);
+            unawaited(_routeAudio(_speaker));
+          },
+        )),
       ),
     );
   }

@@ -1149,6 +1149,9 @@ class AppState extends ChangeNotifier {
       s.on('call:media', (raw) {
         if (raw is Map<String, dynamic>) _callMediaCtrl.add(raw);
       });
+      s.on('call:hold', (raw) {
+        if (socket == s && raw is Map<String, dynamic>) _callMediaCtrl.add(raw);
+      });
 
       socket = s;
       s.connect();
