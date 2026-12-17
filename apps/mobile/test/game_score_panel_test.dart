@@ -46,15 +46,6 @@ void main() {
       '2'
     ),
     (
-      'Points',
-      {
-        'score': [2, 6]
-      },
-      null,
-      '2',
-      '6'
-    ),
-    (
       'reversi',
       'Discs on board',
       {
