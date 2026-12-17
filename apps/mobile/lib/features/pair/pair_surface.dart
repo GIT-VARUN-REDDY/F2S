@@ -88,6 +88,7 @@ class PairActivityTabs extends StatelessWidget {
         : const Duration(milliseconds: 230);
     final index = _tabs.indexWhere((item) => item.$1 == selected);
     return LiquidGlassCard(
+      showShadow: false,
       radius: 22,
       padding: const EdgeInsets.all(4),
       child: Stack(
@@ -109,16 +110,6 @@ class PairActivityTabs extends StatelessWidget {
                         decoration: BoxDecoration(
                           gradient: c.brandGrad,
                           borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            if (c.isDark)
-                              BoxShadow(
-                                color: c.cross.withValues(
-                                  alpha: .47,
-                                ),
-                                blurRadius: 9,
-                                offset: const Offset(0, 3),
-                              ),
-                          ],
                         ),
                       ),
                     ),
