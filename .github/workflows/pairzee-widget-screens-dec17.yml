@@ -28,9 +28,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pairzee-widget-screens"
           export PAIRZEE_ROSEGLASS_PAIR_SHOTS="$RUNNER_TEMP/pairzee-widget-screens"
           export PAIRZEE_RIM_RENDER="$RUNNER_TEMP/pairzee-widget-screens/control-rim"
-          grep -R 'Platform.environment' test | grep -E 'SCREEN|SHOTS|RENDER' || true
+          for area in system growth notch calls auth discover; do
+            mkdir -p "$RUNNER_TEMP/pairzee-widget-screens/$area"
+          done
+          export PAIRZEE_SYSTEM_SCREENSHOTS="$RUNNER_TEMP/pairzee-widget-screens/system"
+          export PAIRZEE_GROWTH_SCREENSHOT_DIR="$RUNNER_TEMP/pairzee-widget-screens/growth"
+          export PAIRZEE_NOTCH_SCREEN_DIR="$RUNNER_TEMP/pairzee-widget-screens/notch"
+          export PAIRZEE_CALL_SCREENSHOTS="$RUNNER_TEMP/pairzee-widget-screens/calls"
+          export PAIRZEE_SCREENSHOT_DIR="$RUNNER_TEMP/pairzee-widget-screens/auth"
+          export PAIRZEE_DISCOVER_PILLS_SHOTS="$RUNNER_TEMP/pairzee-widget-screens/discover"
           flutter --no-version-check pub get --enforce-lockfile
-          flutter --no-version-check test --no-pub test/roseglass_pair_flow_test.dart test/roseglass_reflection_test.dart test/roseglass_shell_test.dart test/roseglass_navigation_test.dart test/clean_control_theme_test.dart
+          flutter --no-version-check test --no-pub test/roseglass_pair_flow_test.dart test/roseglass_reflection_test.dart test/roseglass_shell_test.dart test/roseglass_navigation_test.dart test/clean_control_theme_test.dart test/roseglass_system_screens_test.dart test/growth_pilot_test.dart test/partner_activity_notch_test.dart test/watch_screen_review_test.dart test/call_recovery_test.dart test/screen_review_test.dart test/discover_photo_pills_test.dart
           mkdir -p "$RUNNER_TEMP/pairzee-widget-screens/games-light" "$RUNNER_TEMP/pairzee-widget-screens/games-dark"
           PAIRZEE_GAME_SCREENSHOTS="$RUNNER_TEMP/pairzee-widget-screens/games-light" flutter --no-version-check test --no-pub test/game_board_screens_test.dart
           PAIRZEE_GAME_DARK=1 PAIRZEE_GAME_SCREENSHOTS="$RUNNER_TEMP/pairzee-widget-screens/games-dark" flutter --no-version-check test --no-pub test/game_board_screens_test.dart
