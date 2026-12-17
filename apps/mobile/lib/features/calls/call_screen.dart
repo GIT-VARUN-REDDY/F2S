@@ -201,7 +201,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
     final ink = colors.isDark || showRemote ? Colors.white : colors.ink;
     const videoTint = Color(0xAE171121);
     Widget hud(String region, Widget child) {
-      final radius = BorderRadius.circular(region == 'actions' ? 25 : 19);
+      final radius = BorderRadius.circular(19);
       final stops = showRemote
           ? const [Color(0x13FADEFF), Color(0x00201B31), Color(0x1B7B5BC1)]
           : colors.isDark
@@ -226,10 +226,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
             ),
           ),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: region == 'actions' ? 8 : 12,
-              vertical: region == 'actions' ? 8 : 4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: child,
           ),
         ),
@@ -419,9 +416,10 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                     ),
                     const SizedBox(height: 8),
                     Center(
-                      child: hud(
-                        'actions',
-                        Wrap(
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Wrap(
+                          key: const ValueKey('call-actions-row'),
                           alignment: WrapAlignment.center,
                           spacing: 4,
                           runSpacing: 5,
@@ -1177,6 +1175,10 @@ class _CallAction extends StatelessWidget {
   final IconData icon;
   final Color? color, foreground;
   final VoidCallback? onPressed;
+  static const _videoControlShadows = [
+    Shadow(color: Colors.black87, blurRadius: 4),
+    Shadow(color: Colors.black54, offset: Offset(0, 1.5), blurRadius: 2),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -1194,11 +1196,16 @@ class _CallAction extends StatelessWidget {
       tooltip: label,
       style: IconButton.styleFrom(
         foregroundColor: effectiveInk,
+        backgroundColor: Colors.transparent,
         minimumSize: const Size.square(48),
         padding: EdgeInsets.zero,
       ),
       onPressed: onPressed,
-      icon: Icon(icon, size: 21),
+      icon: Icon(
+        icon,
+        size: 21,
+        shadows: onVideo && background == null ? _videoControlShadows : null,
+      ),
     );
     return SizedBox(
       width: 50,
@@ -1245,6 +1252,7 @@ class _CallAction extends StatelessWidget {
               fontWeight: FontWeight.w600,
               fontSize: 10,
               color: c.isDark || onVideo ? Colors.white : c.ink2,
+              shadows: onVideo ? _videoControlShadows : null,
             ),
           ),
         ],
