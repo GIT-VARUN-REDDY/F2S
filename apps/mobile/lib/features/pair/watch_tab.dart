@@ -910,6 +910,17 @@ function syncPlayer(playing,position) {
     _setFullscreen(true);
   }
 
+  String _dockLabel(bool mini) {
+    if (_playerError != null) return _playerError!;
+    if (_error != null) return _error!;
+    if (mini) return 'Drag to move';
+    if (!_connected) return 'Reconnecting';
+    if (_awaitingSnapshot) return 'Syncing room';
+    if (_blocked && _playing) return 'Tap Play in the video';
+    if (!_ready && widget.playerPlaceholderBuilder == null) return 'Opening video';
+    return _playing ? 'Playing together' : 'Paused for both';
+  }
+
   Widget _buildDock(BuildContext context, Widget page, bool routeCurrent) {
     final full = widget.fullControls;
     final expanded = full && _fullscreen;
@@ -988,7 +999,7 @@ function syncPlayer(playing,position) {
                           _miniOffset = Offset(x, y) + details.delta;
                         }) : null,
                         child: Text(
-                          _playerError ?? _error ?? (mini ? 'Drag to move' :\n                              !_connected ? 'Reconnecting' :\n                              _awaitingSnapshot ? 'Syncing room' :\n                              !_ready && widget.playerPlaceholderBuilder == null ? 'Opening video' :\n                              _playing ? 'Playing together' : 'Paused for both'),
+                          _dockLabel(mini),
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                         ),
                       )),
