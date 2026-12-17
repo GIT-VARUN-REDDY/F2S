@@ -41,6 +41,13 @@ def tap_system(ids, labels, seconds=25):
         time.sleep(.5)
     raise RuntimeError(f'No recognized Android consent control {labels}; UI: {sorted(seen)}')
 
+def grant():
+    options = {'a single app', 'share one app', 'one app'}
+    if any(n.get('package') == 'com.android.systemui' and n.get('text', '').strip().lower() in options for n in sys_ui()):
+        tap_system(set(), options)
+        tap_system(set(), {'entire screen', 'share entire screen', 'whole screen'})
+    tap_system({'android:id/button1'}, {'start now', 'share', 'start sharing'})
+
 def no_service():
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -56,11 +63,11 @@ no_service()
 expect('PROMPT_LATE')
 expect('REJECTED_LATE')
 # The cancelled consent can still be granted in System UI; native must ignore it.
-tap_system({'android:id/button1'}, {'start now', 'share', 'start sharing'})
+grant()
 no_service()
 for stage in ('HANGUP', 'LOCK'):
     expect('PROMPT_' + stage)
-    tap_system({'android:id/button1'}, {'start now', 'share', 'start sharing'})
+    grant()
     expect('CAPTURE_' + stage)
     if 'PairzeeProjectionService' not in adb('shell', 'dumpsys', 'activity', 'services', 'app.pairzee.pairzee'):
         raise RuntimeError('Capture had no typed foreground service')
