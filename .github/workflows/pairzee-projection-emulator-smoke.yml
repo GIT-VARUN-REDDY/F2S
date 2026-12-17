@@ -1,0 +1,64 @@
+name: Pairzee Android projection emulator smoke
+on:
+  push:
+    branches: ['dot/pairzee-projection-emulator-smoke']
+permissions:
+  contents: read
+jobs:
+  projection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      IMAGE: 'system-images;android-35;google_apis;x86_64'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Prepare emulator and pinned Flutter
+        run: |
+          test -e /dev/kvm || { echo 'Hosted runner has no KVM'; exit 1; }
+          sudo chown "$(id -un)" /dev/kvm
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          (for ((i=0;i<300;i++)); do echo y; done) > "$RUNNER_TEMP/licenses.in"
+          sdkmanager --install emulator 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' "$IMAGE" < "$RUNNER_TEMP/licenses.in"
+          bash scripts/prepare-pairzee-screen-projection.sh
+      - name: Build synthetic debug screen
+        working-directory: apps/mobile
+        run: |
+          flutter --no-version-check pub get
+          flutter --no-version-check build apk --debug --no-pub --target-platform android-x64 --target tool/projection_smoke.dart
+      - name: Exercise real Android consent and cleanup
+        run: |
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pz-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --name pz-projection --package "$IMAGE" --abi x86_64 --device pixel_2 --path "$ANDROID_AVD_HOME/pz-projection.avd" --force
+          if [[ ! -s "$ANDROID_AVD_HOME/pz-projection.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/pz-projection.avd" > "$ANDROID_AVD_HOME/pz-projection.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -avd pz-projection -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -feature -Vulkan -cores 2 -memory 3072 -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          booted=0
+          for i in $(seq 1 120); do
+            kill -0 "$pid" || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]]; then booted=1; break; fi
+            sleep 2
+          done
+          test "$booted" = 1
+          adb shell input keyevent 82
+          adb install --no-streaming apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          adb shell pm grant app.pairzee.pairzee android.permission.POST_NOTIFICATIONS
+          adb logcat -c
+          adb shell am start -W -n app.pairzee.pairzee/.MainActivity
+          python3 scripts/pairzee-projection-emulator-smoke.py
