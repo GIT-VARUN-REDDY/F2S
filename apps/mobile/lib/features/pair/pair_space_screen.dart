@@ -295,10 +295,10 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               partnerId: partner.id,
               onResume: _resumeChess,
             ),
-            PairFocalGlass(
-              scene: PairGlassScene.identity,
-              radius: 26,
-              padding: const EdgeInsets.all(14),
+            LiquidGlassCard(
+              showShadow: false,
+              radius: 24,
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -375,50 +375,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  // 3-column stats bar matching web PairSpace.tsx
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: c.glass2,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Text('Played', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 2),
-                              Text('${pair.stats.games}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Text('Wins', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 2),
-                              Text('${pair.stats.myWins} – ${pair.stats.partnerWins}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Text('Streak', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 2),
-                              Text(
-                                streakText.isEmpty ? 'None' : streakText.replaceFirst(' · ', ''),
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800,
-                                  color: streakText.isEmpty ? c.ink2 : c.ink),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
@@ -473,7 +429,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                                     child: Container(
                                       margin: const EdgeInsets.only(right: 6),
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                      decoration: BoxDecoration(gradient: c.quietGlassGrad, borderRadius: BorderRadius.circular(99)),
+                                      decoration: BoxDecoration(color: c.glass2, borderRadius: BorderRadius.circular(99)),
                                       child: Text(e, style: const TextStyle(fontSize: 15)),
                                     ),
                                   ),
@@ -490,11 +446,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             const SizedBox(height: 12),
 
             // 3-tab Pair Space selector matching web: Games, Draw, Watch
-            SameBrainCard(
-              key: ValueKey((me.id, pair.id)),
-              load: widget.loadGrowth,
-              submit: widget.submitGrowth,
-            ),
             PairActivityTabs(
               selected: tabIdx,
               onSelected: widget.appState.setPairSubTab,
@@ -525,6 +476,63 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                             ? const WatchControlsSlot()
                             : WatchTab(appState: widget.appState),
               ),
+            ),
+            const SizedBox(height: 14),
+            const Semantics(
+              header: true,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Text('Your shared stats'),
+              ),
+            ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: c.glass2,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text('Played', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Text('${pair.stats.games}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text('Wins', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Text('${pair.stats.myWins} – ${pair.stats.partnerWins}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text('Streak', style: TextStyle(fontSize: 11, color: c.ink3, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Text(
+                                streakText.isEmpty ? 'None' : streakText.replaceFirst(' · ', ''),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800,
+                                  color: streakText.isEmpty ? c.ink2 : c.ink),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            const SizedBox(height: 12),
+            SameBrainCard(
+              key: ValueKey((me.id, pair.id)),
+              load: widget.loadGrowth,
+              submit: widget.submitGrowth,
             ),
           ],
         ),
