@@ -9,18 +9,21 @@ class CallPictureInPicture extends StatelessWidget {
     required this.video,
     required this.reconnecting,
     this.preview,
+    this.onHold = false,
   });
 
   final bool video;
   final bool reconnecting;
   final Widget? preview;
+  final bool onHold;
 
   @override
   Widget build(BuildContext context) {
     final label = video ? 'Video call' : 'Voice call';
-    final feed = video ? preview : null;
+    final feed = video && !onHold ? preview : null;
+    final status = onHold ? 'On hold' : reconnecting ? 'Reconnecting…' : label;
     return Semantics(
-      label: reconnecting ? '$label, reconnecting' : label,
+      label: status,
       child: ColoredBox(
         color: const Color(0xFF211B30),
         child: LayoutBuilder(
@@ -60,7 +63,7 @@ class CallPictureInPicture extends StatelessWidget {
                     ),
                     SizedBox(height: 6 * unit),
                     Text(
-                      reconnecting ? 'Reconnecting…' : label,
+                      status,
                       style: TextStyle(color: Colors.white, fontSize: 13 * unit),
                     ),
                   ],
