@@ -42,7 +42,7 @@ class ActiveCallService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, card)
             }
-            ActiveCallHost.started(id)
+            ActiveCallHost.started(this, id)
         } catch (_: RuntimeException) {
             ActiveCallHost.failed(applicationContext, id)
             stopSelf(startId)
