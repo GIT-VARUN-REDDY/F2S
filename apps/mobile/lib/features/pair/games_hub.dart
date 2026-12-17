@@ -24,6 +24,8 @@ class _GamesHubState extends State<GamesHub> {
   bool _loaded = false;
   bool _busy = false;
   bool _online = false;
+  bool _connecting = false;
+  Timer? _connectionDeadline;
   int _eventRevision = 0;
   String? _syncError;
   String? _targetInviteId;
@@ -69,7 +71,31 @@ class _GamesHubState extends State<GamesHub> {
         _invite = null;
       });
     });
-    unawaited(_sync());
+    if (_online) {
+      unawaited(_sync());
+    } else {
+      _startConnectionWait();
+    }
+  }
+
+  // connectSocket starts the handshake; its Future completing does not mean
+  // the transport is connected. Observe AppState and cap the visible wait.
+  void _startConnectionWait() {
+    _connectionDeadline?.cancel();
+    _connecting = true;
+    _connectionDeadline = Timer(const Duration(seconds: 12), () {
+      if (mounted && !_online) setState(() => _connecting = false);
+    });
+    unawaited(_requestConnection());
+  }
+
+  Future<void> _requestConnection() async {
+    try {
+      await widget.appState.connectSocket();
+    } catch (_) {
+      // A rejected attempt may be followed by automatic transport retries.
+      // Keep the same bounded wait, without resetting its deadline.
+    }
   }
 
   void _connectionChanged() {
@@ -82,17 +108,24 @@ class _GamesHubState extends State<GamesHub> {
     }
     if (online == _online) return;
     _eventRevision++;
+    _connectionDeadline?.cancel();
     setState(() {
       _online = online;
-      _loaded = !online;
+      _connecting = false;
+      _loaded = false;
       _syncError = null;
       _busy = false;
     });
-    if (online) unawaited(_sync());
+    if (online) {
+      unawaited(_sync());
+    } else {
+      _startConnectionWait();
+    }
   }
 
   @override
   void dispose() {
+    _connectionDeadline?.cancel();
     widget.appState.removeListener(_connectionChanged);
     _s1?.cancel();
     _s2?.cancel();
@@ -117,10 +150,7 @@ class _GamesHubState extends State<GamesHub> {
   }
 
   Future<void> _sync({bool showLoading = true}) async {
-    if (!_online) {
-      if (mounted) setState(() => _loaded = true);
-      return;
-    }
+    if (!_online) return;
     final revision = _eventRevision;
     if (showLoading && mounted) setState(() { _loaded = false; _syncError = null; });
     final result = await _ack('game:sync');
@@ -176,6 +206,14 @@ class _GamesHubState extends State<GamesHub> {
     final meId = widget.appState.user!.id;
     final partnerName = widget.appState.pair?.partner.name.split(' ').first ?? 'Partner';
 
+    if (_connecting) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: PairzeeDotLoader(label: 'Connecting to Live Games'),
+        ),
+      );
+    }
     if (!_online || _syncError != null) {
       return LiquidGlassCard(
         strong: true,
@@ -194,7 +232,7 @@ class _GamesHubState extends State<GamesHub> {
               if (_online) {
                 await _sync();
               } else {
-                await widget.appState.connectSocket();
+                setState(_startConnectionWait);
               }
             }),
           ],
