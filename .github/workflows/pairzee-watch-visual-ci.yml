@@ -1,0 +1,31 @@
+name: Verify Watch visual fixtures
+on:
+  push:
+    branches: [dot/pairzee-watch-visual-ci-dec17]
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --no-version-check pub get --enforce-lockfile
+        working-directory: apps/mobile
+      - run: flutter --no-version-check analyze --no-pub
+        working-directory: apps/mobile
+      - name: Render Watch screenshots
+        working-directory: apps/mobile
+        run: |
+          PAIRZEE_WATCH_SCREENSHOTS="$RUNNER_TEMP/watch" flutter --no-version-check test --no-pub test/watch_cinema_visual_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pairzee-watch-visuals
+          path: ${{ runner.temp }}/watch/*.png
+          if-no-files-found: error
+          retention-days: 3
