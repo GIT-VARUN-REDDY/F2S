@@ -700,12 +700,12 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     ].take(8);
     final genderLabel =
         kGenders.where((g) => g.$1 == p.gender).firstOrNull?.$2 ?? '';
-    final metaParts = [
-      if (genderLabel.isNotEmpty) genderLabel,
-      if (p.city.isNotEmpty) p.city,
+    final location = [
+      if (p.city.trim().isNotEmpty) p.city.trim(),
       if (p.distanceKm != null)
         '${p.distanceKm! < 1 ? 'under 1' : p.distanceKm!.round()} km away',
-    ];
+    ].join(' · ');
+    final identity = '${p.name}${p.age != null ? ', ${p.age}' : ''}';
 
     final url = p.photos.isEmpty ? '' : p.photos[idx].url;
     return LayoutBuilder(
@@ -851,63 +851,84 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     physics: front
                         ? const ClampingScrollPhysics()
                         : const NeverScrollableScrollPhysics(),
-                    // No full-width scrim: every field owns only its glass pill.
-                    child: Wrap(
+                    // Keep identity, description and chips on separate rows.
+                    // Each text group owns its backing; the photo remains full bleed.
+                    child: Column(
                       key: const ValueKey('discover-photo-info'),
-                      spacing: 6,
-                      runSpacing: 5,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         _PhotoInfoPill(
                           featured: true,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  '${p.name}${p.age != null ? ', ${p.age}' : ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
+                          child: Semantics(
+                            header: true,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    identity,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (p.verified) ...[
-                                const SizedBox(width: 5),
-                                const Icon(Icons.verified_rounded,
-                                    semanticLabel: 'Verified',
-                                    color: Color(0xFFFFBFE9),
-                                    size: 17),
+                                if (p.verified) ...[
+                                  const SizedBox(width: 6),
+                                  const Icon(Icons.verified_rounded,
+                                      semanticLabel: 'Verified',
+                                      color: Color(0xFFFFBFE9),
+                                      size: 17),
+                                ],
                               ],
+                            ),
+                          ),
+                        ),
+                        if (location.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          _PhotoInfoPill(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.place_outlined,
+                                    size: 14, color: Colors.white),
+                                const SizedBox(width: 4),
+                                Flexible(child: Text(location)),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (p.bio.trim().isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          _PhotoInfoPill(child: Text(p.bio.trim(), maxLines: 3,
+                              overflow: TextOverflow.ellipsis)),
+                        ],
+                        if (orderedInterests.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 5,
+                            runSpacing: 5,
+                            children: [
+                              for (final id in orderedInterests.take(4))
+                                _PhotoInfoPill(child: Text(_discoverInterestLabel(id))),
                             ],
                           ),
+                        ],
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 5,
+                          runSpacing: 5,
+                          children: [
+                            _PhotoInfoPill(child: Text('Match ${p.compat}/100')),
+                            if (genderLabel.isNotEmpty)
+                              _PhotoInfoPill(child: Text(genderLabel)),
+                            if (mood != null)
+                              _PhotoInfoPill(child: Text('${mood.emoji} ${mood.label}')),
+                          ],
                         ),
-                        _PhotoInfoPill(
-                          child: Text('Match ${p.compat}/100',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700)),
-                        ),
-                        for (final label in metaParts)
-                          _PhotoInfoPill(child: Text(label)),
-                        if (mood != null)
-                          _PhotoInfoPill(
-                            child: Text('${mood.emoji} ${mood.label}'),
-                          ),
-                        for (final id in orderedInterests.take(4))
-                          _PhotoInfoPill(
-                              child: Text(_discoverInterestLabel(id))),
-                        if (p.bio.isNotEmpty)
-                          _PhotoInfoPill(
-                            child: Text(p.bio,
-                                maxLines: 2, overflow: TextOverflow.ellipsis),
-                          ),
-                        if (p.relation == 'received')
-                          _PhotoInfoPill(
-                            child: Text('🔔 ${p.name} wants to pair with you',
-                                maxLines: 2, overflow: TextOverflow.ellipsis),
-                          ),
                       ],
                     ),
                   ),
@@ -1259,7 +1280,16 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(height: 12),
+                                  if (p.relation == 'received')
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Text(
+                                        '${p.name} sent you a pair request',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context).textTheme.labelMedium,
+                                      ),
+                                    ),
+                                  const SizedBox(height: 8),
                                   Row(
                                     children: [
                                       _HeartAction(
