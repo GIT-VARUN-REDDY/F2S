@@ -135,6 +135,14 @@ void main() {
       );
       expect(find.byKey(const ValueKey('call-action-fill-End call')),
           findsOneWidget);
+      final mutePillHeight = tester
+          .getSize(find.byKey(const ValueKey('call-action-fill-Mute')))
+          .height;
+      expect(
+        tester.getSize(find.byKey(const ValueKey('call-action-fill-Share screen')))
+            .height,
+        mutePillHeight,
+      );
       expect(find.byTooltip('Earpiece'), findsNothing);
       expect(find.byTooltip('Speaker'), findsNothing);
       final timer = find.byKey(const ValueKey('video-call-header-timer'));
