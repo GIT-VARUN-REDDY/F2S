@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1208,42 +1209,13 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _ctrl,
-                    builder: (context, draft, _) {
-                      final phase = _voice.phase;
-                      final textReady = phase == ChatVoicePhase.idle &&
-                          draft.text.trim().isNotEmpty;
-                      if (textReady) {
-                        return PairzeeAccentIconButton(
-                          tooltip: 'Send message',
-                          onPressed: _canCompose ? _sendText : null,
-                          icon: const Icon(Icons.send_rounded),
-                        );
-                      }
-                      return IconButton(
-                        tooltip: switch (phase) {
-                          ChatVoicePhase.recording => 'Stop and send voice note',
-                          ChatVoicePhase.ready => _voice.error != null
-                              ? 'Retry voice note' : 'Send voice note',
-                          _ => 'Record voice note',
-                        },
-                        onPressed: switch (phase) {
-                          ChatVoicePhase.idle => _canCompose ? _voice.toggle : null,
-                          ChatVoicePhase.recording || ChatVoicePhase.ready => _voice.toggle,
-                          _ => null,
-                        },
-                        icon: Icon(
-                          switch (phase) {
-                            ChatVoicePhase.recording => Icons.stop_circle_rounded,
-                            ChatVoicePhase.ready => _voice.error != null
-                                ? Icons.refresh_rounded : Icons.send_rounded,
-                            _ => Icons.mic_none_rounded,
-                          },
-                          color: phase == ChatVoicePhase.recording ? c.danger : null,
-                        ),
-                      );
-                    },
+                  ChatComposerAction(
+                    draft: _ctrl,
+                    phase: _voice.phase,
+                    voiceError: _voice.error != null,
+                    canCompose: _canCompose,
+                    onTextSend: _sendText,
+                    onVoiceToggle: _voice.toggle,
                   ),
                 ],
                   ),
@@ -1257,3 +1229,65 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
   }
 }
 
+
+/// Exactly one trailing action. A recording/draft always owns the action
+/// until sent or discarded, even if draft text is present.
+class ChatComposerAction extends StatelessWidget {
+  const ChatComposerAction({
+    super.key,
+    required this.draft,
+    required this.phase,
+    required this.voiceError,
+    required this.canCompose,
+    required this.onTextSend,
+    required this.onVoiceToggle,
+  });
+
+  final ValueListenable<TextEditingValue> draft;
+  final ChatVoicePhase phase;
+  final bool voiceError, canCompose;
+  final VoidCallback onTextSend, onVoiceToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: draft,
+      builder: (context, value, _) {
+        final textReady =
+            phase == ChatVoicePhase.idle && value.text.trim().isNotEmpty;
+        if (textReady) {
+          return PairzeeAccentIconButton(
+            tooltip: 'Send message',
+            onPressed: canCompose ? onTextSend : null,
+            icon: const Icon(Icons.send_rounded),
+          );
+        }
+        return IconButton(
+          tooltip: switch (phase) {
+            ChatVoicePhase.recording => 'Stop and send voice note',
+            ChatVoicePhase.ready =>
+              voiceError ? 'Retry voice note' : 'Send voice note',
+            ChatVoicePhase.starting => 'Starting voice note',
+            ChatVoicePhase.stopping => 'Saving voice note',
+            ChatVoicePhase.uploading => 'Sending voice note',
+            ChatVoicePhase.idle => 'Record voice note',
+          },
+          onPressed: switch (phase) {
+            ChatVoicePhase.idle => canCompose ? onVoiceToggle : null,
+            ChatVoicePhase.recording || ChatVoicePhase.ready => onVoiceToggle,
+            _ => null,
+          },
+          icon: Icon(
+            switch (phase) {
+              ChatVoicePhase.recording => Icons.stop_circle_rounded,
+              ChatVoicePhase.ready => voiceError ? Icons.refresh_rounded : Icons.send_rounded,
+              _ => Icons.mic_none_rounded,
+            },
+            color: phase == ChatVoicePhase.recording ? c.danger : null,
+          ),
+        );
+      },
+    );
+  }
+}
