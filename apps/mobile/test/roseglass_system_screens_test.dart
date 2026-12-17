@@ -98,6 +98,7 @@ void main() {
       await tester.tap(find.byTooltip('Accept'));
       expect(answered, 1);
 
+      var shareTaps = 0;
       await show(PairzeeCallScreen(
         phase: PairzeeCallPhase.active,
         partnerName: 'Nila',
@@ -109,6 +110,7 @@ void main() {
         onMute: () {},
         onCamera: () {},
         onSpeaker: () {},
+        onShareScreen: () => shareTaps++,
         onSwitchCamera: () {},
         onMinimize: () {},
       ));
@@ -116,12 +118,13 @@ void main() {
         'Mute',
         'Camera off',
         'Flip camera',
-        'Earpiece',
+        'Share screen',
         'End call'
       ]) {
         expect(tester.getSize(find.byTooltip(control)).shortestSide,
             greaterThanOrEqualTo(48),
             reason: control);
+        expect(find.byKey(ValueKey('call-action-fill-$control')), findsOneWidget);
       }
       final row = find.byKey(const ValueKey('call-actions-row'));
       expect(row, findsOneWidget);
@@ -132,7 +135,23 @@ void main() {
       );
       expect(find.byKey(const ValueKey('call-action-fill-End call')),
           findsOneWidget);
+      final mutePillHeight = tester
+          .getSize(find.byKey(const ValueKey('call-action-fill-Mute')))
+          .height;
+      expect(
+        tester.getSize(find.byKey(const ValueKey('call-action-fill-Share screen')))
+            .height,
+        mutePillHeight,
+      );
+      expect(find.byTooltip('Earpiece'), findsNothing);
+      expect(find.byTooltip('Speaker'), findsNothing);
+      final timer = find.byKey(const ValueKey('video-call-header-timer'));
+      final trailing = find.byKey(const ValueKey('call-header-trailing'));
+      expect(find.descendant(of: trailing, matching: timer), findsOneWidget);
+      expect(tester.widget<Text>(timer).style?.fontSize, 11);
       await capture('active-video-mock-feeds');
+      await tester.tap(find.byTooltip('Share screen'));
+      expect(shareTaps, 1);
 
       await show(Scaffold(
           body: PairzeeMinimizedCall(

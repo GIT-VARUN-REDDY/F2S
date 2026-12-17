@@ -225,10 +225,8 @@ class _AuthScreenState extends State<AuthScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: LiquidGlassCard(
-                strong: true,
-                radius: 28,
-                padding: const EdgeInsets.all(22),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -266,9 +264,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    if (isWelcome) const _AuthOrbit(),
-                    if (isWelcome) const SizedBox(height: 18),
+                    const SizedBox(height: 18),
+                    if (isWelcome)
+                      _AuthOrbit(title: title, subtitle: subtitle)
+                    else
                     TweenAnimationBuilder<double>(
                       key: ValueKey((_step, _sessionPending)),
                       tween: Tween(begin: 0, end: 1),
@@ -284,6 +283,15 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(
+                            'PRIVATE SIGN-IN',
+                            style: t.labelSmall?.copyWith(
+                              color: c.ink2,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.8,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           Semantics(header: true, child: Text(title, style: t.headlineLarge)),
                           const SizedBox(height: 7),
                           Text(subtitle, style: t.bodyMedium),
@@ -345,11 +353,15 @@ class _AuthScreenState extends State<AuthScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           foregroundColor: c.ink,
-                          minimumSize: const Size.fromHeight(48),
+                          backgroundColor: c.glassSolid,
+                          minimumSize: const Size.fromHeight(50),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                         ),
                         onPressed:
                             _busy ? null : () => _changeStep(_AccessStep.email),
@@ -461,28 +473,80 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// The two glass links illustrate the welcome message, not a control.
+/// The visual intro is the page's main heading, not a nested thumbnail.
 class _AuthOrbit extends StatelessWidget {
-  const _AuthOrbit();
+  const _AuthOrbit({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final h = 232.0 + ((scale - 1).clamp(0.0, 2.0) * 68);
+    final t = Theme.of(context).textTheme;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: TweenAnimationBuilder<double>(
-        duration: reduced ? Duration.zero : const Duration(milliseconds: 620),
-        curve: Curves.easeOutCubic,
-        tween: Tween(begin: 1.045, end: 1),
-        builder: (context, value, child) =>
-            Transform.scale(scale: value, child: child),
-        child: const PairzeeArtwork(
-          key: ValueKey('welcome-artwork'),
-          asset: 'assets/art/welcome.webp',
-          height: 132,
-          radius: 0,
-          fallback: Icons.favorite_border_rounded,
+      borderRadius: BorderRadius.circular(28),
+      child: SizedBox(
+        height: h,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            TweenAnimationBuilder<double>(
+              duration: reduced ? Duration.zero : const Duration(milliseconds: 620),
+              curve: Curves.easeOutCubic,
+              tween: Tween(begin: 1.045, end: 1),
+              builder: (context, value, child) =>
+                  Transform.scale(scale: value, child: child),
+              child: PairzeeArtwork(
+                key: const ValueKey('welcome-artwork'),
+                asset: 'assets/art/welcome.webp',
+                height: h,
+                radius: 0,
+                fallback: Icons.favorite_border_rounded,
+              ),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0x071F0B23),
+                    Color(0x5E250F29),
+                    Color(0xFF1D0C23),
+                  ],
+                  stops: [0, .44, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 19,
+              left: 19,
+              right: 19,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(title,
+                        style: t.headlineLarge?.copyWith(
+                          color: Colors.white,
+                          height: 1.04,
+                        )),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    subtitle,
+                    style: t.bodyMedium?.copyWith(color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -730,10 +794,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
-              child: LiquidGlassCard(
-                strong: true,
-                radius: 30,
-                padding: const EdgeInsets.all(18),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -449,53 +449,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ListView(
           padding: EdgeInsets.fromLTRB(16, 6, 16, isDirty ? 96 : 28),
           children: [
-            LiquidGlassCard(
-              padding: const EdgeInsets.all(16),
-              radius: 26,
-              strong: true,
-              child: Row(
-                children: [
-                  Tooltip(
-                    message: 'Change profile photo',
-                    child: InkWell(
-                      key: const ValueKey('change-primary-profile-photo'),
-                      onTap: _busy ? null : _replacePrimaryPhoto,
-                      customBorder: const CircleBorder(),
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          AvatarBadge(
-                            name: u.name,
-                            photoUrl: u.photos.firstOrNull?.thumb,
-                            size: 68,
-                          ),
-                          ExcludeSemantics(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: c.glass2,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.edit_rounded,
-                                  size: 13,
-                                  color: c.ink2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
+            DecoratedBox(
+              key: const ValueKey('profile-editorial-hero'),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(27),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: c.isDark
+                      ? const [Color(0xFF3B2546), Color(0xFF1D192D)]
+                      : const [Color(0xFFFFE5F3), Color(0xFFEDE3FF)],
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(17, 19, 16, 20),
+                child: Row(
+                  children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'YOUR PROFILE',
+                          'THE PROFILE',
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
                                     color: c.ink2,
@@ -509,9 +484,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             Flexible(
                               child: Text(
                                 u.name,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.headlineMedium,
+                                style: Theme.of(context).textTheme.headlineLarge,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -562,13 +535,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                   ),
-                ],
+                  const SizedBox(width: 12),
+                  Tooltip(
+                    message: 'Change profile photo',
+                    child: InkWell(
+                      key: const ValueKey('change-primary-profile-photo'),
+                      onTap: _busy ? null : _replacePrimaryPhoto,
+                      customBorder: const CircleBorder(),
+                      child: Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          AvatarBadge(
+                            name: u.name,
+                            photoUrl: u.photos.firstOrNull?.thumb,
+                            size: 84,
+                          ),
+                          ExcludeSemantics(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: c.glass2,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.edit_rounded,
+                                  size: 13,
+                                  color: c.ink2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 16),
-            LiquidGlassCard(
-              radius: 24,
-              padding: const EdgeInsets.all(4),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -692,7 +700,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
 
                         // Photos
-                        LiquidGlassCard(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -795,7 +804,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const SizedBox(height: 12),
 
                         // Basics, DOB, Gender, Location, LookingFor, Interests
-                        LiquidGlassCard(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -959,7 +969,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       key: const ValueKey('settings'),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        LiquidGlassCard(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -1033,7 +1044,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        LiquidGlassCard(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -1134,7 +1146,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        LiquidGlassCard(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -1187,7 +1200,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        LiquidGlassCard(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [

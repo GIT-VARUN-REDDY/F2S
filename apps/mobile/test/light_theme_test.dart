@@ -60,7 +60,8 @@ void main() {
 
     final mute = find.byKey(const ValueKey('call-option-Mute'));
     expect(tester.getSize(mute).shortestSide, greaterThanOrEqualTo(48));
-    expect(find.byKey(const ValueKey('call-action-fill-Mute')), findsNothing);
+    expect(find.byKey(const ValueKey('call-action-fill-Mute')), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-call-header-timer')), findsNothing);
     expect(find.byKey(const ValueKey('call-action-fill-End call')),
         findsOneWidget);
     await tester.tap(find.byTooltip('End call'));
@@ -105,7 +106,7 @@ void main() {
         )
         .map((layer) => (layer.decoration as BoxDecoration).color!)
         .toList();
-    expect(glass, hasLength(3));
+    expect(glass, hasLength(1));
     for (final tint in glass) {
       expect(tint.a, greaterThan(0));
       expect(tint.a, lessThan(.75));
@@ -114,7 +115,13 @@ void main() {
     }
     final mute = find.byKey(const ValueKey('call-option-Mute'));
     expect(tester.getSize(mute).shortestSide, greaterThanOrEqualTo(48));
-    expect(find.byKey(const ValueKey('call-action-fill-Mute')), findsNothing);
+    final mutePill = tester.widget<Ink>(
+      find.byKey(const ValueKey('call-action-fill-Mute')),
+    );
+    final muteTint = (mutePill.decoration! as BoxDecoration).color!;
+    final muteOverWhite = Color.alphaBlend(muteTint, Colors.white);
+    expect(1.05 / (muteOverWhite.computeLuminance() + .05), greaterThan(4.5));
+    expect(find.byKey(const ValueKey('video-call-header-timer')), findsOneWidget);
     expect(find.byKey(const ValueKey('call-action-fill-End call')),
         findsOneWidget);
     await tester.tap(find.byTooltip('End call'));

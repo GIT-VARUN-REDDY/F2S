@@ -692,14 +692,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final idx = p.photos.isEmpty
         ? 0
         : (front ? _photoIdx.clamp(0, p.photos.length - 1) : 0);
-    final mood = moodForId(p.mood);
-    final shared = p.sharedInterests.toSet();
-    final orderedInterests = [
-      ...p.interests.where(shared.contains),
-      ...p.interests.where((i) => !shared.contains(i)),
-    ].take(8);
-    final genderLabel =
-        kGenders.where((g) => g.$1 == p.gender).firstOrNull?.$2 ?? '';
     final location = [
       if (p.city.trim().isNotEmpty) p.city.trim(),
       if (p.distanceKm != null)
@@ -718,6 +710,19 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             fit: StackFit.expand,
             children: [
               _buildCardPhoto(c, constraints.maxWidth, url, front: front),
+              const IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x36000000), Colors.transparent,
+                        Colors.transparent, Color(0x52000000)],
+                      stops: [0, .20, .67, 1],
+                    ),
+                  ),
+                ),
+              ),
               if (front && p.photos.length > 1) ...[
                 Row(
                   children: [
@@ -871,7 +876,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 18,
+                                      fontSize: 23,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -901,34 +906,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                             ),
                           ),
                         ],
-                        if (p.bio.trim().isNotEmpty) ...[
-                          const SizedBox(height: 5),
-                          _PhotoInfoPill(child: Text(p.bio.trim(), maxLines: 3,
-                              overflow: TextOverflow.ellipsis)),
-                        ],
-                        if (orderedInterests.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 5,
-                            runSpacing: 5,
-                            children: [
-                              for (final id in orderedInterests.take(4))
-                                _PhotoInfoPill(child: Text(_discoverInterestLabel(id))),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 5,
-                          runSpacing: 5,
-                          children: [
-                            _PhotoInfoPill(child: Text('Match ${p.compat}/100')),
-                            if (genderLabel.isNotEmpty)
-                              _PhotoInfoPill(child: Text(genderLabel)),
-                            if (mood != null)
-                              _PhotoInfoPill(child: Text('${mood.emoji} ${mood.label}')),
-                          ],
-                        ),
+
                       ],
                     ),
                   ),
@@ -937,6 +915,46 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _profileDetails(ProfileDto p, PairzeeColors c) {
+    final mood = moodForId(p.mood);
+    final shared = p.sharedInterests.toSet();
+    final interests = [
+      ...p.interests.where(shared.contains),
+      ...p.interests.where((id) => !shared.contains(id)),
+    ];
+    final gender =
+        kGenders.where((g) => g.$1 == p.gender).firstOrNull?.$2 ?? '';
+    final summary = [
+      'Match ${p.compat}/100',
+      if (gender.isNotEmpty) gender,
+      if (mood != null) mood.label,
+      ...interests.take(2).map(_discoverInterestLabel),
+    ].join('  ·  ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(summary,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: c.ink2,
+                    fontWeight: FontWeight.w700,
+                  )),
+          if (p.bio.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(p.bio.trim(),
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: c.ink,
+                    )),
+          ],
+        ],
       ),
     );
   }
@@ -981,6 +999,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final c = PairzeeColors.of(context);
     final me = widget.appState.user;
     final p = _current;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     if (me?.pairId != null) {
       return Padding(
@@ -1024,7 +1043,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                       child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('DISCOVER',
+                      Text('PEOPLE',
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
                                     color: c.ink2,
@@ -1032,8 +1051,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                     fontWeight: FontWeight.w800,
                                   )),
                       const SizedBox(height: 3),
-                      Text('Find your pair',
-                          style: Theme.of(context).textTheme.headlineLarge),
+                      Text('Discover',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineMedium),
                       if ((me?.city.isNotEmpty ?? false) || (me?.lat != null))
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1100,7 +1121,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                       key: ValueKey(me.id), load: widget.loadGrowth),
                 ),
               if (widget.mutualLikesBanner case final banner?) banner,
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Expanded(
                 child: _loading || (_paging && p == null)
                     ? const Stack(
@@ -1108,7 +1129,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                         children: [
                           Column(
                             children: [
-                              Expanded(child: ShimmerBox(radius: 32)),
+                              Expanded(child: ShimmerBox(radius: 24)),
                               SizedBox(height: 12),
                               ShimmerBox(height: 52, radius: 18),
                             ],
@@ -1269,7 +1290,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                                     offset: Offset(drag,
                                                         drag.abs() * 0.03),
                                                     child: Transform.rotate(
-                                                        angle: drag * 0.0009,
+                                                        angle: reduceMotion ? 0 : drag * 0.0009,
                                                         child: card),
                                                   ),
                                                 );
@@ -1280,6 +1301,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                       ],
                                     ),
                                   ),
+                                  _profileDetails(p, c),
                                   if (p.relation == 'received')
                                     Padding(
                                       padding: const EdgeInsets.only(top: 8),
@@ -1349,7 +1371,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
 String _discoverInterestLabel(String id) {
   final interest = kInterests.where((item) => item.id == id).firstOrNull;
-  return interest == null ? id : '${interest.emoji} ${interest.label}';
+  return interest?.label ?? id;
 }
 
 class _PhotoInfoPill extends StatelessWidget {

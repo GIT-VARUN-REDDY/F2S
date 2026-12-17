@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
@@ -14,6 +16,7 @@ import 'call_signal_queue.dart';
 import 'outgoing_ringback.dart';
 import 'reconnecting_tone.dart';
 import 'remote_voice_ring.dart';
+import 'screen_share_session.dart';
 
 class CallOverlay extends StatefulWidget {
   const CallOverlay({super.key, required this.appState, this.obscuresWatch});
@@ -39,6 +42,17 @@ class CallOverlayState extends State<CallOverlay> {
   int _epoch = 0;
   Timer? _phaseTimeout, _clock;
   RTCPeerConnection? _pc;
+  // Stay closed unless this build includes the matching Android projection
+  // patch and has been explicitly qualified for screen capture.
+  static const _screenShareCompiled =
+      bool.fromEnvironment('PAIRZEE_SCREEN_SHARE_NATIVE');
+  static const _screenCaptureEvents = EventChannel('app.pairzee/screen_capture');
+  static const _screenCapture =
+      MethodChannel('app.pairzee/screen_capture_control');
+  bool get _supportsScreenShare => _screenShareCompiled &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android;
+  ScreenShareSession<MediaStream>? _screenShare;
   RemoteAudioStats? _remoteAudioStats;
   bool _partnerMic = true;
   MediaStream? _localStream, _remoteStream;
@@ -72,6 +86,23 @@ class CallOverlayState extends State<CallOverlay> {
       _nativeLifecycle = AppLifecycleListener(onResume: _readAndroidAction);
       NativeCallBridge.setActionListener(_readAndroidAction);
       _readAndroidAction();
+    }
+    if (_supportsScreenShare) {
+      _listeners.add(_screenCaptureEvents.receiveBroadcastStream().listen(
+        (Object? event) {
+          if (event is Map && event['captureId'] is String) {
+            final share = _screenShare;
+            if (share != null) {
+              unawaited(share.platformEnded(event['captureId'] as String));
+            }
+          }
+        },
+        onError: (Object _) {
+          // Without stop events, fail closed rather than keep sending.
+          final share = _screenShare;
+          if (share != null) unawaited(share.end());
+        },
+      ));
     }
     _listeners.addAll([
       _app.onCallIncoming.listen((data) {
@@ -392,7 +423,11 @@ class CallOverlayState extends State<CallOverlay> {
 
       for (final track in local.getTracks()) {
         if (!_current(epoch) || _pc != pc) return;
-        await pc.addTrack(track, local);
+        final sender = await pc.addTrack(track, local);
+        if (!_current(epoch) || _pc != pc) return;
+        if (_video && _supportsScreenShare && track.kind == 'video') {
+          _installScreenShare(sender, track, epoch, pc);
+        }
       }
       if (!_current(epoch)) return;
       setState(() => _phase = PairzeeCallPhase.connecting);
@@ -711,6 +746,9 @@ class CallOverlayState extends State<CallOverlay> {
     _holdSocketOnline = false;
     _remoteSystemHold = false;
     _activeCall.stop();
+    final screenShare = _screenShare;
+    _screenShare = null;
+    if (screenShare != null) unawaited(screenShare.close());
     final incomingId = _incomingCallId;
     _incomingCallId = null;
     if (incomingId != null) unawaited(NativeCallBridge.dismiss(incomingId));
@@ -781,14 +819,73 @@ class CallOverlayState extends State<CallOverlay> {
     } catch (_) {}
   }
 
+  void _installScreenShare(
+    RTCRtpSender sender,
+    MediaStreamTrack cameraTrack,
+    int epoch,
+    RTCPeerConnection peer,
+  ) {
+    _screenShare = ScreenShareSession<MediaStream>(
+      capture: (id) async {
+        final display = await navigator.mediaDevices.getDisplayMedia({
+          'video': true,
+          'audio': false,
+          'pairzeeCaptureId': id,
+        });
+        if (display.getVideoTracks().length != 1 ||
+            display.getAudioTracks().isNotEmpty) {
+          await _disposeStream(display, stop: true);
+          throw StateError('Expected one Android screen video track');
+        }
+        return display;
+      },
+      cancelCapture: (id) async {
+        await _screenCapture.invokeMethod<void>('cancel', id);
+      },
+      send: (display) async {
+        if (!_current(epoch) || _pc != peer) {
+          throw StateError('Screen share belongs to an ended call');
+        }
+        final track = display == null
+            ? cameraTrack
+            : display.getVideoTracks().single;
+        await sender.replaceTrack(track);
+      },
+      release: (display) => _disposeStream(display, stop: true),
+      changed: (_) {
+        if (!mounted || !_current(epoch) || _pc != peer) return;
+        setState(() {});
+        _applyHoldTracks();
+        _sendMedia();
+      },
+      failed: () {
+        if (_current(epoch) && _pc == peer) {
+          _notice('Screen sharing did not start. Your camera is unchanged.');
+        }
+      },
+    );
+  }
+
+  void _toggleScreenShare() {
+    final share = _screenShare;
+    if (share == null || _onHold) return;
+    if (share.isSharing) {
+      unawaited(share.end());
+    } else if (_phase == PairzeeCallPhase.active) {
+      unawaited(share.begin());
+    }
+  }
+
   Future<void> _routeAudio(bool speaker) async {
     try {
       await Helper.setSpeakerphoneOn(speaker);
     } catch (_) {}
   }
 
-  void _sendMedia() =>
-      _app.socket?.emit('call:media', {'audio': _mic, 'video': _camera});
+  void _sendMedia() => _app.socket?.emit('call:media', {
+        'audio': _mic,
+        'video': _camera || _screenShare?.isSharing == true,
+      });
 
   void _localHoldChanged() {
     if (!mounted || _callScope == null) return;
@@ -799,7 +896,16 @@ class CallOverlayState extends State<CallOverlay> {
 
   void _applyHoldTracks() {
     _localStream?.getAudioTracks().forEach((track) => track.enabled = _mic && !_onHold);
-    _localStream?.getVideoTracks().forEach((track) => track.enabled = _camera && !_onHold);
+    final share = _screenShare;
+    if (_onHold &&
+        (share?.phase == ScreenSharePhase.requesting ||
+            share?.phase == ScreenSharePhase.sharing)) {
+      unawaited(share!.end());
+    }
+    _localStream?.getVideoTracks().forEach(
+          (track) => track.enabled =
+              _camera && !_onHold && share?.isSharing != true,
+        );
   }
 
   void _sendHold() {
@@ -951,6 +1057,16 @@ class CallOverlayState extends State<CallOverlay> {
           micOn: _mic,
           cameraOn: _camera,
           speakerOn: _speaker,
+          screenSharing: _screenShare?.isSharing == true,
+          screenShareBusy:
+              _screenShare?.phase == ScreenSharePhase.requesting ||
+                  _screenShare?.phase == ScreenSharePhase.stopping,
+          onShareScreen: !_onHold &&
+                  _screenShare != null &&
+                  (_phase == PairzeeCallPhase.active ||
+                      _screenShare!.isSharing)
+              ? _toggleScreenShare
+              : null,
           remoteVideo: remoteVideo,
           partnerCameraOn: _partnerCamera,
           localVideo: _onHold || _localRenderer == null

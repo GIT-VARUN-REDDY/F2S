@@ -30,6 +30,9 @@ class PairzeeCallScreen extends StatefulWidget {
     this.onCamera,
     this.onSwitchCamera,
     this.onSpeaker,
+    this.onShareScreen,
+    this.screenSharing = false,
+    this.screenShareBusy = false,
     this.onMinimize,
     this.micOn = true,
     this.cameraOn = true,
@@ -51,7 +54,9 @@ class PairzeeCallScreen extends StatefulWidget {
       onCamera,
       onSwitchCamera,
       onSpeaker,
+      onShareScreen,
       onMinimize;
+  final bool screenSharing, screenShareBusy;
   final bool micOn, cameraOn, speakerOn, partnerCameraOn;
   final Widget? remoteVideo, localVideo;
   final RemoteAudioStats? remoteAudioStats;
@@ -180,6 +185,9 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
       :onCamera,
       :onSwitchCamera,
       :onSpeaker,
+      :onShareScreen,
+      :screenSharing,
+      :screenShareBusy,
     ) = widget;
     final controlsVisible = !_controlsHidden;
     void toggleControls() => setState(() => _controlsHidden = !_controlsHidden);
@@ -198,6 +206,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
       _ => '',
     };
     final showRemote = remoteVideo != null && live;
+    final useHeaderTimer = video && phase == PairzeeCallPhase.active;
     final ink = colors.isDark || showRemote ? Colors.white : colors.ink;
     const videoTint = Color(0xAE171121);
     Widget hud(String region, Widget child) {
@@ -357,14 +366,39 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                               ),
                             ),
                           ),
-                          if (live && onMinimize != null)
-                            IconButton(
-                              tooltip: 'Minimize call',
-                              onPressed: onMinimize,
-                              icon: Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: ink,
-                              ),
+                          if ((live && onMinimize != null) || useHeaderTimer)
+                            Column(
+                              key: const ValueKey('call-header-trailing'),
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                if (live && onMinimize != null)
+                                  IconButton(
+                                    tooltip: 'Minimize call',
+                                    onPressed: onMinimize,
+                                    icon: Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: ink,
+                                    ),
+                                  ),
+                                if (useHeaderTimer)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      right: 6,
+                                      bottom: 3,
+                                    ),
+                                    child: Text(
+                                      elapsed,
+                                      key: const ValueKey('video-call-header-timer'),
+                                      style: TextStyle(
+                                        color: ink,
+                                        fontSize: 11,
+                                        height: 1.12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                         ],
                       ),
@@ -409,11 +443,12 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                               ),
                             ),
                     ),
-                    Center(
-                      child: showRemote
-                          ? hud('elapsed', elapsedLabel)
-                          : elapsedLabel,
-                    ),
+                    if (!useHeaderTimer)
+                      Center(
+                        child: showRemote
+                            ? hud('elapsed', elapsedLabel)
+                            : elapsedLabel,
+                      ),
                     const SizedBox(height: 8),
                     Center(
                       child: Padding(
@@ -458,23 +493,47 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                                     icon: cameraOn
                                         ? Icons.videocam_rounded
                                         : Icons.videocam_off_rounded,
-                                    onPressed: onCamera,
+                                    onPressed: screenSharing || screenShareBusy
+                                        ? null
+                                        : onCamera,
                                   ),
                                 if (video && cameraOn)
                                   _CallAction(
                                     onVideo: showRemote,
                                     label: 'Flip camera',
                                     icon: Icons.flip_camera_android_rounded,
-                                    onPressed: onSwitchCamera,
+                                    onPressed: screenSharing || screenShareBusy
+                                        ? null
+                                        : onSwitchCamera,
                                   ),
-                                _CallAction(
-                                  onVideo: showRemote,
-                                  label: speakerOn ? 'Earpiece' : 'Speaker',
-                                  icon: speakerOn
-                                      ? Icons.hearing_rounded
-                                      : Icons.volume_up_rounded,
-                                  onPressed: onSpeaker,
-                                ),
+                                if (video)
+                                  _CallAction(
+                                    onVideo: showRemote,
+                                    label: screenShareBusy
+                                        ? 'Please wait'
+                                        : screenSharing
+                                            ? 'Stop sharing'
+                                            : 'Share screen',
+                                    icon: screenSharing
+                                        ? Icons.stop_screen_share_rounded
+                                        : Icons.screen_share_rounded,
+                                    color: screenSharing
+                                        ? const Color(0xFF573568)
+                                        : null,
+                                    foreground:
+                                        screenSharing ? Colors.white : null,
+                                    onPressed: screenShareBusy
+                                        ? null
+                                        : onShareScreen,
+                                  )
+                                else
+                                  _CallAction(
+                                    label: speakerOn ? 'Earpiece' : 'Speaker',
+                                    icon: speakerOn
+                                        ? Icons.hearing_rounded
+                                        : Icons.volume_up_rounded,
+                                    onPressed: onSpeaker,
+                                  ),
                               ],
                               _CallAction(
                                 onVideo: showRemote,
@@ -1180,72 +1239,76 @@ class _CallAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final isDanger = color == c.danger;
-    final background = color;
+    final background = color ??
+        (onVideo ? const Color(0xDE24182F) : c.glassSolid);
     final effectiveInk = foreground ??
         (isDanger
             ? const Color(0xFF330815)
             : c.isDark || onVideo
                 ? Colors.white
                 : c.ink);
-    final button = IconButton(
-      key: ValueKey('call-option-$label'),
-      tooltip: label,
-      style: IconButton.styleFrom(
-        foregroundColor: effectiveInk,
-        minimumSize: const Size.square(48),
-        padding: EdgeInsets.zero,
-      ),
-      onPressed: onPressed,
-      icon: Icon(icon, size: 21),
-    );
+    final pill = BorderRadius.circular(25);
     return SizedBox(
       width: 50,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (background == null)
-            button
-          else
-            Material(
-              type: MaterialType.transparency,
-              child: Ink(
-                key: ValueKey('call-action-fill-$label'),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: onPressed == null
-                      ? null
-                      : LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color.alphaBlend(
-                              const Color(0x57FFFFFF),
-                              background,
-                            ),
-                            background,
-                            Color.alphaBlend(
-                              const Color(0x292D194F),
-                              background,
-                            ),
-                          ],
-                          stops: const [0, .55, 1],
-                        ),
-                ),
-                child: button,
-              ),
-            ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              height: 1.08,
-              fontWeight: FontWeight.w600,
-              fontSize: 10,
-              color: c.isDark || onVideo ? Colors.white : c.ink2,
-            ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Ink(
+          key: ValueKey('call-action-fill-$label'),
+          decoration: BoxDecoration(
+            borderRadius: pill,
+            color: background,
+            gradient: color != null && onPressed != null
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.alphaBlend(const Color(0x42FFFFFF), background),
+                      background,
+                      Color.alphaBlend(const Color(0x242D194F), background),
+                    ],
+                  )
+                : null,
           ),
-        ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                key: ValueKey('call-option-$label'),
+                tooltip: label,
+                style: IconButton.styleFrom(
+                  foregroundColor: effectiveInk,
+                  disabledForegroundColor: effectiveInk.withValues(alpha: .55),
+                  minimumSize: const Size.square(48),
+                  padding: EdgeInsets.zero,
+                ),
+                onPressed: onPressed,
+                icon: Icon(icon, size: 21),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(3, 0, 3, 10),
+                child: SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(9) * 2.35,
+                  child: Center(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        height: 1.08,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 9,
+                        color: effectiveInk.withValues(
+                          alpha: onPressed == null ? .65 : 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
