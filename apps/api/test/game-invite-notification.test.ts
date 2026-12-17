@@ -60,7 +60,7 @@ test('game invite notifications are scoped and a stale action cannot accept a re
       socket.join(userRoom(id)),
       id !== 'outside' ? socket.join(pairRoom(pairId)) : undefined,
     ]);
-    registerGames(io, socket);
+    registerGames(socket);
   });
   const peers: Socket[] = [];
   t.after(async () => {
@@ -105,6 +105,11 @@ test('game invite notifications are scoped and a stale action cannot accept a re
     assert.equal((await ack(receiver, 'game:sync')).data.invite.inviteId, live.inviteId);
     return live.inviteId as string;
   }
+  const retired = await ack(sender, 'game:invite', { game: 'pong' });
+  assert.equal(retired.ok, false);
+  assert.equal(retired.error, 'Unknown game');
+  assert.equal((await ack(receiver, 'game:sync')).data.invite, null);
+  assert.equal(stored.length, 0);
   const first = await invite();
   assert.equal((await ack(sender, 'game:invite', { game: 'chess' })).ok, false);
   assert.equal(stored.length, 1);
