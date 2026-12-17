@@ -26,9 +26,11 @@ def tap_system(ids, labels, seconds=25):
     deadline = time.monotonic() + seconds
     labels = {s.lower() for s in labels}
     seen = set()
+    packages = set()
     while time.monotonic() < deadline:
         for n in sys_ui():
-            if n.get('package') not in ('com.android.systemui', 'com.google.android.permissioncontroller'):
+            packages.add(n.get('package', ''))
+            if n.get('package') not in ('com.android.systemui', 'com.google.android.permissioncontroller', 'com.android.permissioncontroller'):
                 continue
             resource, name = n.get('resource-id', ''), n.get('text', '').strip().lower()
             if resource or name:
@@ -39,7 +41,9 @@ def tap_system(ids, labels, seconds=25):
                     adb('shell', 'input', 'tap', str((xy[0]+xy[2])//2), str((xy[1]+xy[3])//2))
                     return
         time.sleep(.5)
-    raise RuntimeError(f'No recognized Android consent control {labels}; UI: {sorted(seen)}')
+    focused = '\n'.join(line.strip() for line in adb('shell', 'dumpsys', 'window').splitlines() if 'mCurrentFocus=' in line or 'mFocusedApp=' in line)
+    markers = '\n'.join(line for line in adb('logcat', '-d', '-s', 'flutter').splitlines() if 'PZ_SMOKE_' in line)
+    raise RuntimeError(f'No recognized Android consent control {labels}; UI: {sorted(seen)}; packages: {sorted(packages)}\n{focused}\n{markers}')
 
 def grant():
     options = {'a single app', 'share one app', 'one app'}

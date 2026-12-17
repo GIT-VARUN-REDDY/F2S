@@ -30,7 +30,7 @@ void main() {
         for (final track in stream.getTracks()) { await track.stop(); }
         await stream.dispose();
       } on TimeoutException { rethrow; }
-      catch (_) { print('PZ_SMOKE_REJECTED_$id'); return; }
+      catch (e) { print('PZ_SMOKE_REJECTED_$id $e'); return; }
       finally { timer?.cancel(); }
       throw StateError('Projection was unexpectedly accepted: $id');
     }
