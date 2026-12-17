@@ -211,9 +211,9 @@ class _AuthScreenState extends State<AuthScreen> {
         : switch (_step) {
             _AccessStep.choose => 'One real person. One private space.',
             _AccessStep.email =>
-              'Use the same email to get back into your account. We’ll send a one-time code.',
+              'Enter your email. We’ll send a one-time sign-in code.',
             _AccessStep.code =>
-              'Enter the 6-digit code sent to $_sentTo. It expires in 10 minutes.',
+              'Enter the six-digit code sent to $_sentTo. It expires in 10 minutes.',
           };
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -282,7 +282,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(title, style: t.headlineLarge),
+                          Semantics(header: true, child: Text(title, style: t.headlineLarge)),
                           const SizedBox(height: 7),
                           Text(subtitle, style: t.bodyMedium),
                         ],
@@ -337,11 +337,15 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      _AuthPrimaryButton(
-                        label: 'Continue with email',
-                        icon: Icons.mail_outline_rounded,
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: c.ink,
+                          minimumSize: const Size.fromHeight(48),
+                        ),
                         onPressed:
                             _busy ? null : () => _changeStep(_AccessStep.email),
+                        icon: const Icon(Icons.mail_outline_rounded),
+                        label: const Text('Continue with email'),
                       ),
                       if (_busy) ...[
                         const SizedBox(height: 10),
@@ -379,6 +383,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         onSubmitted: (_) => _sendCode(),
                         decoration: const InputDecoration(
                           labelText: 'Email address',
+                          hintText: 'you@example.com',
                           prefixIcon: Icon(Icons.alternate_email_rounded),
                         ),
                       ),
@@ -403,6 +408,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         onSubmitted: (_) => _verify(),
                         decoration: const InputDecoration(
                           labelText: 'Sign-in code',
+                          hintText: '6 digits',
                           counterText: '',
                           prefixIcon: Icon(Icons.pin_outlined),
                         ),
@@ -764,7 +770,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               ),
                             ),
                             const SizedBox(height: 20),
-                            Text(
+                            Semantics(
+                              header: true,
+                              child: Text(
                               [
                                 'The basics',
                                 'Your photos',
@@ -772,6 +780,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 'Location',
                               ][_step],
                               style: Theme.of(context).textTheme.headlineLarge,
+                              ),
                             ),
                             const SizedBox(height: 6),
                             Text(
@@ -787,11 +796,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             if (_error != null)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
-                                child: Text(
-                                  _error!,
-                                  style: TextStyle(
-                                    color: c.danger,
-                                    fontWeight: FontWeight.w600,
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    _error!,
+                                    style: TextStyle(
+                                      color: c.danger,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1034,7 +1046,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       children: [
                         if (_step > 0) ...[
                           Expanded(
-                            child: OutlinedButton(
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: c.ink,
+                                minimumSize: const Size.fromHeight(48),
+                              ),
                               onPressed: _busy
                                   ? null
                                   : () {
