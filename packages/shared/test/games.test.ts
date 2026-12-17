@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyTicTacToe, createTicTacToe, type TicTacToeState } from '../src/games/tictactoe';
 import { applyConnect4, createConnect4, type Connect4State } from '../src/games/connect4';
-import { PONG, createPong, setPongDir, stepPong } from '../src/games/pong';
 
 function play<S>(
   apply: (s: S, who: 0 | 1, m: any) => { ok: true; state: S } | { ok: false; error: string },
@@ -112,49 +111,4 @@ test('connect4: full column and invalid column are rejected', () => {
   assert.equal(applyConnect4(s, s.turn, { col: 6 }).ok, false);
   assert.equal(applyConnect4(s, s.turn, { col: 7 }).ok, false);
   assert.equal(applyConnect4(s, s.turn, { col: -1 }).ok, false);
-});
-
-test('pong: countdown, serve toward the right side, paddles clamp', () => {
-  const s = createPong(1);
-  assert.equal(s.phase, 'countdown');
-  stepPong(s, PONG.COUNTDOWN_MS + 1, () => 0.5);
-  assert.equal(s.phase, 'playing');
-  assert.ok(s.ball.vx > 0, 'serve 1 travels toward player 1 (right)');
-  assert.ok(Math.abs(s.ball.vy) < 1e-9, 'rand 0.5 => flat serve');
-
-  setPongDir(s, 0, -1);
-  for (let i = 0; i < 100; i++) stepPong(s, 33, () => 0.5);
-  assert.equal(s.p[0], PONG.PADDLE_H / 2);
-});
-
-test('pong: ball bounces off a paddle and speeds up', () => {
-  const s = createPong(0);
-  stepPong(s, PONG.COUNTDOWN_MS + 1, () => 0.5); // serve toward player 0 (left), flat
-  const v0 = Math.abs(s.ball.vx);
-  let guard = 0;
-  while (s.ball.vx < 0 && guard++ < 500) stepPong(s, 16, () => 0.5);
-  assert.ok(s.ball.vx > 0, 'reflected rightwards');
-  assert.ok(Math.abs(s.ball.vx) > v0, 'ball sped up');
-  assert.equal(s.score[0] + s.score[1], 0, 'nobody scored');
-});
-
-test('pong: a missed ball scores and play eventually ends at WIN_SCORE', () => {
-  const s = createPong(0);
-  setPongDir(s, 1, -1); // player 1 hides in the corner and never defends
-  let guard = 0;
-  while (s.phase !== 'over' && guard++ < 200000) stepPong(s, 16, () => 0.5);
-  assert.equal(s.phase, 'over');
-  assert.equal(s.winner, 0);
-  assert.equal(s.score[0], PONG.WIN_SCORE);
-  assert.ok(s.score[1] < PONG.WIN_SCORE);
-});
-
-test('pong: huge dt is clamped so the ball cannot tunnel through a paddle', () => {
-  const s = createPong(0);
-  stepPong(s, PONG.COUNTDOWN_MS + 1, () => 0.5);
-  s.ball.x = 100;
-  s.ball.vx = -PONG.BALL_MAX;
-  s.ball.vy = 0;
-  stepPong(s, 5000, () => 0.5);
-  assert.ok(s.ball.x > 0, 'ball still on the table after a 5s hiccup');
 });

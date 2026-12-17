@@ -25,7 +25,13 @@ export function toMessageDTO(m: IMessage): MessageDTO {
       duration: m.media.duration,
     };
   }
-  if (m.game?.type) dto.game = { type: m.game.type, status: m.game.status };
+  if (m.game?.type === 'pong') {
+    // Keep historical records without exposing an actionable retired invite.
+    dto.kind = 'system';
+    dto.text = 'Game invite no longer available';
+  } else if (m.game?.type) {
+    dto.game = { type: m.game.type, status: m.game.status };
+  }
   return dto;
 }
 

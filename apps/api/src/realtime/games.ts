@@ -2,13 +2,11 @@ import { Types } from 'mongoose';
 import { z } from 'zod';
 import {
   GAME_META,
-  PONG,
   battleshipEngine,
   checkersEngine,
   checkersLegalMoves,
   chessEngine,
   connect4Engine,
-  createPong,
   dotsEngine,
   gameInviteSchema,
   isOver,
@@ -16,8 +14,6 @@ import {
   redactBattleship,
   reversiEngine,
   reversiLegalMoves,
-  setPongDir,
-  stepPong,
   ticTacToeEngine,
   type BattleshipState,
   type CheckersState,
@@ -30,7 +26,6 @@ import {
   type MessageDTO,
   type Outcome,
   type PlayerIdx,
-  type PongState,
 } from '@f2s/shared';
 import { logger } from '../config/logger';
 import { oid } from '../lib/ids';
@@ -40,8 +35,8 @@ import { serializePair } from '../lib/pairing';
 import { sendPush } from '../lib/push';
 import { Pair } from '../models/Pair';
 import { User } from '../models/User';
-import { emitToPair, emitToUser, onPairEnded, type PairzeeServer } from './bus';
-import { pairCtx, userRoom, type PairzeeSocket } from './context';
+import { emitToPair, emitToUser, onPairEnded } from './bus';
+import { pairCtx, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
@@ -56,9 +51,6 @@ interface Session {
   priorSeries: Series;
   status: 'playing' | 'over';
   recorded: boolean;
-  timers: NodeJS.Timeout[];
-  lastTick: number;
-  missed: number;
 }
 
 type Series = NonNullable<GameSnapshot['series']>;
@@ -75,7 +67,6 @@ const INVITE_TTL_MS = 120_000;
 const sessions = new Map<string, Session>();
 const invites = new Map<string, Invite>();
 const moveLimiter = createLimiter(10, 20);
-const inputLimiter = createLimiter(60, 120);
 
 const ENGINES = {
   tictactoe: ticTacToeEngine,
@@ -152,18 +143,12 @@ function broadcastState(pairId: string, s: Session) {
 }
 
 function freshState(type: GameType): AnyState {
-  return type === 'pong' ? createPong(0) : (ENGINES[type] as Engine<Outcome, unknown>).create(0) as AnyState;
-}
-
-function stopTimers(s: Session) {
-  for (const t of s.timers) clearInterval(t);
-  s.timers = [];
+  return (ENGINES[type] as Engine<Outcome, unknown>).create(0) as AnyState;
 }
 
 function closeSession(pairId: string, by: string | null, announce = true) {
   const s = sessions.get(pairId);
   if (!s) return;
-  stopTimers(s);
   sessions.delete(pairId);
   if (announce) emitToPair(pairId, 'game:closed', { by });
 }
@@ -210,35 +195,14 @@ async function recordResult(pairId: string, s: Session) {
 
 /** Pushes the new state to both players and, if the game just ended, books the result once. */
 function settle(pairId: string, s: Session) {
-  if (isOver(s.state as Outcome) || (s.type === 'pong' && (s.state as PongState).phase === 'over')) {
+  if (isOver(s.state as Outcome)) {
     s.status = 'over';
-    stopTimers(s);
   }
   broadcastState(pairId, s);
   if (s.status === 'over') void recordResult(pairId, s).catch((err) => logger.error({ err }, 'recording game result failed'));
 }
 
-function startPong(io: PairzeeServer, pairId: string, s: Session) {
-  s.lastTick = Date.now();
-  s.timers.push(
-    setInterval(() => {
-      const now = Date.now();
-      const dt = now - s.lastTick;
-      s.lastTick = now;
-      stepPong(s.state as PongState, dt);
-      settle(pairId, s);
-    }, Math.round(1000 / PONG.TICK_HZ)),
-    // If someone closes the tab mid-rally, don't leave the ball flying forever.
-    setInterval(() => {
-      void Promise.all(s.players.map((id) => io.in(userRoom(id)).fetchSockets().then((x) => x.length > 0))).then((up) => {
-        s.missed = up.every(Boolean) ? 0 : s.missed + 1;
-        if (s.missed >= 3) closeSession(pairId, null);
-      });
-    }, 5_000),
-  );
-}
-
-function begin(io: PairzeeServer, pairId: string, type: GameType, players: [string, string], round: number,
+function begin(pairId: string, type: GameType, players: [string, string], round: number,
   priorSeries: Series = { wins: [0, 0], draws: 0 },
 ): Session {
   const s: Session = {
@@ -250,17 +214,13 @@ function begin(io: PairzeeServer, pairId: string, type: GameType, players: [stri
     priorSeries,
     status: 'playing',
     recorded: false,
-    timers: [],
-    lastTick: Date.now(),
-    missed: 0,
   };
   sessions.set(pairId, s);
-  if (type === 'pong') startPong(io, pairId, s);
   broadcastState(pairId, s);
   return s;
 }
 
-async function resolveInvite(io: PairzeeServer, pairId: string, accepted: boolean) {
+async function resolveInvite(pairId: string, accepted: boolean) {
   const inv = clearInvite(pairId);
   if (!inv) return;
   const updated: MessageDTO = {
@@ -271,7 +231,7 @@ async function resolveInvite(io: PairzeeServer, pairId: string, accepted: boolea
   emitToPair(pairId, 'game:invite:resolved', { accepted });
   if (accepted) {
     const order: [string, string] = Math.random() < 0.5 ? [inv.by, inv.to] : [inv.to, inv.by];
-    begin(io, pairId, inv.game, order, 1);
+    begin(pairId, inv.game, order, 1);
   }
 }
 
@@ -282,10 +242,9 @@ export function initGames() {
   });
 }
 
-export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
+export function registerGames(socket: PairzeeSocket) {
   socket.on('disconnect', () => {
     moveLimiter.drop(socket.id);
-    inputLimiter.drop(socket.id);
   });
 
   socket.on(
@@ -334,7 +293,7 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
           readAt: null,
           game: { type: game, status: 'pending' },
         };
-        const timer = setTimeout(() => void resolveInvite(io, ctx.pairId, false).catch(() => undefined), INVITE_TTL_MS);
+        const timer = setTimeout(() => void resolveInvite(ctx.pairId, false).catch(() => undefined), INVITE_TTL_MS);
         timer.unref();
         invites.set(ctx.pairId, { game, by: ctx.userId, to: ctx.partnerId, at, messageId, messageDto, timer });
 
@@ -375,7 +334,7 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
         const accept = raw?.accept === true;
         // Only the invited person can accept; either person can decline or withdraw.
         if (accept && inv.by === ctx.userId) return fail(ack, "You can't accept your own invite");
-        await resolveInvite(io, ctx.pairId, accept);
+        await resolveInvite(ctx.pairId, accept);
         succeed(ack);
       },
       1,
@@ -392,7 +351,6 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
         if (!moveLimiter.take(socket.id)) return fail(ack, 'Slow down a little');
         const s = sessions.get(ctx.pairId);
         if (!s || s.status !== 'playing') return fail(ack, 'There is no game in progress');
-        if (s.type === 'pong') return fail(ack, 'Pong uses live input');
 
         const idx = s.players.indexOf(ctx.userId) as -1 | PlayerIdx;
         if (idx === -1) return fail(ack, 'You are not in this game');
@@ -411,19 +369,6 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
     ),
   );
 
-  socket.on(
-    'pong:input',
-    guarded('pong:input', async (raw: { dir?: unknown }) => {
-      if (!inputLimiter.take(socket.id)) return;
-      const ctx = await pairCtx(socket);
-      const s = ctx && sessions.get(ctx.pairId);
-      if (!ctx || !s || s.type !== 'pong' || s.status !== 'playing') return;
-      const idx = s.players.indexOf(ctx.userId);
-      if (idx === -1 || typeof raw?.dir !== 'number') return;
-      setPongDir(s.state as PongState, idx as PlayerIdx, raw.dir);
-    }),
-  );
-
   /** One tap, no consent needed: swaps sides (who moves first, who is white) and starts again. */
   socket.on(
     'game:rematch',
@@ -434,9 +379,8 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
         const s = ctx && sessions.get(ctx.pairId);
         if (!ctx || !s) return fail(ack, 'There is no game to replay');
         if (s.status !== 'over') return fail(ack, 'The game is still going');
-        stopTimers(s);
         const { wins, draws } = seriesScore(s);
-        begin(io, ctx.pairId, s.type, [s.players[1], s.players[0]], s.round + 1,
+        begin(ctx.pairId, s.type, [s.players[1], s.players[0]], s.round + 1,
           { wins: [wins[1], wins[0]], draws });
         succeed(ack);
       },

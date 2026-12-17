@@ -81,7 +81,7 @@ export async function initRealtime(server: HttpServer) {
     registerPresence(io, socket);
     registerChat(socket);
     registerCalls(io, socket);
-    registerGames(io, socket);
+    registerGames(socket);
     registerShared(socket);
   });
 
