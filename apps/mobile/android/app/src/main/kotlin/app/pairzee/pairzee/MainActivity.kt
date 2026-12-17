@@ -58,6 +58,10 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ActiveCallHost.bind(this, flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.pairzee/city")
+            .setMethodCallHandler { call, result ->
+                DeviceCityGeocoder.handle(applicationContext, call, result)
+            }
         youtubeShareChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger, "app.pairzee/youtube_share",
         ).also { channel ->

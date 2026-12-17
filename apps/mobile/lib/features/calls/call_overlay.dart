@@ -808,7 +808,9 @@ class CallOverlayState extends State<CallOverlay> {
     if (id == null || socket?.connected != true ||
         _phase == PairzeeCallPhase.incoming ||
         _phase == PairzeeCallPhase.outgoing ||
-        _phase == PairzeeCallPhase.idle) return;
+        _phase == PairzeeCallPhase.idle) {
+      return;
+    }
     socket!.emit('call:hold', {
       'callId': id,
       'systemHold': _activeCall.systemHold.value,

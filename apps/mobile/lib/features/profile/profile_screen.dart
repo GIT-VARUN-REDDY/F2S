@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../../core/device_city.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/api_client.dart';
@@ -166,20 +168,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
           perm == LocationPermission.deniedForever) {
         throw Exception('Location permission is required.');
       }
-      final pos = await Geolocator.getCurrentPosition();
-      _pendingLat = pos.latitude;
-      _pendingLng = pos.longitude;
-      final updated = await ApiClient.saveProfile(
-        _fullPayload(widget.appState.user!),
+      final priorCity = _cityCtrl.text;
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(timeLimit: Duration(seconds: 12)),
       );
-      _pendingLat = null;
-      _pendingLng = null;
-      widget.appState.setUser(updated);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('GPS location updated 📍')),
-        );
-      }
+      final city = await DeviceCity.lookup(pos.latitude, pos.longitude);
+      if (!mounted) return;
+      final fill = city != null && _cityCtrl.text == priorCity;
+      if (fill) _cityCtrl.text = city;
+      setState(() {
+        _pendingLat = pos.latitude;
+        _pendingLng = pos.longitude;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(fill
+            ? 'City found. Save changes to update your profile.'
+            : 'GPS pinned. Check your city, then save changes.'),
+      ));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(

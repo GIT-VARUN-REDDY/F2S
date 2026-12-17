@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../../core/device_city.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -627,13 +629,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           perm == LocationPermission.deniedForever) {
         throw Exception('Location permission denied');
       }
-      final pos = await Geolocator.getCurrentPosition();
+      final priorCity = _cityCtrl.text;
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(timeLimit: Duration(seconds: 12)),
+      );
+      final city = await DeviceCity.lookup(pos.latitude, pos.longitude);
+      if (!mounted) return;
+      if (city != null && _cityCtrl.text == priorCity) _cityCtrl.text = city;
       setState(() {
         _lat = pos.latitude;
         _lng = pos.longitude;
+        _error = null;
       });
-    } catch (e) {
-      setState(() => _error = e.toString());
+      if (city == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('GPS pinned. Enter your city or town if you want it shown.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not get your location. Check permission or enter your city.');
+
     } finally {
       if (mounted) setState(() => _busy = false);
     }
