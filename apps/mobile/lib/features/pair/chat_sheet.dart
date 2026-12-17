@@ -297,6 +297,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
       _messages[idx] = m;
     } else {
       _messages.add(m);
+      _messages.sort((a, b) => a.id.compareTo(b.id));
     }
     widget.appState.rememberChat(m);
   }
@@ -313,6 +314,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     _userAtOpen = widget.appState.user?.id;
     _connected = widget.appState.socketConnected;
     _messages.addAll(widget.appState.recentChat);
+    _messages.sort((a, b) => a.id.compareTo(b.id));
     _historyTimer = Timer.periodic(const Duration(minutes: 1), (_) => _trimExpiredHistory());
     _voice = ChatVoiceRecorder(
       canUse: () => mounted && _samePair && !_sending && _failedSend == null,
@@ -523,10 +525,26 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     }
   }
 
-  void _scrollBottom() {
+  void _scrollBottom({bool force = false}) {
+    // A reversed viewport starts at the latest message without an estimated
+    // maxScrollExtent. Keep a reader in older history unless they send.
+    bool nearLatest() => !_scroll.hasClients ||
+        !_scroll.position.hasContentDimensions ||
+        _scroll.position.extentBefore <= 56;
+    if (!force && !nearLatest()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_quoteJumping && _scroll.hasClients) {
-        _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      if (!mounted || !_samePair || _quoteJumping || !_scroll.hasClients ||
+          (!force && !nearLatest())) return;
+      final position = _scroll.position;
+      if ((position.pixels - position.minScrollExtent).abs() < 1) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        position.jumpTo(position.minScrollExtent);
+      } else {
+        unawaited(position.animateTo(
+          position.minScrollExtent,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+        ));
       }
     });
   }
@@ -559,7 +577,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
         );
         if (firstMounted < 0) break;
         final position = _scroll.position;
-        final direction = targetIndex < firstMounted ? -1 : 1;
+        final direction = targetIndex < firstMounted ? 1 : -1;
         final next = (position.pixels + direction * position.viewportDimension * 0.8)
             .clamp(position.minScrollExtent, position.maxScrollExtent)
             .toDouble();
@@ -625,7 +643,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
         widget.appState.rememberChat(message);
         if (mounted) {
           setState(() => _putMessage(message!));
-          _scrollBottom();
+          _scrollBottom(force: true);
         }
       }
     } catch (e) {
@@ -940,14 +958,15 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                           )
                         : ListView.builder(
                             controller: _scroll,
+                            reverse: true,
                             itemCount: _messages.length + (_nextCursor != null ? 1 : 0),
                             findChildIndexCallback: (key) {
                               if (key is! ValueKey<String>) return null;
                               final index = _messages.indexWhere((message) => message.id == key.value);
-                              return index < 0 ? null : index + (_nextCursor == null ? 0 : 1);
+                              return index < 0 ? null : _messages.length - 1 - index;
                             },
                             itemBuilder: (_, i) {
-                              if (_nextCursor != null && i == 0) {
+                              if (_nextCursor != null && i == _messages.length) {
                                 return Center(
                                   child: TextButton(
                                     onPressed: _loadingMore ? null : _loadOlder,
@@ -955,7 +974,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                                   ),
                                 );
                               }
-                              final msgIdx = _nextCursor != null ? i - 1 : i;
+                              final msgIdx = _messages.length - 1 - i;
                               final m = _messages[msgIdx];
                               final dayLabel = _dayHeader(m.createdAt);
                               final prevDay = msgIdx > 0 ? _dayHeader(_messages[msgIdx - 1].createdAt) : '';
