@@ -17,11 +17,13 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 class _LocalSocket extends Fake implements io.Socket {
   final invites = <Object?>[];
-  final typingEvents = <Object?>[];
+  final typingEvents = <bool>[];
 
   @override
   void emit(String event, [dynamic data]) {
-    if (event == 'chat:typing') typingEvents.add(data);
+    if (event == 'chat:typing' && data is Map && data['typing'] is bool) {
+      typingEvents.add(data['typing'] as bool);
+    }
   }
 
   @override
@@ -237,8 +239,7 @@ void main() {
       await capture('chat-ime');
       expect(find.byTooltip('Record voice note').hitTestable(), findsOneWidget);
       await tester.enterText(find.byType(TextField).last, 'A new draft');
-      expect((app.socket! as _LocalSocket).typingEvents,
-          contains({'typing': true}));
+      expect((app.socket! as _LocalSocket).typingEvents, contains(true));
       await tester.pump();
       expect(find.byTooltip('Send message').hitTestable(), findsOneWidget);
       expect(find.byTooltip('Record voice note'), findsNothing);
