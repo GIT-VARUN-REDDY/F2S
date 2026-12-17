@@ -981,7 +981,7 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: renderVideo ? Colors.white : c.ink,
+                color: c.ink,
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
@@ -993,7 +993,7 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: renderVideo ? Colors.white70 : c.ink2,
+                  color: c.ink2,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -1079,30 +1079,7 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                                 ),
                               ),
                             ),
-                          if (renderVideo)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.black.withValues(alpha: .55),
-                                      Colors.black87,
-                                    ],
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(6, 8, 6, 8),
-                                  child: info,
-                                ),
-                              ),
-                            )
-                          else
+                          if (!renderVideo)
                             Center(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -1124,7 +1101,7 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                                 ),
                               ),
                             ),
-                          if (height >= 114)
+                          if (!renderVideo && height >= 114)
                             Positioned(
                               top: 4,
                               left: 0,
@@ -1132,7 +1109,7 @@ class _PairzeeMinimizedCallState extends State<PairzeeMinimizedCall> {
                               child: Icon(
                                 Icons.drag_handle_rounded,
                                 size: 16,
-                                color: renderVideo ? Colors.white : c.ink2,
+                                color: c.ink2,
                               ),
                             ),
                           Positioned.fill(
