@@ -229,7 +229,11 @@ void main() {
       addTearDown(tester.view.resetViewInsets);
       await tester.pump();
       await capture('chat-ime');
+      expect(find.byTooltip('Record voice note').hitTestable(), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'A new draft');
+      await tester.pump();
       expect(find.byTooltip('Send message').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Record voice note'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       app.socket = null;
       app.dispose();
