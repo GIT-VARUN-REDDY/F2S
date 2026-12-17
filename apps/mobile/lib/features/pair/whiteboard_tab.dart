@@ -259,10 +259,9 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
               ],
             ),
           // Colors section
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
             children: [
               ..._palette.map((swatch) {
                 final (name, hex) = swatch;
@@ -278,7 +277,7 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                       if (_brush == 'eraser') _brush = 'pen';
                     }),
                     child: SizedBox.square(
-                      dimension: 42,
+                      dimension: 44,
                       child: Center(
                         child: Container(
                           width: 30,
@@ -299,25 +298,27 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                 );
               }),
             ],
+            ),
           ),
           const SizedBox(height: 4),
           Wrap(
-            spacing: 6,
-            runSpacing: 4,
+            spacing: 2,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              TextButton.icon(
-                icon: const Icon(Icons.undo_rounded, size: 16),
-                label: const Text('Undo'),
+              IconButton(
+                icon: const Icon(Icons.undo_rounded),
+                tooltip: 'Undo',
                 onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:undo') : null,
               ),
-              TextButton.icon(
-                icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                label: const Text('Clear'),
+              IconButton(
+                icon: const Icon(Icons.delete_outline_rounded),
+                tooltip: 'Clear canvas',
                 onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:clear') : null,
               ),
-              TextButton.icon(
-                icon: const Icon(Icons.ios_share_rounded, size: 16),
-                label: const Text('Save PNG'),
+              IconButton(
+                icon: const Icon(Icons.ios_share_rounded),
+                tooltip: 'Save PNG',
                 onPressed: _exporting ? null : () async {
                   setState(() => _exporting = true);
                   ui.Image? image;
@@ -355,32 +356,30 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                   }
                 },
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // Brush & Fill section
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-                ...['pen', 'marker', 'neon', 'eraser'].map(
-                  (b) => ChoiceChip(
-                    label: Text(b[0].toUpperCase() + b.substring(1)),
-                    labelStyle: TextStyle(color: _mode == 'stroke' && _brush == b
-                        ? c.activePillInk : c.ink),
-                    selected: _mode == 'stroke' && _brush == b,
-                    onSelected: (_) => setState(() {
-                      _mode = 'stroke';
-                      _brush = b;
-                    }),
-                  ),
-                ),
-                ChoiceChip(
-                  label: const Text('Fill loop'),
-                  labelStyle: TextStyle(color: _mode == 'fill' ? c.activePillInk : c.ink),
-                  selected: _mode == 'fill',
-                  onSelected: (_) => setState(() => _mode = 'fill'),
-                ),
+              PopupMenuButton<String>(
+                tooltip: _mode == 'fill' ? 'Tool: Fill loop' :
+                    'Tool: ${_brush[0].toUpperCase()}${_brush.substring(1)}',
+                initialValue: _mode == 'fill' ? 'fill' : _brush,
+                icon: Icon(switch (_mode == 'fill' ? 'fill' : _brush) {
+                  'fill' => Icons.format_color_fill_rounded,
+                  'marker' => Icons.edit_rounded,
+                  'neon' => Icons.auto_awesome_rounded,
+                  'eraser' => Icons.backspace_outlined,
+                  _ => Icons.brush_outlined,
+                }),
+                onSelected: (tool) => setState(() {
+                  _mode = tool == 'fill' ? 'fill' : 'stroke';
+                  if (tool != 'fill') _brush = tool;
+                }),
+                itemBuilder: (_) => [
+                  for (final tool in const ['pen', 'marker', 'neon', 'eraser', 'fill'])
+                    PopupMenuItem(
+                      value: tool,
+                      child: Text(tool == 'fill' ? 'Fill loop' :
+                          '${tool[0].toUpperCase()}${tool.substring(1)}'),
+                    ),
+                ],
+              ),
                 PopupMenuButton<double>(
                   tooltip: 'Stroke width',
                   initialValue: _size,
