@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/native_call_bridge.dart';
 import 'active_call_controller.dart';
+import 'call_back_handler.dart';
 import 'call_picture_in_picture.dart';
 import 'call_recovery.dart';
 import 'call_screen.dart';
@@ -820,66 +821,77 @@ class CallOverlayState extends State<CallOverlay> {
     }
     if (_minimized) {
       return Positioned.fill(
-        child: PairzeeMinimizedCall(
-          partnerName: name,
-          photo: partnerPhoto,
-          video: _video,
-          status: _phase == PairzeeCallPhase.reconnecting
-              ? 'Reconnecting…'
-              : timer,
-          preview: remoteVideo,
-          onRestore: () => setState(() => _minimized = false),
+        child: CallBackHandler(
+          onBack: _activeCall.canRequestBackground ? () {
+            unawaited(_activeCall.requestBackground());
+          } : null,
+          child: PairzeeMinimizedCall(
+            partnerName: name,
+            photo: partnerPhoto,
+            video: _video,
+            status: _phase == PairzeeCallPhase.reconnecting
+                ? 'Reconnecting…'
+                : timer,
+            preview: remoteVideo,
+            onRestore: () => setState(() => _minimized = false),
+          ),
         ),
       );
     }
     return Positioned.fill(
-      child: PairzeeCallScreen(
-        phase: _phase,
-        partnerName: name,
-        photo: partnerPhoto,
-        video: _video,
-        elapsed: timer,
-        remoteAudioStats: _partnerMic ? _remoteAudioStats : null,
-        micOn: _mic,
-        cameraOn: _camera,
-        speakerOn: _speaker,
-        remoteVideo: remoteVideo,
-        partnerCameraOn: _partnerCamera,
-        localVideo: _localRenderer == null
+      child: CallBackHandler(
+        onBack: _phase == PairzeeCallPhase.incoming ||
+                _phase == PairzeeCallPhase.outgoing
             ? null
-            : RTCVideoView(_localRenderer!,
-                mirror: true,
-                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
-        onAccept: _accept,
-        onEnd: endCall,
-        onMinimize: () => setState(() => _minimized = true),
-        onMute: () {
-          setState(() => _mic = !_mic);
-          _localStream
-              ?.getAudioTracks()
-              .forEach((track) => track.enabled = _mic);
-          _sendMedia();
-        },
-        onCamera: () {
-          setState(() => _camera = !_camera);
-          _localStream
-              ?.getVideoTracks()
-              .forEach((track) => track.enabled = _camera);
-          _sendMedia();
-        },
-        onSwitchCamera: () async {
-          final track = _localStream?.getVideoTracks().firstOrNull;
-          if (track == null) return;
-          try {
-            await Helper.switchCamera(track);
-          } catch (_) {
-            _notice('Could not switch the camera.');
-          }
-        },
-        onSpeaker: () {
-          setState(() => _speaker = !_speaker);
-          unawaited(_routeAudio(_speaker));
-        },
+            : () => setState(() => _minimized = true),
+        child: PairzeeCallScreen(
+          phase: _phase,
+          partnerName: name,
+          photo: partnerPhoto,
+          video: _video,
+          elapsed: timer,
+          remoteAudioStats: _partnerMic ? _remoteAudioStats : null,
+          micOn: _mic,
+          cameraOn: _camera,
+          speakerOn: _speaker,
+          remoteVideo: remoteVideo,
+          partnerCameraOn: _partnerCamera,
+          localVideo: _localRenderer == null
+              ? null
+              : RTCVideoView(_localRenderer!,
+                  mirror: true,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+          onAccept: _accept,
+          onEnd: endCall,
+          onMinimize: () => setState(() => _minimized = true),
+          onMute: () {
+            setState(() => _mic = !_mic);
+            _localStream
+                ?.getAudioTracks()
+                .forEach((track) => track.enabled = _mic);
+            _sendMedia();
+          },
+          onCamera: () {
+            setState(() => _camera = !_camera);
+            _localStream
+                ?.getVideoTracks()
+                .forEach((track) => track.enabled = _camera);
+            _sendMedia();
+          },
+          onSwitchCamera: () async {
+            final track = _localStream?.getVideoTracks().firstOrNull;
+            if (track == null) return;
+            try {
+              await Helper.switchCamera(track);
+            } catch (_) {
+              _notice('Could not switch the camera.');
+            }
+          },
+          onSpeaker: () {
+            setState(() => _speaker = !_speaker);
+            unawaited(_routeAudio(_speaker));
+          },
+        ),
       ),
     );
   }
