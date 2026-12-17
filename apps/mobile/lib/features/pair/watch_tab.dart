@@ -10,7 +10,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_state.dart';
 import '../../core/youtube_share_intake.dart';
 import '../../theme/pairzee_theme.dart';
-import 'pair_surface.dart';
 
 /// Keeps the same YouTube surface attached when changing in-app tabs.
 class WatchNavigationHost extends StatefulWidget {
@@ -708,62 +707,166 @@ function syncPlayer(playing,position) {
     }
   }
 
-  Widget _loadControls(bool enabled) => Row(
+  String get _roomLabel {
+    if (_sending || (_awaitingSnapshot && _error == null)) return 'Syncing with partner';
+    if (!_connected) return 'Connecting to your pair';
+    if (_error != null) return 'Sync interrupted';
+    return 'Room connected';
+  }
+
+  Widget _loadControls(bool enabled) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(
-        child: TextField(
-          controller: _url,
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.go,
-          onSubmitted: enabled ? (_) => _load() : null,
-          decoration: const InputDecoration(hintText: 'Paste a YouTube link'),
+      TextField(
+        controller: _url,
+        keyboardType: TextInputType.url,
+        textInputAction: TextInputAction.go,
+        onSubmitted: enabled ? (_) => _load() : null,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.link_rounded),
+          labelText: 'YouTube link',
+          hintText: 'Paste a YouTube link',
         ),
       ),
-      const SizedBox(width: 8),
-      SizedBox(
-        width: 76,
-        child: PairzeeGradientButton(
-          height: 46,
-          label: 'Load',
-          onPressed: enabled ? _load : null,
-        ),
+      const SizedBox(height: 10),
+      PairzeeGradientButton(
+        height: 48,
+        label: _sending ? 'Loading…' : 'Load for both',
+        onPressed: enabled ? _load : null,
       ),
     ],
   );
 
-  Widget _watchControls(BuildContext context) {
+  Widget _roomStatus(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final idle = _video == null;
-    return LiquidGlassCard(
-      key: const ValueKey('watch-controls-card'),
-      strong: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final synced = _connected && !_awaitingSnapshot && !_sending && _error == null;
+    return Semantics(
+      liveRegion: true,
+      child: Row(
         children: [
-          PairActivityHeading(
-            icon: Icons.play_circle_outline_rounded,
-            title: 'Watch Together',
-            scene: PairGlassScene.cinema,
-            subtitle: idle
-                ? 'Paste a YouTube link to watch and control playback together.'
-                : null,
-          ),
-          const SizedBox(height: 12),
-          _loadControls(_connected && !_sending),
-          if (idle && _error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Icon(synced ? Icons.check_circle_outline_rounded : Icons.sync_rounded,
+              size: 16, color: synced ? c.ink : c.ink2),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              _roomLabel,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: c.ink2),
             ),
-            if (_connected)
-              TextButton(onPressed: _sync, child: const Text('Resync')),
-          ] else if (idle && !_connected) ...[
-            const SizedBox(height: 8),
-            Text('Connecting to your pair…', style: TextStyle(color: c.ink3)),
-          ],
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _watchHero(BuildContext context, {required bool idle}) {
+    final c = PairzeeColors.of(context);
+    final theme = Theme.of(context);
+    return ClipRRect(
+      key: const ValueKey('watch-cinema-hero'),
+      borderRadius: BorderRadius.circular(23),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: c.isDark
+                ? const [Color(0xFF261537), Color(0xFF3D2455)]
+                : const [Color(0xFFFFEEF7), Color(0xFFEADDFD)],
+          ),
+        ),
+        child: Stack(
+          children: [
+            if (idle)
+              const PositionedDirectional(
+                end: -26,
+                top: -30,
+                child: ExcludeSemantics(child: _WatchProjectionArt()),
+              ),
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(16, idle ? 18 : 10, 16, idle ? 18 : 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (idle) ...[
+                    Text(
+                      'YOUTUBE  /  SHARED ROOM',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: c.ink2, fontWeight: FontWeight.w800, letterSpacing: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Watch Together',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: c.ink, height: 1.04, fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text('One video, two seats.',
+                        style: theme.textTheme.bodyMedium?.copyWith(color: c.ink2)),
+                    const SizedBox(height: 14),
+                  ] else ...[
+                    Text('Watch Together',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: c.ink, fontWeight: FontWeight.w800,
+                        )),
+                    const SizedBox(height: 3),
+                  ],
+                  _roomStatus(context),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _watchControls(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final theme = Theme.of(context);
+    final idle = _video == null;
+    final enabled = _connected && !_sending;
+    return Column(
+      key: const ValueKey('watch-controls-card'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _watchHero(context, idle: idle),
+        const SizedBox(height: 10),
+        LiquidGlassCard(
+          padding: const EdgeInsets.all(14),
+          strong: false,
+          radius: 20,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(idle ? 'Choose a video' : 'Change video',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: c.ink, fontWeight: FontWeight.w800,
+                  )),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _findOnYoutube,
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('Find on YouTube', textAlign: TextAlign.center),
+              ),
+              const SizedBox(height: 4),
+              Text('In YouTube, tap Share, then Pairzee.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.ink2)),
+              const SizedBox(height: 14),
+              _loadControls(enabled),
+              if (idle && _error != null) ...[
+                const SizedBox(height: 10),
+                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                TextButton(
+                  onPressed: enabled ? _sync : null,
+                  child: const Text('Retry sync'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -786,7 +889,7 @@ function syncPlayer(playing,position) {
             )
           : widget.playerPlaceholderBuilder?.call(context, id) ??
               (_web == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: PairzeeDotLoader(label: 'Opening video'))
                   : WebViewWidget(
                       key: ValueKey(_playerEpoch),
                       controller: _web!,
@@ -885,12 +988,14 @@ function syncPlayer(playing,position) {
                           _miniOffset = Offset(x, y) + details.delta;
                         }) : null,
                         child: Text(
-                          _playerError ?? _error ?? (mini ? 'Drag to move' : 'Watch Together'),
+                          _playerError ?? _error ?? (mini ? 'Drag to move' :\n                              !_connected ? 'Reconnecting' :\n                              _awaitingSnapshot ? 'Syncing room' :\n                              !_ready && widget.playerPlaceholderBuilder == null ? 'Opening video' :\n                              _playing ? 'Playing together' : 'Paused for both'),
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                         ),
                       )),
                       if (_playerError != null && _video != null)
-                        IconButton(tooltip: 'Retry player', onPressed: () => _open(_video!), icon: const Icon(Icons.refresh)),
+                        IconButton(tooltip: 'Retry player', onPressed: () => _open(_video!), icon: const Icon(Icons.refresh_rounded))
+                      else if (_error != null && !mini)
+                        IconButton(tooltip: 'Retry sync', onPressed: enabled ? _sync : null, icon: const Icon(Icons.refresh_rounded)),
                       IconButton(
                         tooltip: _playing ? 'Pause for both' : 'Play for both',
                         onPressed: enabled ? _toggle : null,
@@ -932,28 +1037,9 @@ function syncPlayer(playing,position) {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PairActivityHeading(
-            icon: Icons.play_circle_outline_rounded,
-            title: 'Watch Together',
-            scene: PairGlassScene.cinema,
-            subtitle: 'Share a YouTube video and control playback together.',
-          ),
-          const SizedBox(height: 12),
-          TextButton.icon(onPressed: _findOnYoutube, icon: const Icon(Icons.search), label: const Text('Find on YouTube')),
-          _loadControls(enabled),
-          if (!_connected) ...[
-            const SizedBox(height: 8),
-            Text('Connecting to your pair…', style: TextStyle(color: c.ink3)),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: errorStyle),
-            TextButton(
-              onPressed: _connected ? _sync : null,
-              child: const Text('Resync'),
-            ),
-          ],
-          const SizedBox(height: 12),
+          _watchControls(context),
+          if (id != null) const SizedBox(height: 12),
+          if (id != null)
           LayoutBuilder(
             builder: (context, constraints) => SizedBox(
               height: (constraints.maxWidth * 9 / 16).clamp(
@@ -1004,6 +1090,56 @@ function syncPlayer(playing,position) {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Subtle screen and projection motif. Decorative, not player chrome.
+class _WatchProjectionArt extends StatelessWidget {
+  const _WatchProjectionArt();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return Opacity(
+      opacity: c.isDark ? .18 : .14,
+      child: Transform.rotate(
+        angle: -.16,
+        child: SizedBox(
+          width: 162,
+          height: 148,
+          child: Stack(
+            children: [
+              Positioned(
+                top: 18,
+                right: 8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(27),
+                    border: Border.all(color: c.ink2, width: 2),
+                  ),
+                  child: const SizedBox(width: 140, height: 106),
+                ),
+              ),
+              Positioned(
+                top: 30,
+                right: 20,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: c.ink2.withValues(alpha: .21),
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: SizedBox(
+                    width: 116,
+                    height: 82,
+                    child: Icon(Icons.play_arrow_rounded, color: c.ink2, size: 58),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
