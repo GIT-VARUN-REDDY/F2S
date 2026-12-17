@@ -538,7 +538,9 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
     if (!force && !nearLatest()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_samePair || _quoteJumping || !_scroll.hasClients ||
-          (!force && !nearLatest())) return;
+          (!force && !nearLatest())) {
+        return;
+      }
       final position = _scroll.position;
       if ((position.pixels - position.minScrollExtent).abs() < 1) return;
       if (MediaQuery.disableAnimationsOf(context)) {
