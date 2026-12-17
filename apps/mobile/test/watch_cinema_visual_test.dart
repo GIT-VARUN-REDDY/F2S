@@ -68,7 +68,7 @@ void main() {
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 disableAnimations: true,
-                textScaler: const TextScaler.linear(1.35),
+                textScaler: TextScaler.linear(1.35),
               ),
               child: child!,
             ),
@@ -120,7 +120,7 @@ void main() {
       await capture('watch-ready-to-share');
       app.socketConnected = true;
       // Notify via a public setter; the connection is synthetic for this fixture.
-      app.setTab(1);
+      app.setPairSubTab(3);
       app.states.add({'updatedAt': 1, 'videoId': 'dQw4w9WgXcQ', 'playing': false});
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
