@@ -415,6 +415,7 @@ class _GamesHubState extends State<GamesHub> {
               return LiquidGlassCard(
                 padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
                 radius: 21,
+                showShadow: false,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -608,7 +609,9 @@ class _Connect4View extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: v == 1 ? c.tide : (v == 2 ? c.ember : (c.isDark ? const Color(0xFF201B3A) : c.glassSolid)),
-                  border: latest ? Border.all(color: c.isDark ? Colors.white : c.activePillInk, width: 2) : null,
+                  border: latest
+                      ? Border.all(color: c.isDark ? Colors.white : c.activePillInk, width: 2)
+                      : (v == 0 && c.isDark ? Border.all(color: const Color(0xFF615884)) : null),
                 ),
               ),
             );
