@@ -60,7 +60,7 @@ void main() {
       await rejected('DENY');
       await Future<void>.delayed(const Duration(seconds: 2));
       await rejected('LATE', cancel: true);
-      await Future<void>.delayed(const Duration(seconds: 4));
+      await Future<void>.delayed(const Duration(seconds: 14));
       await approved('HANGUP', lock: false);
       await Future<void>.delayed(const Duration(seconds: 3));
       await approved('LOCK', lock: true);
