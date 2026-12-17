@@ -44,13 +44,17 @@ test('carrier hold is active-call scoped, resumes, and never reaches legacy sock
     await listening;
     const address = http.address();
     assert.ok(address && typeof address !== 'string');
+    const port = address.port;
     const sockets: Socket[] = [];
     async function connect(who: number) {
-      const socket = client('http://127.0.0.1:' + address.port, {
+      const socket = client('http://127.0.0.1:' + port, {
         auth: { who }, forceNew: true, reconnection: false,
       });
       sockets.push(socket);
-      await once(socket, 'connect');
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', resolve);
+        socket.once('connect_error', reject);
+      });
       return socket;
     }
     const next = (socket: Socket, name: string) => new Promise<unknown>((resolve, reject) => {
