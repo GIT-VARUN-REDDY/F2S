@@ -13,7 +13,6 @@ import '../../theme/pairzee_theme.dart';
 import 'chat_message_row.dart';
 import 'chat_typing_indicator.dart';
 import 'chat_voice_recorder.dart';
-import 'pair_surface.dart';
 
 class ChatSheet extends StatefulWidget {
   const ChatSheet({
@@ -845,8 +844,8 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              PairFocalGlass(
-                scene: PairGlassScene.conversation,
+              LiquidGlassCard(
+                showShadow: false,
                 radius: 18,
                 padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
                 child: Row(
@@ -885,7 +884,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                   ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: keyboard > 0 ? 3 : 6),
                 child: Text('Messages expire after 24 hours.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall),
