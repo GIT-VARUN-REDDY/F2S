@@ -127,6 +127,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   int _roomEpoch = 0, _playerEpoch = 0, _sample = 0;
   int? _updated;
   bool _foreground = false;
+  bool _awaitingSnapshot = false;
   bool _viewportVisible = false;
   bool _visibilityUpdateQueued = false;
   bool _nextViewportVisible = false;
@@ -158,6 +159,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _foreground = true;
+      _awaitingSnapshot = true;
       if (_connected) _sync();
     } else {
       _foreground = false;
@@ -236,6 +238,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     if (connected) {
       // A reconnect may land on a fresh realtime process.
       _updated = null;
+      _awaitingSnapshot = true;
+      _syncPlayer();
       _sync();
     } else {
       _syncPlayer();
@@ -311,6 +315,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     );
     setState(() {
       _updated = stamp;
+      _awaitingSnapshot = false;
       if (changed) _resetPlayer();
       _video = id;
       _playing = id != null && state['playing'] == true;
@@ -507,7 +512,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final ctrl = _web;
     if (ctrl == null || !_ready) return;
     final epoch = _playerEpoch;
-    final command = _foreground && _viewportVisible
+    final command = _foreground && _viewportVisible && !_awaitingSnapshot
         ? 'syncPlayer(${_connected && _playing}, $_now);'
         : 'pauseLocalPlayer();';
     unawaited(
@@ -554,7 +559,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
 <body>
 <div id="player"></div>
 <script>
-let player, ready=false;
+let player, ready=false, wantsPlay=false;
 function send(type,code) {
   let duration;
   try { duration=player&&player.getDuration&&player.getDuration(); } catch (_) {}
@@ -569,7 +574,10 @@ function onYouTubeIframeAPIReady() {
       onAutoplayBlocked() { send('autoplayBlocked'); },
       onError(event) { send('error',event.data); },
       onStateChange(event) {
-        if (event.data===YT.PlayerState.PLAYING) send('playing');
+        if (event.data===YT.PlayerState.PLAYING) {
+          if (!wantsPlay) { player.pauseVideo(); return; }
+          send('playing');
+        }
         else if (event.data===YT.PlayerState.ENDED) send('ended');
         else if (event.data===YT.PlayerState.BUFFERING) send('buffering');
         else if (event.data===YT.PlayerState.PAUSED || event.data===YT.PlayerState.UNSTARTED ||
@@ -579,6 +587,7 @@ function onYouTubeIframeAPIReady() {
   });
 }
 function pauseLocalPlayer() {
+  wantsPlay=false;
   if (!ready || !player) return;
   const state=player.getPlayerState();
   if (state===YT.PlayerState.PLAYING || state===YT.PlayerState.BUFFERING) {
@@ -586,17 +595,24 @@ function pauseLocalPlayer() {
   }
 }
 function syncPlayer(playing,position) {
+  wantsPlay=playing;
   if (!ready || !player) return;
   const duration=player.getDuration();
   const target=duration>0 ? Math.min(duration,position) : position;
-  const state=player.getPlayerState();
-  if (Math.abs(player.getCurrentTime()-target)>(playing?1.2:0.25)) {
-    player.seekTo(target,true);
+  if (!playing) {
+    // Pause before seeking. A late PLAYING event (including one caused by
+    // seekTo) must not override the desired shared state.
+    pauseLocalPlayer();
+    if (Math.abs(player.getCurrentTime()-target)>0.25) {
+      player.seekTo(target,true);
+      player.pauseVideo();
+    }
+    return;
   }
-  if (playing && state!==YT.PlayerState.PLAYING && state!==YT.PlayerState.BUFFERING) {
+  if (Math.abs(player.getCurrentTime()-target)>1.2) player.seekTo(target,true);
+  const state=player.getPlayerState();
+  if (state!==YT.PlayerState.PLAYING && state!==YT.PlayerState.BUFFERING) {
     player.playVideo();
-  } else if (!playing && (state===YT.PlayerState.PLAYING || state===YT.PlayerState.BUFFERING)) {
-    player.pauseVideo();
   }
 }
 </script>
