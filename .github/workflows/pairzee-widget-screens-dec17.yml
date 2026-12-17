@@ -1,0 +1,37 @@
+name: Capture Pairzee Android widget screens
+on:
+  push:
+    branches: ['dot/pairzee-screen-audit-dec17']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Use pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Capture light and dark screens with synthetic accounts
+        run: |
+          mkdir -p "$RUNNER_TEMP/pairzee-widget-screens"
+          export PAIRZEE_ROSEGLASS_PAIR_SHOTS="$RUNNER_TEMP/pairzee-widget-screens"
+          export PAIRZEE_RIM_RENDER="$RUNNER_TEMP/pairzee-widget-screens/control-rim"
+          rg 'Platform.environment\[' test | grep -E 'SCREEN|SHOTS|RENDER' || true
+          flutter --no-version-check pub get --enforce-lockfile
+          flutter --no-version-check test --no-pub test/roseglass_pair_flow_test.dart test/roseglass_reflection_test.dart test/roseglass_shell_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pairzee-widget-screens
+          path: ${{ runner.temp }}/pairzee-widget-screens
+          if-no-files-found: error
+          retention-days: 7
