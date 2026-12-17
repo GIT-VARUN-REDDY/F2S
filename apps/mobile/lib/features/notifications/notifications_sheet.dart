@@ -646,10 +646,10 @@ class _InboxStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     if (loading) {
-      return const Center(
+      return Center(
         child: Semantics(
           liveRegion: true,
-          child: PairzeeDotLoader(label: 'Loading notifications'),
+          child: const PairzeeDotLoader(label: 'Loading notifications'),
         ),
       );
     }
