@@ -55,6 +55,20 @@ class ActiveCallController {
     return started;
   }
 
+  bool get canRequestBackground => _available && _lease != null;
+
+  Future<void> requestBackground() async {
+    final id = _lease;
+    if (id == null) return;
+    try {
+      await _channel.invokeMethod<bool>('background', {'id': id});
+    } on MissingPluginException {
+      // Not supported on this host.
+    } on PlatformException {
+      // Keep the foreground call active when Android declines.
+    }
+  }
+
   Future<void> _onNativeEvent(MethodCall call) async {
     final args = call.arguments;
     if (call.method == 'pictureInPictureChanged') {
