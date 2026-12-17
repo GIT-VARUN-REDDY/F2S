@@ -255,6 +255,14 @@ class UpdateService {
 
   static Future<void> checkAndPrompt(BuildContext context,
       {bool manual = false}) async {
+    if (AppConfig.separateInstall) {
+      if (manual) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Automatic updates aren’t available for this install yet.'),
+        ));
+      }
+      return;
+    }
     if (!kReleaseMode) {
       if (manual) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

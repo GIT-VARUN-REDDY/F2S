@@ -14,6 +14,10 @@ class AppConfig {
     defaultValue: '',
   );
 
+  /// The legacy public update feed serves a different Android package.
+  static const bool separateInstall =
+      bool.fromEnvironment('PAIRZEE_SEPARATE_INSTALL');
+
   /// SHA-256 of the official Pairzee release APK signing certificate.
   static const String expectedCertSha256 = String.fromEnvironment(
     'EXPECTED_CERT_SHA256',
