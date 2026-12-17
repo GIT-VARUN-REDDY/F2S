@@ -1,7 +1,7 @@
 name: Capture Pairzee Android widget screens
 on:
   push:
-    branches: ['dot/pairzee-screen-audit-dec17', 'dot/pairzee-release-dec17']
+    branches: ['dot/pairzee-screen-audit-dec17', 'dot/pairzee-release-dec17', 'dot/pairzee-auth-editorial-dec17']
 concurrency:
   group: pairzee-screen-audit-${{ github.ref }}
   cancel-in-progress: true
