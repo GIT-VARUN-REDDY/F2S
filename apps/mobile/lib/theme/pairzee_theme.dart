@@ -214,6 +214,10 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
     ),
     chipTheme: base.chipTheme.copyWith(
       showCheckmark: false,
+      elevation: 0,
+      pressElevation: 0,
+      shadowColor: Colors.transparent,
+      selectedShadowColor: Colors.transparent,
       selectedColor: c.isDark
           ? c.ember.withValues(alpha: 0.16)
           : c.activePillGrad.colors.first,
@@ -247,7 +251,11 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
             ),
           ),
     iconButtonTheme: const IconButtonThemeData(
-      style: ButtonStyle(side: WidgetStatePropertyAll(BorderSide.none)),
+      style: ButtonStyle(
+        side: WidgetStatePropertyAll(BorderSide.none),
+        elevation: WidgetStatePropertyAll(0),
+        shadowColor: WidgetStatePropertyAll(Colors.transparent),
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -602,14 +610,6 @@ class PairzeeGradientButton extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: c.brandGrad,
               borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                if (c.isDark)
-                  BoxShadow(
-                    color: c.cross.withValues(alpha: 0.48),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-              ],
             ),
             child: Center(
               child: loading
@@ -669,20 +669,6 @@ class PairzeeChip extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           gradient: selected ? c.brandGrad : c.quietGlassGrad,
-          boxShadow: [
-            if (c.isDark && selected)
-              BoxShadow(
-                color: c.cross.withValues(alpha: 0.42),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              )
-            else if (c.isDark)
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-          ],
         ),
         child: Text(
           label,
