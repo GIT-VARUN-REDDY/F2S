@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_state.dart';
+import '../../core/youtube_share_intake.dart';
 import '../../theme/pairzee_theme.dart';
 import 'pair_surface.dart';
 
@@ -17,20 +19,75 @@ class WatchNavigationHost extends StatefulWidget {
     required this.appState,
     required this.page,
     this.obscuresWatch,
+    this.onFullscreenChanged,
     this.playerPlaceholderBuilder,
   });
 
   final AppState appState;
   final Widget page;
   final ValueListenable<bool>? obscuresWatch;
+  final ValueChanged<bool>? onFullscreenChanged;
   final Widget Function(BuildContext, String)? playerPlaceholderBuilder;
 
   @override
   State<WatchNavigationHost> createState() => _WatchNavigationHostState();
 }
 
-class _WatchNavigationHostState extends State<WatchNavigationHost> {
+class _WatchNavigationHostState extends State<WatchNavigationHost> with WidgetsBindingObserver {
   String? _joinedPair;
+  String? _shareDraft;
+  bool _taking = false;
+  bool _draftRoutePending = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    YouTubeShareIntake.instance.setOnAvailable(_takeShare);
+    widget.appState.addListener(_showDraftIfReady);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeShare());
+  }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    YouTubeShareIntake.instance.setOnAvailable(null);
+    widget.appState.removeListener(_showDraftIfReady);
+    super.dispose();
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_takeShare());
+  }
+  Future<void> _takeShare() async {
+    if (!mounted || _taking) return;
+    _taking = true;
+    try {
+      final link = await YouTubeShareIntake.instance.takePending();
+      if (link == null || !mounted) return;
+      if (widget.appState.user?.pairId == null && widget.appState.pair == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Pair with someone to watch together.')),
+        );
+        return;
+      }
+      setState(() => _shareDraft = link);
+      _draftRoutePending = true;
+      _showDraftIfReady();
+    } on PlatformException {
+      // Paste link remains available if the Android handoff fails.
+    } finally {
+      _taking = false;
+    }
+  }
+
+  void _showDraftIfReady() {
+    if (!_draftRoutePending || widget.appState.pair == null) return;
+    _draftRoutePending = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.appState.pair == null) return;
+      widget.appState.setPairSubTab(3);
+      widget.appState.setTab(1);
+    });
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -48,6 +105,8 @@ class _WatchNavigationHostState extends State<WatchNavigationHost> {
         fullControls: full,
         dockPairId: _joinedPair,
         obscured: obscured,
+        sharedLinkDraft: _shareDraft,
+        onFullscreenChanged: widget.onFullscreenChanged,
         playerPlaceholderBuilder: widget.playerPlaceholderBuilder,
       );
       final occlusion = widget.obscuresWatch;
@@ -93,12 +152,16 @@ class WatchTab extends StatefulWidget {
     this.fullControls = true,
     this.dockPairId,
     this.obscured = false,
+    this.sharedLinkDraft,
+    this.onFullscreenChanged,
   });
   final AppState appState;
   final Widget? page;
   final bool fullControls;
   final String? dockPairId;
   final bool obscured;
+  final String? sharedLinkDraft;
+  final ValueChanged<bool>? onFullscreenChanged;
 
   /// Widget-test seam for rendering a loaded state without a platform view.
   final Widget Function(BuildContext, String)? playerPlaceholderBuilder;
@@ -132,6 +195,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _visibilityUpdateQueued = false;
   bool _nextViewportVisible = false;
   bool _dismissed = false;
+  bool _fullscreen = false, _miniShown = false;
+  Offset? _miniOffset;
   bool _actuallyPlaying = false;
   (String, String)? _reportedActivity;
   double _position = 0;
@@ -144,6 +209,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    _url.text = widget.sharedLinkDraft ?? '';
     widget.appState.addListener(_connectionChanged);
     _sub = widget.appState.onWatchState.listen(_apply);
     _connectionChanged();
@@ -170,7 +236,18 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant WatchTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.fullControls && !oldWidget.fullControls) _dismissed = false;
+    if (widget.sharedLinkDraft != null && widget.sharedLinkDraft != oldWidget.sharedLinkDraft) {
+      _url.text = widget.sharedLinkDraft!;
+    }
+    if (widget.fullControls && !oldWidget.fullControls) {
+      _dismissed = false;
+      _miniShown = false;
+    } else if (!widget.fullControls && _fullscreen) {
+      _fullscreen = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_fullscreen) widget.onFullscreenChanged?.call(false);
+      });
+    }
     if (oldWidget.dockPairId != widget.dockPairId) _connectionChanged();
   }
 
@@ -231,7 +308,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         _resetPlayer();
         _video = null;
         _playing = false;
-        _dismissed = false;
+        _dismissed = _fullscreen = _miniShown = false;
       }
     });
     if (pairChanged || !connected) _stopLiveActivity();
@@ -621,6 +698,16 @@ function syncPlayer(playing,position) {
 </html>
 ''';
 
+  Future<void> _findOnYoutube() async {
+    final opened = await launchUrl(
+      Uri.https('www.youtube.com', '/'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (mounted && !opened) {
+      setState(() => _error = 'Could not open YouTube. You can still paste a link.');
+    }
+  }
+
   Widget _loadControls(bool enabled) => Row(
     children: [
       Expanded(
@@ -707,125 +794,126 @@ function syncPlayer(playing,position) {
     );
   }
 
+  void _setFullscreen(bool expanded) {
+    setState(() => _fullscreen = expanded);
+    widget.onFullscreenChanged?.call(expanded);
+  }
+
+  void _expand() {
+    if (!widget.fullControls) {
+      widget.appState.setPairSubTab(3);
+      widget.appState.setTab(1);
+    }
+    _setFullscreen(true);
+  }
+
   Widget _buildDock(BuildContext context, Widget page, bool routeCurrent) {
     final full = widget.fullControls;
+    final expanded = full && _fullscreen;
+    final mini = !full && _miniShown;
     final visibleRoute = routeCurrent && !widget.obscured;
     final enabled = _connected && !_sending;
-    final app = widget.appState;
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return PopScope(
+      canPop: !full || !visibleRoute,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !full || !visibleRoute) return;
+        if (expanded) {
+          _setFullscreen(false);
+          return;
+        }
+        setState(() {
+          _miniShown = _video != null;
+          _dismissed = false;
+        });
+        widget.appState.setPairSubTab(0);
+      },
+      child: LayoutBuilder(builder: (context, constraints) {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
-        const minimumPlayer = 200.0;
-        final canFit =
-            width >= minimumPlayer + 24 && height >= (full ? 330 : 270);
-        final visiblePlayer =
-            _video != null && !_dismissed && canFit && visibleRoute;
-        _updateViewportVisibility(visiblePlayer);
-        final playerHeight = ((width - 24) * 9 / 16)
-            .clamp(minimumPlayer, (height - 220).clamp(minimumPlayer, 280.0))
-            .toDouble();
-        final statusError = _playerError ?? _error;
-        final showDock =
-            visibleRoute && (visiblePlayer || (full && _video != null));
-        return Column(
-          children: [
-            Expanded(
-              child: _WatchControlsScope(
-                controls: full ? _watchControls(context) : null,
-                child: page,
-              ),
+        const bar = 52.0;
+        const minSize = 200.0;
+        final targetW = expanded ? width : mini ? 224.0 : width - 24;
+        final pw = targetW.clamp(minSize, width < minSize ? minSize : width).toDouble();
+        final spare = height - bar - (expanded ? 0 : mini ? 8 : 130);
+        final maxH = (expanded ? spare : spare.clamp(minSize, 280.0).toDouble());
+        final ph = ((expanded ? spare : pw * 9 / 16))
+            .clamp(minSize, maxH < minSize ? minSize : maxH).toDouble();
+        final visible = visibleRoute && !_dismissed && _video != null &&
+            spare >= minSize && width >= minSize && (full || mini);
+        _updateViewportVisibility(visible);
+        final mx = (width - pw).clamp(0.0, width).toDouble();
+        final my = (height - ph - bar).clamp(0.0, height).toDouble();
+        final point = _miniOffset ?? Offset(mx - 8, my - 4);
+        final x = mini ? point.dx.clamp(0.0, mx).toDouble() : mx / 2;
+        final y = mini ? point.dy.clamp(0.0, my).toDouble() : expanded ? 0.0 : my;
+        return Stack(children: [
+          Positioned.fill(
+            bottom: visible && full && !expanded ? ph + bar : 0,
+            child: Offstage(
+              offstage: expanded,
+              child: _WatchControlsScope(controls: full ? _watchControls(context) : null, child: page),
             ),
-            // Keep one player element in this exact slot on every tab, even
-            // when a modal, call or constrained window hides its surface.
-            Offstage(
-              key: const ValueKey('docked-youtube-slot'),
-              offstage: !visiblePlayer,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(
-                  key: const ValueKey('docked-youtube-viewport'),
-                  width: width >= 224 ? width - 24 : 200,
-                  height: playerHeight,
-                  child: _playerFrame(context),
-                ),
-              ),
-            ),
-            if (showDock && height >= 148)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 3),
-                child: LiquidGlassCard(
-                  radius: 18,
-                  padding: const EdgeInsets.only(left: 10, right: 3),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          statusError ??
-                              (!_connected
-                                  ? 'Connecting to your pair…'
-                                  : _blocked && _playing && visiblePlayer
-                                      ? 'Tap the video to play here.'
-                                      : _video != null && !canFit
-                                          ? 'More screen space is needed to show the video.'
-                                          : 'Watch Together'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                      ),
-                      if (_playerError != null && _video != null)
-                        IconButton(
-                          tooltip: 'Retry player',
-                          onPressed: () => _open(_video!),
-                          icon: const Icon(Icons.refresh_rounded),
-                        ),
-                      if (visiblePlayer) ...[
-                        if (full)
-                          IconButton(
-                            tooltip: 'Back 15 seconds',
-                            onPressed: enabled ? () => _seek(-15) : null,
-                            icon: const Icon(Icons.replay_rounded),
-                          ),
-                        PairzeeAccentIconButton(
-                          tooltip:
-                              _playing ? 'Pause for both' : 'Play for both',
-                          onPressed: enabled ? _toggle : null,
-                          icon: Icon(
-                            _playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                          ),
-                        ),
-                        if (full)
-                          IconButton(
-                            tooltip: 'Forward 15 seconds',
-                            onPressed: enabled ? () => _seek(15) : null,
-                            icon: const Icon(Icons.forward_rounded),
-                          )
-                        else ...[
-                          IconButton(
-                            tooltip: 'Open Watch Together',
-                            onPressed: () {
-                              app.setPairSubTab(3);
-                              app.setTab(1);
-                            },
-                            icon: const Icon(Icons.open_in_full_rounded),
-                          ),
-                          IconButton(
-                            tooltip: 'Hide video on this phone',
-                            onPressed: () => setState(() => _dismissed = true),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
-                      ],
-                    ],
+          ),
+          if (expanded) const Positioned.fill(child: ColoredBox(color: Colors.black)),
+          AnimatedPositioned(
+            key: const ValueKey('docked-youtube-slot'),
+            duration: mini || MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero : const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            top: y, left: x, width: pw,
+            child: Offstage(
+              offstage: !visible,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                GestureDetector(
+                  onTap: mini ? _expand : null,
+                  child: SizedBox(
+                    key: const ValueKey('docked-youtube-viewport'),
+                    width: pw, height: ph,
+                    child: _playerFrame(context),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
+                SizedBox(
+                  height: bar,
+                  child: LiquidGlassCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    radius: 16,
+                    child: Row(children: [
+                      Expanded(child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: mini ? _expand : null,
+                        onPanUpdate: mini ? (details) => setState(() {
+                          _miniOffset = Offset(x, y) + details.delta;
+                        }) : null,
+                        child: Text(
+                          _playerError ?? _error ?? (mini ? 'Drag to move' : 'Watch Together'),
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                        ),
+                      )),
+                      if (_playerError != null && _video != null)
+                        IconButton(tooltip: 'Retry player', onPressed: () => _open(_video!), icon: const Icon(Icons.refresh)),
+                      IconButton(
+                        tooltip: _playing ? 'Pause for both' : 'Play for both',
+                        onPressed: enabled ? _toggle : null,
+                        icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                      ),
+                      IconButton(
+                        tooltip: expanded ? 'Exit full screen' : 'Full screen',
+                        onPressed: expanded ? () => _setFullscreen(false) : _expand,
+                        icon: Icon(expanded ? Icons.fullscreen_exit : Icons.fullscreen),
+                      ),
+                      if (mini) IconButton(
+                        tooltip: 'Hide video on this phone',
+                        onPressed: () => setState(() => _dismissed = true),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ]);
+      }),
     );
   }
 
@@ -851,6 +939,7 @@ function syncPlayer(playing,position) {
             subtitle: 'Share a YouTube video and control playback together.',
           ),
           const SizedBox(height: 12),
+          TextButton.icon(onPressed: _findOnYoutube, icon: const Icon(Icons.search), label: const Text('Find on YouTube')),
           _loadControls(enabled),
           if (!_connected) ...[
             const SizedBox(height: 8),
