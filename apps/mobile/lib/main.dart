@@ -289,7 +289,8 @@ class _MainShellState extends State<_MainShell> {
     final callKey = widget.callKey;
     final c = PairzeeColors.of(context);
     final u = appState.user!;
-    final tab = appState.activeTab;
+    final paired = u.pairId != null || appState.pair != null;
+    final tab = paired && appState.activeTab == 0 ? 1 : appState.activeTab;
 
     return Stack(
       children: [
@@ -534,6 +535,7 @@ class _MainShellState extends State<_MainShell> {
                 padding: const EdgeInsets.all(6 * _navSize),
                 child: _RoseglassNavigation(
                   index: tab,
+                  showDiscover: !paired,
                   hasUnreadChat: appState.unreadChat > 0,
                   onSelect: appState.setTab,
                 ),
@@ -564,11 +566,13 @@ class _RoseglassNavigation extends StatelessWidget {
   const _RoseglassNavigation({
     required this.index,
     required this.hasUnreadChat,
+    required this.showDiscover,
     required this.onSelect,
   });
 
   final int index;
   final bool hasUnreadChat;
+  final bool showDiscover;
   final ValueChanged<int> onSelect;
   static const _labels = ['Discover', 'Pair Space', 'Profile'];
   static const _icons = [
@@ -590,7 +594,9 @@ class _RoseglassNavigation extends StatelessWidget {
         : const Duration(milliseconds: 240);
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final extent = 52 * _navSize + (scale > 1.3 ? 16.0 : 0.0);
-    final selectedIndex = index.clamp(0, 2);
+    final visible = showDiscover ? const [0, 1, 2] : const [1, 2];
+    final slot = visible.indexOf(index);
+    final selectedIndex = slot < 0 ? 0 : slot;
     return SizedBox(
       height: extent,
       child: Stack(
@@ -600,9 +606,9 @@ class _RoseglassNavigation extends StatelessWidget {
             child: AnimatedAlign(
               duration: duration,
               curve: const Cubic(0.22, 1, 0.36, 1),
-              alignment: AlignmentDirectional(selectedIndex - 1.0, 0),
+              alignment: AlignmentDirectional(2.0 * selectedIndex / (visible.length - 1) - 1.0, 0),
               child: FractionallySizedBox(
-                widthFactor: 1 / 3,
+                widthFactor: 1 / visible.length,
                 heightFactor: 1,
                 child: LiquidPill(
                   selection: selectedIndex,
@@ -626,8 +632,9 @@ class _RoseglassNavigation extends StatelessWidget {
           ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: List.generate(_labels.length, (i) {
-              final selected = i == selectedIndex;
+            children: List.generate(visible.length, (slot) {
+              final i = visible[slot];
+              final selected = slot == selectedIndex;
               final fg = selected ? c.activePillInk : c.ink2;
               final unread = i == 1 && hasUnreadChat;
               void select() => onSelect(i);
