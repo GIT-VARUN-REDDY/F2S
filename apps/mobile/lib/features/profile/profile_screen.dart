@@ -959,7 +959,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'Appearance and alerts',
+                                'Appearance & alerts',
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 6),
@@ -1033,7 +1033,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'Privacy & Invite',
+                                'Privacy & invites',
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 6),
@@ -1134,7 +1134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'Account',
+                                'App tools',
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 10),
@@ -1178,20 +1178,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   child: const Text('Check'),
                                 ),
                               ),
-                              const SizedBox(height: 6),
-                              OutlinedButton.icon(
-                                onPressed: widget.appState.logout,
-                                icon: const Icon(Icons.logout_rounded),
-                                label: const Text('Sign out'),
-                              ),
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: c.danger,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        LiquidGlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  'Account access',
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
-                                onPressed: _openDeleteDialog,
-                                icon: const Icon(Icons.delete_forever_rounded),
-                                label: const Text('Delete my account'),
+                              ),
+                              const SizedBox(height: 6),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.logout_rounded),
+                                title: const Text('Sign out'),
+                                subtitle: const Text('Keep your account and sign out on this device.'),
+                                onTap: widget.appState.logout,
+                              ),
+                              const Divider(height: 16),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                iconColor: c.danger,
+                                textColor: c.danger,
+                                leading: const Icon(Icons.delete_forever_rounded),
+                                title: const Text('Delete my account'),
+                                subtitle: Text(
+                                  'Review what will be removed before confirming.',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                onTap: _openDeleteDialog,
                               ),
                             ],
                           ),
