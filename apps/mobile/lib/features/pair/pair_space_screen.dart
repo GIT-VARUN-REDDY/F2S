@@ -446,6 +446,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             const SizedBox(height: 12),
 
             // 3-tab Pair Space selector matching web: Games, Draw, Watch
+            SameBrainCard(
+              key: ValueKey((me.id, pair.id)),
+              load: widget.loadGrowth,
+              submit: widget.submitGrowth,
+            ),
             PairActivityTabs(
               selected: tabIdx,
               onSelected: widget.appState.setPairSubTab,
@@ -529,11 +534,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     ),
                   ),
             const SizedBox(height: 12),
-            SameBrainCard(
-              key: ValueKey((me.id, pair.id)),
-              load: widget.loadGrowth,
-              submit: widget.submitGrowth,
-            ),
           ],
         ),
 
