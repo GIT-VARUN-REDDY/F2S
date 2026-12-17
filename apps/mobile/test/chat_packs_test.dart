@@ -6,7 +6,7 @@ void main() {
     final gif = pairzeePackItems.firstWhere((item) => item.gif);
     expect(pairzeePackItemForMessage('gif', gif.wireValue), same(gif));
     expect(pairzeePackItemForMessage('gif', 'https://other.example/a.gif'), isNull);
-    expect(pairzeePackItemForMessage('gif', gif.wireValue + '?track=1'), isNull);
+    expect(pairzeePackItemForMessage('gif', '${gif.wireValue}?track=1'), isNull);
     expect(pairzeePackItemForMessage('sticker', gif.wireValue), isNull);
   });
 

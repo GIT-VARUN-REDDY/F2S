@@ -71,7 +71,7 @@ class _PackImageState extends State<_PackImage> {
         style: const TextStyle(fontSize: 30)));
     if (widget.item.bundled) {
       return Image.asset(widget.item.builtinAsset, fit: BoxFit.contain,
-          excludeFromSemantics: true, errorBuilder: (_, _, _) => placeholder());
+          excludeFromSemantics: true, errorBuilder: (context, error, stackTrace) => placeholder());
     }
     if (_image == null) return placeholder();
     return FutureBuilder<File>(future: _image, builder: (context, snapshot) {
@@ -88,7 +88,7 @@ class _PackImageState extends State<_PackImage> {
       return file == null
           ? placeholder()
           : Image.file(file, fit: BoxFit.contain, excludeFromSemantics: true,
-              errorBuilder: (_, _, _) => placeholder());
+              errorBuilder: (context, error, stackTrace) => placeholder());
     });
   }
 }
