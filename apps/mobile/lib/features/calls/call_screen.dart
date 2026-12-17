@@ -1175,10 +1175,6 @@ class _CallAction extends StatelessWidget {
   final IconData icon;
   final Color? color, foreground;
   final VoidCallback? onPressed;
-  static const _videoControlShadows = [
-    Shadow(color: Colors.black87, blurRadius: 4),
-    Shadow(color: Colors.black54, offset: Offset(0, 1.5), blurRadius: 2),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -1196,16 +1192,11 @@ class _CallAction extends StatelessWidget {
       tooltip: label,
       style: IconButton.styleFrom(
         foregroundColor: effectiveInk,
-        backgroundColor: Colors.transparent,
         minimumSize: const Size.square(48),
         padding: EdgeInsets.zero,
       ),
       onPressed: onPressed,
-      icon: Icon(
-        icon,
-        size: 21,
-        shadows: onVideo && background == null ? _videoControlShadows : null,
-      ),
+      icon: Icon(icon, size: 21),
     );
     return SizedBox(
       width: 50,
@@ -1252,7 +1243,6 @@ class _CallAction extends StatelessWidget {
               fontWeight: FontWeight.w600,
               fontSize: 10,
               color: c.isDark || onVideo ? Colors.white : c.ink2,
-              shadows: onVideo ? _videoControlShadows : null,
             ),
           ),
         ],

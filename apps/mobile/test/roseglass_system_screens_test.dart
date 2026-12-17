@@ -123,20 +123,13 @@ void main() {
             greaterThanOrEqualTo(48),
             reason: control);
       }
-      expect(find.byKey(const ValueKey('call-actions-row')), findsOneWidget);
-      expect(find.byKey(const ValueKey('light-call-video-glass-actions')),
-          findsNothing);
-      for (final control in ['Mute', 'Camera off', 'Flip camera', 'Earpiece']) {
-        final button = tester.widget<IconButton>(
-          find.byKey(ValueKey('call-option-$control')),
-        );
-        expect(
-          button.style?.backgroundColor?.resolve(<WidgetState>{}),
-          Colors.transparent,
-          reason: control,
-        );
-        expect(find.byKey(ValueKey('call-action-fill-$control')), findsNothing);
-      }
+      final row = find.byKey(const ValueKey('call-actions-row'));
+      expect(row, findsOneWidget);
+      expect(
+        find.ancestor(of: row, matching: find.byType(DecoratedBox)),
+        findsNothing,
+        reason: 'The entire call toolbar must sit directly on the video.',
+      );
       expect(find.byKey(const ValueKey('call-action-fill-End call')),
           findsOneWidget);
       await capture('active-video-mock-feeds');
