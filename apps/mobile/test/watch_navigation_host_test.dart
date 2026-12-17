@@ -191,9 +191,10 @@ void main() {
 
       // Keep consuming partner updates while docked.
       app.syncVideo(playing: false, stamp: 2000);
-      await tester.pump();
-      expect(find.byTooltip('Play for both'), findsOneWidget);
+      await tester.pumpAndSettle();
       expect(tester.state(player), same(original));
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.pause_rounded), findsNothing);
 
       // Do not paint through a full-screen call or modal route.
       obscured.value = true;
