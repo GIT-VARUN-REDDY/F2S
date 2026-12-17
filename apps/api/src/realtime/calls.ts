@@ -18,7 +18,6 @@ interface Call {
   to: string;
   state: 'ringing' | 'active';
   startedAt: number | null;
-  holdBy: Map<string, boolean>;
   timer: NodeJS.Timeout | null;
 }
 
@@ -69,14 +68,7 @@ const signalSchema = z.discriminatedUnion('kind', [
     }),
   }),
 ]);
-const mediaSchema = z.object({
-  audio: z.boolean().optional(),
-  video: z.boolean().optional(),
-  systemHold: z.boolean().optional(),
-  callId: z.string().uuid().optional(),
-}).refine((value) => value.systemHold !== undefined
-  ? value.callId !== undefined && value.audio === undefined && value.video === undefined
-  : value.audio !== undefined && value.video !== undefined);
+const mediaSchema = z.object({ audio: z.boolean(), video: z.boolean() });
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
@@ -162,7 +154,6 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
           to: ctx.partnerId,
           state: 'ringing',
           startedAt: null,
-          holdBy: new Map(),
           timer: null,
         };
         call.timer = setTimeout(() => {
@@ -172,7 +163,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         calls.set(ctx.pairId, call);
 
         // Acknowledge before the callee can accept; push is a best-effort wakeup.
-        succeed(ack, { callId: call.id });
+        succeed(ack);
         emitToUser(ctx.partnerId, 'call:incoming', { mode: call.mode, from: ctx.userId, callId: call.id });
         const shouldPush = () =>
           calls.get(ctx.pairId) === call && call.state === 'ringing' && !call.ringShown
@@ -269,15 +260,8 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     guarded('call:media', async (raw: unknown) => {
       const ctx = await pairCtx(socket);
       const parsed = mediaSchema.safeParse(raw);
-      const call = ctx && participantCall(ctx);
-      if (!ctx || !call || call.state !== 'active' || !parsed.success) return;
-      const media = parsed.data;
-      if (media.systemHold !== undefined) {
-        if (media.callId !== call.id || !signalLimiter.take(socket.id)) return;
-        if (call.holdBy.get(ctx.userId) === media.systemHold) return;
-        call.holdBy.set(ctx.userId, media.systemHold);
-      }
-      emitToUser(ctx.partnerId, 'call:media', media);
+      if (!ctx || participantCall(ctx)?.state !== 'active' || !parsed.success) return;
+      emitToUser(ctx.partnerId, 'call:media', parsed.data);
     }),
   );
 
@@ -323,9 +307,6 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     const call = calls.get(pairId);
     if (call?.state === 'ringing' && call.to === userId) {
       socket.emit('call:incoming', { mode: call.mode, from: call.from, callId: call.id });
-    } else if (call?.state === 'active' && (call.from === userId || call.to === userId)) {
-      const from = call.from === userId ? call.to : call.from;
-      socket.emit('call:media', { callId: call.id, systemHold: call.holdBy.get(from) === true });
     }
   }).catch(() => undefined);
 
