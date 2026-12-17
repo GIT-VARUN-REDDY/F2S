@@ -4,6 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/native_call_bridge.dart';
+import '../../theme/pairzee_theme.dart';
 import 'active_call_controller.dart';
 import 'call_back_handler.dart';
 import 'call_picture_in_picture.dart';
@@ -916,9 +917,9 @@ class CallOverlayState extends State<CallOverlay> {
     if (_minimized) {
       return Positioned.fill(
         child: CallBackHandler(
-          onBack: _activeCall.canRequestBackground ? () {
-            unawaited(_activeCall.requestBackground());
-          } : null,
+          onBack: _activeCall.canRequestBackground
+              ? () => unawaited(_activeCall.requestBackground())
+              : null,
           child: _withHoldMessage(PairzeeMinimizedCall(
             partnerName: name,
             photo: partnerPhoto,
