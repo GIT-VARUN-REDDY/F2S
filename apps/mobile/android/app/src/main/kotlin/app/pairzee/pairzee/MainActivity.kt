@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Bundle
 import android.os.Build
 import android.os.Debug
 import android.provider.Settings
@@ -27,9 +28,49 @@ class MainActivity : FlutterActivity() {
     private val appUpdates by lazy { PairzeeUpdateDownload(applicationContext) }
     private var preparingUpdateInstaller = false
 
+    private var pendingYouTubeShare: String? = null
+    private var youtubeShareChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        acceptYouTubeShare(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        acceptYouTubeShare(intent)
+    }
+
+    private fun acceptYouTubeShare(incoming: Intent?) {
+        if (incoming?.action != Intent.ACTION_SEND || incoming.type != "text/plain") return
+        val sharedText = try {
+            incoming.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        } catch (_: RuntimeException) {
+            null
+        }
+        // A recreated activity must not prompt again for the same external intent.
+        incoming.removeExtra(Intent.EXTRA_TEXT)
+        val canonicalUrl = YouTubeShareUrl.parse(sharedText) ?: return
+        pendingYouTubeShare = canonicalUrl
+        youtubeShareChannel?.invokeMethod("available", null)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ActiveCallHost.bind(this, flutterEngine)
+        youtubeShareChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "app.pairzee/youtube_share",
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "takePending") {
+                    val pending = pendingYouTubeShare
+                    pendingYouTubeShare = null
+                    result.success(pending)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "inspectIntegrity" -> {
@@ -283,6 +324,8 @@ class MainActivity : FlutterActivity() {
         !ActiveCallHost.retain(flutterEngine)
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        youtubeShareChannel?.setMethodCallHandler(null)
+        youtubeShareChannel = null
         ActiveCallHost.unbind(this, flutterEngine)
         // Clear the old activity's handlers when reusing its Flutter engine.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler(null)
