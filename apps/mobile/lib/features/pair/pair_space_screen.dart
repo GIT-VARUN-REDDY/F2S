@@ -478,9 +478,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            const Semantics(
+            Semantics(
               header: true,
-              child: Padding(
+              child: const Padding(
                 padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: Text('Your shared stats'),
               ),
