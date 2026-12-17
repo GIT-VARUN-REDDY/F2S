@@ -708,9 +708,9 @@ function syncPlayer(playing,position) {
   }
 
   String get _roomLabel {
-    if (_sending || (_awaitingSnapshot && _error == null)) return 'Syncing with partner';
     if (!_connected) return 'Connecting to your pair';
     if (_error != null) return 'Sync interrupted';
+    if (_sending || _awaitingSnapshot) return 'Syncing with partner';
     return 'Room connected';
   }
 
