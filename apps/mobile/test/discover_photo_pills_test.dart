@@ -120,6 +120,13 @@ void main() {
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: buildPairzeeTheme(brightness),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.4),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
             home: Scaffold(
               body: DiscoverScreen(
                 appState: state,
@@ -178,19 +185,23 @@ void main() {
         final info = find.byKey(const ValueKey('discover-photo-info'));
         for (final label in [
           'Renu, 26',
-          'Match 21/100',
           'Hyderabad · 2 km away',
-          'Woman'
         ]) {
           final labelFinder =
               find.descendant(of: info, matching: find.text(label));
           expect(labelFinder, findsOneWidget);
           expect(photoRect.contains(tester.getCenter(labelFinder)), isTrue);
         }
+        final details = find.textContaining('Match 21/100');
+        expect(details, findsOneWidget);
+        expect(tester.widget<Text>(details).data, contains('Woman'));
+        expect(tester.getTopLeft(details).dy, greaterThan(photoRect.bottom));
+        expect(find.text('Discover'), findsOneWidget);
+        expect(find.text('Request to pair'), findsOneWidget);
         final pills = tester.widgetList<DecoratedBox>(
           find.descendant(of: info, matching: find.byType(DecoratedBox)),
         );
-        expect(pills.length, greaterThanOrEqualTo(4));
+        expect(pills.length, 2);
         for (final pill in pills) {
           final decoration = pill.decoration as BoxDecoration;
           expect(decoration.border, isNull);
