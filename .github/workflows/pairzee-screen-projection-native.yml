@@ -31,7 +31,9 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter --no-version-check pub get
-          flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000
+          flutter --no-version-check analyze --no-pub
+          flutter --no-version-check test --no-pub test/screen_share_session_test.dart test/light_theme_test.dart test/roseglass_system_screens_test.dart
+          flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000 --dart-define=PAIRZEE_SCREEN_SHARE_NATIVE=true
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           "$aapt" dump xmltree --file AndroidManifest.xml build/app/outputs/flutter-apk/app-debug.apk > "$RUNNER_TEMP/projection-manifest"
           grep -F 'com.cloudwebrtc.webrtc.PairzeeProjectionService' "$RUNNER_TEMP/projection-manifest"
