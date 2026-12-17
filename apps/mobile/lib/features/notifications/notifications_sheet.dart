@@ -209,39 +209,31 @@ Future<void> showNotificationsSheet(
                       ),
                     ],
                   ),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: appState.unreadNotifs == 0 ? c.glass2 : null,
-                        gradient: appState.unreadNotifs == 0
-                            ? null
-                            : const LinearGradient(
-                                colors: [Color(0xFFFBE0F1), Color(0xFFDBC8FB)],
-                              ),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 11, vertical: 5),
-                        child: Text(
-                          appState.unreadNotifs == 0
-                              ? 'Your Pairzee activity'
-                              : '${appState.unreadNotifs} unread',
-                          style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                                color: appState.unreadNotifs == 0
-                                    ? c.ink2
-                                    : const Color(0xFF472950),
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
-                    ),
-                  ),
                   Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 2),
-                    child: Text('Notifications expire after 24 hours.',
-                        style: Theme.of(ctx).textTheme.bodySmall),
+                    padding: const EdgeInsetsDirectional.fromSTEB(2, 2, 2, 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Notifications expire after 24 hours.',
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                        ),
+                        if (appState.unreadNotifs > 0) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '${appState.unreadNotifs} unread',
+                              style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                                    color: c.ink,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   _AlertSettings(key: ValueKey(accountId)),
@@ -609,7 +601,6 @@ class _AlertSettings extends StatelessWidget {
     );
     return LiquidGlassCard(
       radius: 16,
-      strong: true,
       padding: EdgeInsets.zero,
       child: ExpansionTile(
         expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
@@ -656,7 +647,10 @@ class _InboxStatus extends StatelessWidget {
     final c = PairzeeColors.of(context);
     if (loading) {
       return const Center(
-        child: PairzeeDotLoader(label: 'Loading notifications'),
+        child: Semantics(
+          liveRegion: true,
+          child: PairzeeDotLoader(label: 'Loading notifications'),
+        ),
       );
     }
     return LayoutBuilder(
@@ -667,7 +661,6 @@ class _InboxStatus extends StatelessWidget {
           child: Center(
             child: LiquidGlassCard(
               radius: 26,
-              strong: true,
               margin: const EdgeInsets.symmetric(horizontal: 8),
               padding: const EdgeInsets.all(18),
               child: Column(
@@ -692,7 +685,7 @@ class _InboxStatus extends StatelessWidget {
                   Text(
                     failed
                         ? 'Check your connection and give it another try.'
-                        : 'Pair requests and game invites will appear here.',
+                        : 'New pair requests and game invites will appear here.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
