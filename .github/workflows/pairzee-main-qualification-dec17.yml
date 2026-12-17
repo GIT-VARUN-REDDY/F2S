@@ -1,0 +1,65 @@
+name: Pairzee combined Android qualification
+on:
+  push:
+    branches: ['dot/pairzee-screen-audit-dec17']
+    paths: ['.github/workflows/pairzee-main-qualification-dec17.yml', 'apps/mobile/**']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Set up pinned Flutter and Android SDK
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: flutter --no-version-check analyze --no-pub
+      - run: flutter --no-version-check test --no-pub
+      - name: Prefer Google's Maven Central mirror for Kotlin artifacts
+        run: |
+          GRADLE_CACHE="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_CACHE/init.d"
+          cat > "$GRADLE_CACHE/init.d/pairzee-ci-central.gradle" <<'GRADLE'
+          def addKotlinMirror = { repos ->
+              repos.maven {
+                  name = 'GoogleCentralMirrorKotlin'
+                  url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                  content { includeGroupByRegex('org[.]jetbrains([.].*)?') }
+              }
+          }
+          gradle.beforeSettings { settings ->
+              addKotlinMirror(settings.pluginManagement.repositories)
+              // Explicit repositories replace Gradle's implicit Plugin Portal.
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              addKotlinMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+              addKotlinMirror(project.buildscript.repositories)
+          }
+          GRADLE
+      - name: Compile regular Android app without publishing
+        run: |
+          flutter --no-version-check build apk --debug --no-pub
+          APK=build/app/outputs/flutter-apk/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.pairzee.pairzee' "
