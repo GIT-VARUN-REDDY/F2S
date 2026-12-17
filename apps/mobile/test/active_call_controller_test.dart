@@ -11,11 +11,11 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const codec = StandardMethodCodec();
 
-  Future<void> event(String method, int id, {bool? active}) async {
+  Future<void> event(String method, int id, {bool? active, bool? held}) async {
     final complete = Completer<void>();
     await messenger.handlePlatformMessage(
       channel.name,
-      codec.encodeMethodCall(MethodCall(method, {'id': id, 'active': active})),
+      codec.encodeMethodCall(MethodCall(method, {'id': id, 'active': active, 'held': held})),
       (_) => complete.complete(),
     );
     await complete.future;
@@ -91,6 +91,34 @@ void main() {
     expect(calls.last.arguments['id'], id);
     await event('hangUp', id);
     expect(ended, 0);
+  });
+
+  test('carrier mode entry and exit only update the current lease', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    final controller = ActiveCallController(channel: channel, available: true);
+    addTearDown(controller.dispose);
+    var ended = 0;
+    await controller.start(video: true, onEnd: () => ended++);
+    final id = calls.last.arguments['id'] as int;
+    await event('systemHoldChanged', id - 1, held: true);
+    expect(controller.systemHold.value, isFalse);
+    await event('systemHoldChanged', id, held: true);
+    expect(controller.systemHold.value, isTrue);
+    await controller.requestBackground();
+    expect(calls.last.method, 'background');
+    expect(calls.last.arguments['id'], id);
+    expect(ended, 0);
+    await event('systemHoldChanged', id, held: false);
+    expect(controller.systemHold.value, isFalse);
+    await event('systemHoldChanged', id, held: true);
+    controller.stop();
+    expect(controller.systemHold.value, isFalse);
+    await event('systemHoldChanged', id, held: true);
+    expect(controller.systemHold.value, isFalse);
   });
 
   test('an unavailable service leaves the in-app call free to continue',
