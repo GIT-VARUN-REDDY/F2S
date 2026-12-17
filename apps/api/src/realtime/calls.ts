@@ -342,29 +342,34 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     'call:media',
     guarded('call:media', async (raw: unknown) => {
       const ctx = await pairCtx(socket);
-      const call = ctx && participantCall(ctx);
-      if (!ctx || !call || call.state !== 'active') return;
-      const held = holdSchema.safeParse(raw);
-      if (held.success) {
-        const { callId, systemHold } = held.data;
-        if (callId !== call.id || !signalLimiter.take(socket.id)) return;
-        // A hold-capable client opts in by providing its current state.
-        // Older app versions never receive a hold-only packet.
-        await socket.join(holdRoom(ctx.userId));
-        if (!socket.connected || participantCall(ctx) !== call) return;
-        const previous = call.holdBy.get(ctx.userId) === true;
-        call.holdBy.set(ctx.userId, systemHold);
-        if (previous !== systemHold) {
-          io.to(holdRoom(ctx.partnerId)).emit('call:media', { callId, systemHold });
-        }
-        socket.emit('call:media', {
-          callId,
-          systemHold: call.holdBy.get(ctx.partnerId) === true,
-        });
-        return;
-      }
       const parsed = mediaSchema.safeParse(raw);
-      if (parsed.success) emitToUser(ctx.partnerId, 'call:media', parsed.data);
+      if (!ctx || participantCall(ctx)?.state !== 'active' || !parsed.success) return;
+      emitToUser(ctx.partnerId, 'call:media', parsed.data);
+    }),
+  );
+
+  socket.on(
+    'call:hold',
+    guarded('call:hold', async (raw: unknown) => {
+      const held = holdSchema.safeParse(raw);
+      if (!held.success || !signalLimiter.take(socket.id)) return;
+      const ctx = await pairCtx(socket);
+      const call = ctx && participantCall(ctx);
+      const { callId, systemHold } = held.data;
+      if (!ctx || !call || call.state !== 'active' || callId !== call.id) return;
+      // The first snapshot is also this socket's opt-in. Legacy sockets
+      // never join this room and retain the unchanged call:media protocol.
+      await socket.join(holdRoom(ctx.userId));
+      if (!socket.connected || participantCall(ctx) !== call) return;
+      const previous = call.holdBy.get(ctx.userId) === true;
+      call.holdBy.set(ctx.userId, systemHold);
+      if (previous !== systemHold) {
+        io.to(holdRoom(ctx.partnerId)).emit('call:hold', { callId, systemHold });
+      }
+      socket.emit('call:hold', {
+        callId,
+        systemHold: call.holdBy.get(ctx.partnerId) === true,
+      });
     }),
   );
 
