@@ -481,8 +481,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Flexible(
-                          child: Text('Filters',
-                              style: Theme.of(ctx).textTheme.headlineMedium)),
+                          child: Semantics(
+                              header: true,
+                              child: Text('Filters',
+                                  style: Theme.of(ctx).textTheme.headlineMedium))),
                       TextButton(
                         onPressed: () => setS(() {
                           ages = const RangeValues(18, 80);
@@ -497,7 +499,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text('Show me',
+                  const Text('Who you’d like to meet',
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Wrap(
@@ -1127,23 +1129,30 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                       Icon(Icons.explore_outlined,
                                           size: 34, color: c.ink2),
                                       const SizedBox(height: 12),
-                                      Text("You've seen everyone for now.",
+                                      Text(_activeFilterCount > 0
+                                          ? 'No profiles match these filters.'
+                                          : "You've seen everyone for now.",
                                           style: Theme.of(context)
                                               .textTheme
                                               .titleLarge,
                                           textAlign: TextAlign.center),
                                       const SizedBox(height: 6),
                                       Text(
-                                          'Swipe right to go back, loosen your filters, or check again.',
+                                          _activeFilterCount > 0
+                                              ? 'Try broadening your search to see more people.'
+                                              : 'Check again later for new profiles.',
                                           style: TextStyle(color: c.ink3),
                                           textAlign: TextAlign.center),
                                       const SizedBox(height: 14),
                                       PairzeeGradientButton(
-                                        label: _cursor == null
-                                            ? 'Check again'
-                                            : 'Load more',
-                                        onPressed: () =>
-                                            _load(reset: _cursor == null),
+                                        label: _activeFilterCount > 0 && _cursor == null
+                                            ? 'Adjust filters'
+                                            : _cursor == null
+                                                ? 'Check again'
+                                                : 'Load more',
+                                        onPressed: _activeFilterCount > 0 && _cursor == null
+                                            ? _openFilters
+                                            : () => _load(reset: _cursor == null),
                                       ),
                                     ],
                                   ),
@@ -1258,20 +1267,27 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                           onTap: _toggleHeart),
                                       const SizedBox(width: 12),
                                       Expanded(
-                                        child: PairzeeGradientButton(
-                                          label: p.relation == 'received'
-                                              ? 'Accept request'
-                                              : p.relation == 'sent'
-                                                  ? 'Cancel request'
-                                                  : 'Request to pair',
-                                          loading: _busy,
-                                          icon: p.relation == 'sent'
-                                              ? Icons.close_rounded
-                                              : p.relation == 'received'
-                                                  ? Icons.check_rounded
-                                                  : Icons.link_rounded,
-                                          onPressed: () => _handlePairButton(p),
-                                        ),
+                                        child: p.relation == 'sent'
+                                            ? OutlinedButton.icon(
+                                                style: OutlinedButton.styleFrom(
+                                                  minimumSize: const Size.fromHeight(50),
+                                                ),
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () => _handlePairButton(p),
+                                                icon: const Icon(Icons.close_rounded),
+                                                label: Text(_busy ? 'Cancelling…' : 'Cancel request'),
+                                              )
+                                            : PairzeeGradientButton(
+                                                label: p.relation == 'received'
+                                                    ? 'Accept request'
+                                                    : 'Request to pair',
+                                                loading: _busy,
+                                                icon: p.relation == 'received'
+                                                    ? Icons.check_rounded
+                                                    : Icons.link_rounded,
+                                                onPressed: () => _handlePairButton(p),
+                                              ),
                                       ),
                                     ],
                                   ),
