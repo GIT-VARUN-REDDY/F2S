@@ -79,6 +79,13 @@ internal object ActiveCallHost {
                         end(context, next)
                     }
                 }
+                "background" -> {
+                    val current = lease
+                    val currentActivity = activity?.get()
+                    result.success(current != null && currentActivity != null &&
+                        current.engine === engine && current.id == id && current.started &&
+                        currentActivity.backgroundActiveCall(current.id))
+                }
                 "stop" -> {
                     val current = lease
                     if (current != null && id == current.id && current.engine === engine) {
