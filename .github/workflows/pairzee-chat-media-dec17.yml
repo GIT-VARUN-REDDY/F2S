@@ -25,4 +25,4 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter --no-version-check pub get --enforce-lockfile
       - run: flutter --no-version-check analyze --no-pub
-      - run: flutter --no-version-check test --no-pub test/chat_composer_action_test.dart test/chat_packs_test.dart test/chat_voice_recorder_test.dart test/roseglass_pair_flow_test.dart
+      - run: flutter --no-version-check test --no-pub test/chat_latest_viewport_test.dart test/chat_composer_action_test.dart test/chat_packs_test.dart test/chat_voice_recorder_test.dart test/roseglass_pair_flow_test.dart
