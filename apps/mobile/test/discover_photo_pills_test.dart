@@ -179,8 +179,7 @@ void main() {
         for (final label in [
           'Renu, 26',
           'Match 21/100',
-          'Hyderabad',
-          '2 km away',
+          'Hyderabad · 2 km away',
           'Woman'
         ]) {
           final labelFinder =

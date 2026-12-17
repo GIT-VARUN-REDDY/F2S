@@ -101,21 +101,21 @@ void main() {
       home: Scaffold(
           body: SingleChildScrollView(child: WhiteboardTab(appState: app))),
     ));
-    final undo = find.widgetWithText(TextButton, 'Undo');
-    final clear = find.widgetWithText(TextButton, 'Clear');
+    final undo = find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Undo');
+    final clear = find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Clear canvas');
     expect(app.requests, hasLength(1));
-    expect(tester.widget<TextButton>(undo).onPressed, isNull);
+    expect(tester.widget<IconButton>(undo).onPressed, isNull);
 
     app.connection(false);
     await tester.pump();
     expect(find.text('Draw is offline. Editing is paused.'), findsOneWidget);
-    expect(tester.widget<TextButton>(clear).onPressed, isNull);
+    expect(tester.widget<IconButton>(clear).onPressed, isNull);
     app.connection(true);
     await tester.pump();
     expect(app.requests, hasLength(2));
     app.requests[0].complete([]);
     await tester.pump();
-    expect(tester.widget<TextButton>(undo).onPressed, isNull);
+    expect(tester.widget<IconButton>(undo).onPressed, isNull);
 
     app.requests[1].completeError(StateError('connection failed'));
     await tester.pumpAndSettle();

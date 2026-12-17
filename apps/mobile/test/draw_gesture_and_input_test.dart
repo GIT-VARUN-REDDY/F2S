@@ -77,13 +77,11 @@ void main() {
     expect(app.strokes.last['points'], hasLength(1));
 
     // Fill mode also locks page scrolling over the board, but fills only on tap.
-    final fill = find.ancestor(
-      of: find.text('Fill loop'),
-      matching: find.byType(ChoiceChip),
-    );
-    tester.widget<ChoiceChip>(fill).onSelected!(true);
+    await tester.tap(find.byTooltip('Tool: Pen'));
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(fill).selected, isTrue);
+    await tester.tap(find.text('Fill loop'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Tool: Fill loop'), findsOneWidget);
     final beforeScroll = scroll.offset;
     final beforeStrokes = app.strokes.length;
     await tester.dragFrom(start, const Offset(0, -85));
