@@ -83,6 +83,11 @@ jobs:
           flutter --no-version-check build apk --release --no-pub --dart-define=API_URL=https://pairzee-api.onrender.com --dart-define=PAIRZEE_NATIVE_CALL_UI=true
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions"
+          if grep -Eq 'android\.permission\.BLUETOOTH' "$RUNNER_TEMP/apk-permissions"; then
+            echo "Unexpected Bluetooth permission in the merged APK" >&2
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
           grep -Eq "^package: name='app.pairzee.pairzee' versionCode='22' versionName='1\.0\.12'" "$RUNNER_TEMP/apk-badging"
       - name: Verify compiled Android binaries target the replacement API
