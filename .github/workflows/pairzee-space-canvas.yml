@@ -1,0 +1,55 @@
+name: Pair Space canvas visual checks
+on:
+  push:
+    branches: ['dot/pairzee-space-canvas']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Set up pinned Flutter and Android SDK
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: flutter --no-version-check analyze --no-pub
+      - name: Capture candidate and 320dp large-text layouts
+        env:
+          PAIRZEE_CANVAS_OUTPUT: ${{ runner.temp }}/pairzee-canvas
+        run: |
+          PAIRZEE_CANVAS_VARIANT=after flutter --no-version-check test --no-pub test/pair_space_canvas_test.dart
+          PAIRZEE_CANVAS_VARIANT=large-text flutter --no-version-check test --no-pub test/pair_space_canvas_test.dart
+      - name: Capture exact prior Pair Space with the same fixture
+        env:
+          PAIRZEE_CANVAS_OUTPUT: ${{ runner.temp }}/pairzee-canvas
+        run: |
+          git -C "${GITHUB_WORKSPACE}" show f0a74ebe1f78b588aa18fcf6682d6dd88100ab7c:apps/mobile/lib/features/pair/pair_space_screen.dart > lib/features/pair/pair_space_screen.dart
+          PAIRZEE_CANVAS_VARIANT=before flutter --no-version-check test --no-pub test/pair_space_canvas_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pair-space-before-after
+          path: ${{ runner.temp }}/pairzee-canvas/*.png
+          if-no-files-found: warn
