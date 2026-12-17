@@ -416,6 +416,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ),
             ),
             const SizedBox(height: 10),
+            SameBrainCard(
+              key: ValueKey((me.id, pair.id)),
+              load: widget.loadGrowth,
+              submit: widget.submitGrowth,
+            ),
             ResumeChessCard(
               key: ValueKey((me.id, pair.id, partner.id)),
               appState: widget.appState,
@@ -477,11 +482,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     ),
                 ],
               ),
-            ),
-            SameBrainCard(
-              key: ValueKey((me.id, pair.id)),
-              load: widget.loadGrowth,
-              submit: widget.submitGrowth,
             ),
             const SizedBox(height: 14),
             Semantics(

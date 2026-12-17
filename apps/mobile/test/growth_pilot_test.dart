@@ -172,7 +172,9 @@ void main() {
     );
     expect(saved, isNull);
     final guess = find.text('A long drive').last;
-    await tester.ensureVisible(guess);
+    await Scrollable.ensureVisible(tester.element(guess), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(guess.hitTestable(), findsOneWidget);
     await tester.tap(guess);
     await tester.pumpAndSettle();
     await screenshot(tester, capture, '01-same-brain-picks');

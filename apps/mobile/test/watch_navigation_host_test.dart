@@ -146,7 +146,10 @@ void main() {
       final input = find.text('Paste a YouTube link');
       expect(card, findsOneWidget);
       expect(find.descendant(of: card, matching: input), findsOneWidget);
-      expect(find.descendant(of: card, matching: find.text('Load')), findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.text('Load for both')),
+        findsOneWidget,
+      );
       expect(
         tester.getRect(card).bottom,
         lessThan(tester.getTopLeft(find.text('Show overlay')).dy),
