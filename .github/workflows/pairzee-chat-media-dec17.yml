@@ -1,0 +1,28 @@
+name: Verify Pairzee chat media candidate
+on:
+  push:
+    branches: ['dot/pairzee-chat-packs-dec17']
+permissions:
+  contents: read
+concurrency:
+  group: pairzee-chat-media-candidate
+  cancel-in-progress: true
+jobs:
+  widgets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Use pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: flutter --no-version-check analyze --no-pub
+      - run: flutter --no-version-check test --no-pub test/chat_composer_action_test.dart test/chat_packs_test.dart test/chat_voice_recorder_test.dart test/roseglass_pair_flow_test.dart
