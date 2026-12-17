@@ -24,6 +24,7 @@ interface Call {
   to: string;
   state: 'ringing' | 'active';
   startedAt: number | null;
+  holdBy: Map<string, boolean>;
   timer: NodeJS.Timeout | null;
 }
 
@@ -83,6 +84,8 @@ const signalSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 const mediaSchema = z.object({ audio: z.boolean(), video: z.boolean() });
+const holdSchema = z.object({ callId: z.string().uuid(), systemHold: z.boolean() }).strict();
+const holdRoom = (userId: string) => `call-hold:${userId}`;
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
@@ -199,6 +202,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
           to: ctx.partnerId,
           state: 'ringing',
           startedAt: null,
+          holdBy: new Map(),
           timer: null,
         };
         call.timer = setTimeout(() => {
@@ -208,7 +212,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         calls.set(ctx.pairId, call);
 
         // Acknowledge before the callee can accept; push is a best-effort wakeup.
-        succeed(ack);
+        succeed(ack, { callId: call.id });
         emitToUser(ctx.partnerId, 'call:incoming', incomingInvite(call));
         const shouldPush = () =>
           calls.get(ctx.pairId) === call && call.state === 'ringing' && !call.ringShown
@@ -338,9 +342,29 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     'call:media',
     guarded('call:media', async (raw: unknown) => {
       const ctx = await pairCtx(socket);
+      const call = ctx && participantCall(ctx);
+      if (!ctx || !call || call.state !== 'active') return;
+      const held = holdSchema.safeParse(raw);
+      if (held.success) {
+        const { callId, systemHold } = held.data;
+        if (callId !== call.id || !signalLimiter.take(socket.id)) return;
+        // A hold-capable client opts in by providing its current state.
+        // Older app versions never receive a hold-only packet.
+        await socket.join(holdRoom(ctx.userId));
+        if (!socket.connected || participantCall(ctx) !== call) return;
+        const previous = call.holdBy.get(ctx.userId) === true;
+        call.holdBy.set(ctx.userId, systemHold);
+        if (previous !== systemHold) {
+          io.to(holdRoom(ctx.partnerId)).emit('call:media', { callId, systemHold });
+        }
+        socket.emit('call:media', {
+          callId,
+          systemHold: call.holdBy.get(ctx.partnerId) === true,
+        });
+        return;
+      }
       const parsed = mediaSchema.safeParse(raw);
-      if (!ctx || participantCall(ctx)?.state !== 'active' || !parsed.success) return;
-      emitToUser(ctx.partnerId, 'call:media', parsed.data);
+      if (parsed.success) emitToUser(ctx.partnerId, 'call:media', parsed.data);
     }),
   );
 
