@@ -207,7 +207,14 @@ void main() {
       obscured.value = false;
       await tester.pump();
       expect(tester.state(player), same(original));
-      await tester.tap(find.text('Show overlay'));
+      final beforeDrag = tester.getTopLeft(player);
+      await tester.drag(find.text('Drag to move'), const Offset(-45, -60));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(player).dy, lessThan(beforeDrag.dy));
+      // A system-triggered route can arrive even if the mini-player covers the
+      // fixture's route button. Exercise occlusion without tapping through it.
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Show overlay'))
+          .onPressed!();
       await tester.pumpAndSettle();
       expect(find.text('Overlay'), findsOneWidget);
       expect(player, findsNothing);
