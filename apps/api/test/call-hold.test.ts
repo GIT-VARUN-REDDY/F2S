@@ -109,7 +109,9 @@ test('carrier hold is active-call scoped, resumes, and never reaches legacy sock
       a.emit('call:media', { audio: true, video: false });
       assert.deepEqual(await media, { audio: true, video: false });
       assert.equal(legacyHoldEvents, 0);
-      await a.timeout(2000).emitWithAck('call:end');
+      const ended = next(b, 'call:ended');
+      a.emit('call:end');
+      assert.equal((await ended as {reason: string}).reason, 'ended');
     } finally {
       for (const socket of sockets) socket.close();
       await new Promise<void>(resolve => { io.close(() => resolve()); });
