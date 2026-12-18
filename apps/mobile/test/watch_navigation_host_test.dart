@@ -192,6 +192,14 @@ void main() {
         expect(viewport.bottom, lessThan(tester.view.physicalSize.height - 69));
       }
 
+      // Pause stays local while a delayed playing snapshot races the request.
+      await tester.tap(find.byTooltip('Pause for both'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Play for both'), findsOneWidget);
+      app.syncVideo(playing: true, stamp: 1500);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Play for both'), findsOneWidget);
+
       // Keep consuming partner updates while docked.
       app.syncVideo(playing: false, stamp: 2000);
       await tester.pumpAndSettle();
@@ -225,6 +233,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.state(player), same(original));
 
+      await tester.tap(find.text('Drag to move'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      expect(tester.state(player), same(original));
+      expect(find.byTooltip('Play for both'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Open this video in YouTube'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Hide video on this phone'));
       await tester.pump();
       expect(player, findsNothing);
