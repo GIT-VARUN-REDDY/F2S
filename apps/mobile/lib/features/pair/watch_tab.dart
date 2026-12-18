@@ -1270,8 +1270,11 @@ function syncPlayer(playing,position) {
           builder: (context, screen) {
             final media = MediaQuery.of(context);
             final safe = media.padding.top + 8;
+            // Leave the lower chat sheet and call action buttons unobstructed.
             final bottom = media.padding.bottom + media.viewInsets.bottom +
-                (widget.obscured ? 150 : chatOpen ? 88 : 78);
+                (widget.obscured ? 180 : chatOpen
+                    ? (screen.maxHeight * 0.42).clamp(160.0, 260.0).toDouble()
+                    : 78);
             final viewBottom = (screen.maxHeight - bottom).clamp(0.0, screen.maxHeight).toDouble();
             final room = viewBottom - safe;
             final globalMini = mini && screen.maxWidth >= minSize + 24 && room >= minSize + bar;
@@ -1291,7 +1294,7 @@ function syncPlayer(playing,position) {
             final minX = 12.0;
             final maxX = (screen.maxWidth - w - 12).clamp(minX, double.infinity).toDouble();
             final maxY = (viewBottom - h - bar).clamp(safe, double.infinity).toDouble();
-            final saved = _miniOffset ?? Offset(maxX, maxY);
+            final saved = _miniOffset ?? Offset(maxX, actionSurface ? safe : maxY);
             final position = Offset(saved.dx.clamp(minX, maxX).toDouble(),
                 saved.dy.clamp(safe, maxY).toDouble());
             final dropCenter = Offset(screen.maxWidth / 2, viewBottom - 26);
