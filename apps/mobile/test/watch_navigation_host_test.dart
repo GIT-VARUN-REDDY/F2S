@@ -269,7 +269,7 @@ void main() {
       expect(find.text('Paste a YouTube link'), findsOneWidget);
       expect(find.byTooltip('Play for both'), findsOneWidget);
       app.leavePair();
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(_PlayerProbe, skipOffstage: false), findsNothing);
       expect(original.mounted, false);
       expect(tester.takeException(), isNull);
