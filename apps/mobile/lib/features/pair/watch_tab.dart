@@ -196,6 +196,12 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _dismissed = false;
   bool _fullscreen = false, _miniShown = false;
   Offset? _miniOffset;
+  Offset? _miniDragOrigin;
+  Offset? _miniDragAnchor;
+  String? _locallyPausedVideo;
+  double? _localPausePosition;
+
+  bool get _playingHere => _playing && _video != _locallyPausedVideo;
   bool _actuallyPlaying = false;
   (String, String)? _reportedActivity;
   double _position = 0;
@@ -307,6 +313,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         _resetPlayer();
         _video = null;
         _playing = false;
+        _locallyPausedVideo = null;
+        _localPausePosition = null;
+        _miniOffset = _miniDragOrigin = _miniDragAnchor = null;
         _dismissed = _fullscreen = _miniShown = false;
       }
     });
@@ -395,6 +404,10 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       if (changed) _resetPlayer();
       _video = id;
       _playing = id != null && state['playing'] == true;
+      if (changed || !_playing) {
+        _locallyPausedVideo = null;
+        _localPausePosition = null;
+      }
       _position =
           ((state['position'] as num?) ?? 0).toDouble() +
           (_playing ? lag / 1000 : 0);
@@ -521,7 +534,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
           _actuallyPlaying = false;
           _stopLiveActivity();
           if (_connected &&
-              _playing &&
+              _playingHere &&
               _foreground &&
               _viewportVisible &&
               _duration != null) {
@@ -562,7 +575,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         !_connected ||
         !_ready ||
         _blocked ||
-        !_playing ||
+        !_playingHere ||
         pair == null ||
         video == null ||
         widget.appState.user?.pairId != pair) {
@@ -588,8 +601,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final ctrl = _web;
     if (ctrl == null || !_ready) return;
     final epoch = _playerEpoch;
+    final localPosition = _localPausePosition ?? _now;
     final command = _foreground && _viewportVisible && !_awaitingSnapshot
-        ? 'syncPlayer(${_connected && _playing}, $_now);'
+        ? 'syncPlayer(${_connected && _playingHere}, $localPosition);'
         : 'pauseLocalPlayer();';
     unawaited(
       ctrl.runJavaScript(command).catchError((Object _) {
@@ -609,9 +623,21 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   }
 
   void _toggle() {
-    _send(_playing ? 'watch:pause' : 'watch:play', {
-      'videoId': _video,
-      if (!_playing && _duration != null && _now >= _duration! - 0.25)
+    final id = _video;
+    if (id == null || !_connected || _sending) return;
+    final pause = _playingHere;
+    final positionAtTap = _now;
+    // Stop local playback at the tap, not at the network response. A stale
+    // playing snapshot while the pause is pending must not restart the video.
+    setState(() {
+      _locallyPausedVideo = pause ? id : null;
+      _localPausePosition = pause ? positionAtTap : null;
+    });
+    _syncPlayer();
+    _send(pause ? 'watch:pause' : 'watch:play', {
+      'videoId': id,
+      if (pause) 'position': positionAtTap,
+      if (!pause && _duration != null && _now >= _duration! - 0.25)
         'position': 0,
     });
   }
@@ -704,6 +730,18 @@ function syncPlayer(playing,position) {
     );
     if (mounted && !opened) {
       setState(() => _error = 'Could not open YouTube. You can still paste a link.');
+    }
+  }
+
+  Future<void> _openCurrentInYouTube() async {
+    final id = _video;
+    if (id == null) return;
+    final opened = await launchUrl(
+      Uri.https('www.youtube.com', '/watch', {'v': id}),
+      mode: LaunchMode.externalApplication,
+    );
+    if (mounted && !opened) {
+      setState(() => _error = 'Could not open this video in YouTube.');
     }
   }
 
@@ -853,6 +891,19 @@ function syncPlayer(playing,position) {
               const SizedBox(height: 4),
               Text('In YouTube, tap Share, then Pairzee.',
                   style: theme.textTheme.bodySmall?.copyWith(color: c.ink2)),
+              if (!idle) ...[
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: _openCurrentInYouTube,
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: const Text('Open this video in YouTube'),
+                ),
+                Text(
+                  'Watching in YouTube is separate from room sync.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.ink2),
+                  textAlign: TextAlign.center,
+                ),
+              ],
               const SizedBox(height: 14),
               _loadControls(enabled),
               if (idle && _error != null) ...[
@@ -916,8 +967,9 @@ function syncPlayer(playing,position) {
     if (mini) return 'Drag to move';
     if (!_connected) return 'Reconnecting';
     if (_awaitingSnapshot) return 'Syncing room';
-    if (_blocked && _playing) return 'Tap Play in the video';
+    if (_blocked && _playingHere) return 'Tap Play in the video';
     if (!_ready && widget.playerPlaceholderBuilder == null) return 'Opening video';
+    if (_locallyPausedVideo != null) return 'Paused here';
     return _playing ? 'Playing together' : 'Paused for both';
   }
 
@@ -995,9 +1047,28 @@ function syncPlayer(playing,position) {
                       Expanded(child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: mini ? _expand : null,
-                        onPanUpdate: mini ? (details) => setState(() {
-                          _miniOffset = Offset(x, y) + details.delta;
-                        }) : null,
+                        onPanStart: mini ? (details) {
+                          _miniDragOrigin = Offset(x, y);
+                          _miniDragAnchor = details.globalPosition;
+                        } : null,
+                        onPanUpdate: mini ? (details) {
+                          final origin = _miniDragOrigin;
+                          final anchor = _miniDragAnchor;
+                          if (origin == null || anchor == null) return;
+                          final target = origin + details.globalPosition - anchor;
+                          setState(() {
+                            _miniOffset = Offset(
+                              target.dx.clamp(0.0, mx).toDouble(),
+                              target.dy.clamp(0.0, my).toDouble(),
+                            );
+                          });
+                        } : null,
+                        onPanEnd: mini ? (_) {
+                          _miniDragOrigin = _miniDragAnchor = null;
+                        } : null,
+                        onPanCancel: mini ? () {
+                          _miniDragOrigin = _miniDragAnchor = null;
+                        } : null,
                         child: Text(
                           _dockLabel(mini),
                           maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -1008,9 +1079,9 @@ function syncPlayer(playing,position) {
                       else if (_error != null && !mini)
                         IconButton(tooltip: 'Retry sync', onPressed: enabled ? _sync : null, icon: const Icon(Icons.refresh_rounded)),
                       IconButton(
-                        tooltip: _playing ? 'Pause for both' : 'Play for both',
+                        tooltip: _playingHere ? 'Pause for both' : 'Play for both',
                         onPressed: enabled ? _toggle : null,
-                        icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                        icon: Icon(_playingHere ? Icons.pause_rounded : Icons.play_arrow_rounded),
                       ),
                       IconButton(
                         tooltip: expanded ? 'Exit full screen' : 'Full screen',
@@ -1087,7 +1158,7 @@ function syncPlayer(playing,position) {
                 Expanded(
                   child: FilledButton.tonal(
                     onPressed: enabled ? _toggle : null,
-                    child: Text(_playing ? 'Pause for both' : 'Play for both',
+                    child: Text(_playingHere ? 'Pause for both' : 'Play for both',
                         textAlign: TextAlign.center),
                   ),
                 ),
