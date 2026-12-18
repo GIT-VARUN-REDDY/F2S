@@ -12,6 +12,7 @@ import '../profile/mood_orb.dart';
 import 'chat_sheet.dart';
 import 'games_hub.dart';
 import 'resume_chess_card.dart';
+import 'spark_bar.dart';
 import 'watch_tab.dart';
 import 'whiteboard_tab.dart';
 import 'pair_surface.dart';
@@ -63,7 +64,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     _burstSub = widget.appState.onEmojiBurst.listen((raw) {
       if (!mounted) return;
       final id = '${raw['id'] ?? DateTime.now().microsecondsSinceEpoch}';
-      final emoji = '${raw['emoji'] ?? '❤️'}';
+      final emoji = SparkPreferences.parse(raw['emoji']);
+      if (emoji == null) return;
       setState(() => _bursts.add((id: id, emoji: emoji)));
       Timer(const Duration(seconds: 2), () {
         if (mounted) setState(() => _bursts.removeWhere((b) => b.id == id));
@@ -472,21 +474,10 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                   ],
                 ),
               ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text('Send a spark', style: TextStyle(color: c.ink2)),
-                  ),
-                  for (final emoji in kEmojiBursts)
-                    IconButton(
-                      tooltip: 'Send $emoji',
-                      onPressed: () => widget.appState.socket?.emit('emoji:send', {'emoji': emoji}),
-                      icon: Text(emoji, style: const TextStyle(fontSize: 17)),
-                    ),
-                ],
+            PairzeeSparkBar(
+              userId: widget.appState.user?.id,
+              onSend: (emoji) => widget.appState.socket?.emit(
+                'emoji:send', {'emoji': emoji},
               ),
             ),
             const SizedBox(height: 14),
