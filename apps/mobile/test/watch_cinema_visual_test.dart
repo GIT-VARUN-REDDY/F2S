@@ -130,11 +130,11 @@ void main() {
       await capture('watch-paused-fixture');
 
       await tester.tap(find.byTooltip('Full screen'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
       expect(find.text('Watch Together'), findsNothing);
       await tester.binding.handlePopRoute();
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Full screen'), findsOneWidget);
       expect(find.text('Paused for both'), findsOneWidget);
       expect(tester.takeException(), isNull);
