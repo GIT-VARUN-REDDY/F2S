@@ -1,0 +1,340 @@
+diff -ruN original/build.gradle updated/build.gradle
+--- original/build.gradle	2025-03-12 20:09:08.000000000 +0530
++++ updated/build.gradle	2026-12-17 19:17:49.376955659 +0530
+@@ -29,7 +29,7 @@
+     if (project.android.hasProperty("namespace")) {
+         namespace 'com.cloudwebrtc.webrtc'
+     }
+-    compileSdkVersion 31
++    compileSdkVersion 36
+ 
+     defaultConfig {
+         minSdkVersion 21
+diff -ruN original/src/main/AndroidManifest.xml updated/src/main/AndroidManifest.xml
+--- original/src/main/AndroidManifest.xml	2025-03-12 20:09:08.000000000 +0530
++++ updated/src/main/AndroidManifest.xml	2026-12-17 19:16:38.114156104 +0530
+@@ -1,3 +1,9 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+   package="com.cloudwebrtc.webrtc">
++  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
++  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
++  <application>
++    <service android:name=".PairzeeProjectionService" android:exported="false"
++        android:foregroundServiceType="mediaProjection" android:stopWithTask="true" />
++  </application>
+ </manifest>
+diff -ruN original/src/main/java/com/cloudwebrtc/webrtc/FlutterWebRTCPlugin.java updated/src/main/java/com/cloudwebrtc/webrtc/FlutterWebRTCPlugin.java
+--- original/src/main/java/com/cloudwebrtc/webrtc/FlutterWebRTCPlugin.java	2025-03-12 20:09:08.000000000 +0530
++++ updated/src/main/java/com/cloudwebrtc/webrtc/FlutterWebRTCPlugin.java	2026-12-17 19:17:29.794471631 +0530
+@@ -41,6 +41,18 @@
+     private LifeCycleObserver observer;
+     private Lifecycle lifecycle;
+     private EventChannel eventChannel;
++    private EventChannel pairzeeScreenEvents;
++    private MethodChannel pairzeeScreenControl;
++    private EventChannel.EventSink pairzeeScreenSink;
++
++    private void emitPairzeeScreenEnded(String captureId, String trackId) {
++        EventChannel.EventSink sink = pairzeeScreenSink;
++        if (sink == null) return;
++        java.util.Map<String, Object> data = new java.util.HashMap<>();
++        data.put("captureId", captureId);
++        data.put("trackId", trackId);
++        sink.success(data);
++    }
+     public EventChannel.EventSink eventSink;
+ 
+     public FlutterWebRTCPlugin() {
+@@ -114,6 +126,21 @@
+         methodChannel.setMethodCallHandler(methodCallHandler);
+         eventChannel = new EventChannel( messenger,"FlutterWebRTC.Event");
+         eventChannel.setStreamHandler(this);
++        methodCallHandler.setPairzeeScreenEnded(this::emitPairzeeScreenEnded);
++        pairzeeScreenEvents = new EventChannel(messenger, "app.pairzee/screen_capture");
++        pairzeeScreenEvents.setStreamHandler(new EventChannel.StreamHandler() {
++            @Override public void onListen(Object args, EventChannel.EventSink sink) { pairzeeScreenSink = sink; }
++            @Override public void onCancel(Object args) { pairzeeScreenSink = null; }
++        });
++        pairzeeScreenControl = new MethodChannel(messenger, "app.pairzee/screen_capture_control");
++        pairzeeScreenControl.setMethodCallHandler((call, result) -> {
++            if (!"cancel".equals(call.method) || !(call.arguments instanceof String)) {
++                result.notImplemented();
++                return;
++            }
++            methodCallHandler.cancelPairzeeScreen((String) call.arguments);
++            result.success(null);
++        });
+         AudioSwitchManager.instance.audioDeviceChangeListener = (devices, currentDevice) -> {
+             Log.w(TAG, "audioFocusChangeListener " + devices+ " " + currentDevice);
+             ConstraintsMap params = new ConstraintsMap();
+@@ -124,6 +151,10 @@
+     }
+ 
+     private void stopListening() {
++        methodCallHandler.stopAllPairzeeScreens();
++        pairzeeScreenControl.setMethodCallHandler(null);
++        pairzeeScreenEvents.setStreamHandler(null);
++        pairzeeScreenSink = null;
+         methodCallHandler.dispose();
+         methodCallHandler = null;
+         methodChannel.setMethodCallHandler(null);
+diff -ruN original/src/main/java/com/cloudwebrtc/webrtc/GetUserMediaImpl.java updated/src/main/java/com/cloudwebrtc/webrtc/GetUserMediaImpl.java
+--- original/src/main/java/com/cloudwebrtc/webrtc/GetUserMediaImpl.java	2025-03-12 20:09:08.000000000 +0530
++++ updated/src/main/java/com/cloudwebrtc/webrtc/GetUserMediaImpl.java	2026-12-17 19:17:29.794010568 +0530
+@@ -117,7 +117,7 @@
+         mediaProjectionData = null;
+         final Activity activity = stateProvider.getActivity();
+         if (activity == null) {
+-            // Activity went away, nothing we can do.
++            resultReceiver.send(CAPTURE_PERMISSION_REQUEST_CODE, new Bundle());
+             return;
+         }
+ 
+@@ -137,7 +137,7 @@
+         try {
+             transaction.commit();
+         } catch (IllegalStateException ise) {
+-
++            resultReceiver.send(CAPTURE_PERMISSION_REQUEST_CODE, new Bundle());
+         }
+     }
+ 
+@@ -487,29 +487,62 @@
+                 });
+     }
+ 
+-    void getDisplayMedia(
+-            final ConstraintsMap constraints, final Result result, final MediaStream mediaStream) {
+-        if (mediaProjectionData == null) {
+-            screenRequestPermissions(
+-                    new ResultReceiver(new Handler(Looper.getMainLooper())) {
+-                        @Override
+-                        protected void onReceiveResult(int requestCode, Bundle resultData) {
+-                            Intent mediaProjectionData = resultData.getParcelable(PROJECTION_DATA);
+-                            int resultCode = resultData.getInt(GRANT_RESULTS);
+-
+-                            if (resultCode != Activity.RESULT_OK) {
+-                                resultError("screenRequestPermissions", "User didn't give permission to capture the screen.", result);
+-                                return;
+-                            }
+-                            getDisplayMedia(result, mediaStream, mediaProjectionData);
+-                        }
+-                    });
+-        } else {
+-            getDisplayMedia(result, mediaStream, mediaProjectionData);
++    java.util.function.BiConsumer<String, String> pairzeeScreenEnded;
++    private String pairzeeCaptureId;
++    private String pairzeeScreenTrackId;
++    private Result pairzeePending;
++
++    void cancelPairzeeCapture(String id) {
++        if (id == null || !id.equals(pairzeeCaptureId)) return;
++        String track = pairzeeScreenTrackId;
++        Result pending = pairzeePending;
++        pairzeeCaptureId = null;
++        pairzeeScreenTrackId = null;
++        pairzeePending = null;
++        try {
++            if (track != null) removeVideoCapturer(track);
++        } catch (RuntimeException ignored) {
++            // State is already terminal; release the foreground service regardless.
++        } finally {
++            PairzeeProjectionService.release(applicationContext, id);
++            if (pending != null) resultError("getDisplayMedia", "Screen sharing ended.", pending);
++            else if (track != null && pairzeeScreenEnded != null) pairzeeScreenEnded.accept(id, track);
++        }
++    }
++
++    void cancelAllPairzeeCapture() {
++        cancelPairzeeCapture(pairzeeCaptureId);
++    }
++
++    void getDisplayMedia(final ConstraintsMap constraints, final Result result, final MediaStream mediaStream) {
++        final String id = constraints.hasKey("pairzeeCaptureId") ? constraints.getString("pairzeeCaptureId") : null;
++        // This build opts into a screen-share contract only for explicit in-call requests.
++        if (id == null || id.isEmpty() || id.length() > 128 || pairzeeCaptureId != null ||
++                stateProvider.getActivity() == null) {
++            resultError("getDisplayMedia", "Screen sharing is unavailable.", result);
++            return;
+         }
++        pairzeeCaptureId = id;
++        pairzeePending = result;
++        screenRequestPermissions(new ResultReceiver(new Handler(Looper.getMainLooper())) {
++            @Override protected void onReceiveResult(int requestCode, Bundle data) {
++                if (!id.equals(pairzeeCaptureId)) return;
++                final Intent consent = data.getParcelable(PROJECTION_DATA);
++                if (data.getInt(GRANT_RESULTS) != Activity.RESULT_OK || consent == null) {
++                    cancelPairzeeCapture(id);
++                    return;
++                }
++                PairzeeProjectionService.promote(applicationContext, id, () -> {
++                    if (!id.equals(pairzeeCaptureId)) return;
++                    try { getDisplayMedia(result, mediaStream, consent, id); }
++                    catch (RuntimeException failure) { cancelPairzeeCapture(id); }
++                }, () -> cancelPairzeeCapture(id));
++            }
++        });
+     }
+ 
+-    private void getDisplayMedia(final Result result, final MediaStream mediaStream, final Intent mediaProjectionData) {
++    private void getDisplayMedia(final Result result, final MediaStream mediaStream,
++            final Intent mediaProjectionData, final String captureId) {
+         /* Create ScreenCapture */
+         VideoTrack displayTrack = null;
+         VideoCapturer videoCapturer = null;
+@@ -519,10 +552,7 @@
+                         new MediaProjection.Callback() {
+                             @Override
+                             public void onStop() {
+-                                super.onStop();
+-                                // After Huawei P30 and Android 10 version test, the onstop method is called, which will not affect the next process,
+-                                // and there is no need to call the resulterror method
+-                                //resultError("MediaProjection.Callback()", "User revoked permission to capture the screen.", result);
++                                new Handler(Looper.getMainLooper()).post(() -> cancelPairzeeCapture(captureId));
+                             }
+                         });
+         if (videoCapturer == null) {
+@@ -553,11 +583,11 @@
+         info.isScreenCapture = true;
+         info.capturer = videoCapturer;
+ 
+-        videoCapturer.startCapture(info.width, info.height, info.fps);
+-        Log.d(TAG, "OrientationAwareScreenCapturer.startCapture: " + info.width + "x" + info.height + "@" + info.fps);
+-
+         String trackId = stateProvider.getNextTrackUUID();
++        pairzeeScreenTrackId = trackId;
+         mVideoCapturers.put(trackId, info);
++        mSurfaceTextureHelpers.put(trackId, surfaceTextureHelper);
++        videoCapturer.startCapture(info.width, info.height, info.fps);
+ 
+         displayTrack = pcFactory.createVideoTrack(trackId, videoSource);
+ 
+@@ -594,6 +624,7 @@
+         successResult.putString("streamId", streamId);
+         successResult.putArray("audioTracks", audioTracks.toArrayList());
+         successResult.putArray("videoTracks", videoTracks.toArrayList());
++        pairzeePending = null;
+         result.success(successResult.toMap());
+     }
+ 
+@@ -846,6 +877,10 @@
+ 
+     void removeVideoCapturer(String id) {
+         VideoCapturerInfoEx info = mVideoCapturers.get(id);
++        if (id.equals(pairzeeScreenTrackId) && pairzeeCaptureId != null) {
++            cancelPairzeeCapture(pairzeeCaptureId);
++            return;
++        }
+         if (info != null) {
+             try {
+                 info.capturer.stopCapture();
+diff -ruN original/src/main/java/com/cloudwebrtc/webrtc/MethodCallHandlerImpl.java updated/src/main/java/com/cloudwebrtc/webrtc/MethodCallHandlerImpl.java
+--- original/src/main/java/com/cloudwebrtc/webrtc/MethodCallHandlerImpl.java	2025-03-12 20:09:08.000000000 +0530
++++ updated/src/main/java/com/cloudwebrtc/webrtc/MethodCallHandlerImpl.java	2026-12-17 19:17:29.794371654 +0530
+@@ -1501,6 +1501,12 @@
+     getUserMediaImpl.getUserMedia(constraints, result, mediaStream);
+   }
+ 
++  void setPairzeeScreenEnded(java.util.function.BiConsumer<String, String> listener) {
++    getUserMediaImpl.pairzeeScreenEnded = listener;
++  }
++  void cancelPairzeeScreen(String id) { getUserMediaImpl.cancelPairzeeCapture(id); }
++  void stopAllPairzeeScreens() { getUserMediaImpl.cancelAllPairzeeCapture(); }
++
+   public void getDisplayMedia(ConstraintsMap constraints, Result result) {
+     String streamId = getNextStreamUUID();
+     MediaStream mediaStream = mFactory.createLocalMediaStream(streamId);
+diff -ruN original/src/main/java/com/cloudwebrtc/webrtc/PairzeeProjectionService.java updated/src/main/java/com/cloudwebrtc/webrtc/PairzeeProjectionService.java
+--- original/src/main/java/com/cloudwebrtc/webrtc/PairzeeProjectionService.java	1970-01-01 05:30:00.000000000 +0530
++++ updated/src/main/java/com/cloudwebrtc/webrtc/PairzeeProjectionService.java	2026-12-17 19:16:38.040081042 +0530
+@@ -0,0 +1,90 @@
++package com.cloudwebrtc.webrtc;
++
++import android.app.*;
++import android.content.*;
++import android.content.pm.ServiceInfo;
++import android.os.*;
++
++/** Private FGS. A fresh Android consent must precede promote(), in this process. */
++public final class PairzeeProjectionService extends Service {
++  private static final String CHANNEL = "pairzee_screen_share";
++  private static final int NOTIFICATION = 418;
++  private static String owner;
++  private static Runnable ready;
++  private static Runnable ended;
++  private String instanceId;
++  private final BroadcastReceiver screenOff = new BroadcastReceiver() {
++    @Override public void onReceive(Context ctx, Intent intent) {
++      if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) &&
++          instanceId != null && instanceId.equals(owner) && ended != null) ended.run();
++    }
++  };
++
++  static void promote(Context ctx, String id, Runnable success, Runnable failure) {
++    if (owner != null) { failure.run(); return; }
++    owner = id;
++    ready = success;
++    ended = failure;
++    try {
++      Intent i = new Intent(ctx, PairzeeProjectionService.class).putExtra("id", id);
++      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
++      else ctx.startService(i);
++      new Handler(Looper.getMainLooper()).postDelayed(() -> {
++        if (id.equals(owner) && ready != null && ended != null) ended.run();
++      }, 3500);
++    } catch (RuntimeException e) { failure.run(); }
++  }
++
++  static void release(Context ctx, String id) {
++    if (!id.equals(owner)) return;
++    owner = null;
++    ready = ended = null;
++    ctx.stopService(new Intent(ctx, PairzeeProjectionService.class));
++  }
++
++  @Override public void onCreate() {
++    super.onCreate();
++    IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
++    if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOff, f, Context.RECEIVER_NOT_EXPORTED);
++    else registerReceiver(screenOff, f);
++  }
++
++  @Override public int onStartCommand(Intent i, int flags, int startId) {
++    String id = i == null ? null : i.getStringExtra("id");
++    if (id == null || !id.equals(owner)) {
++      if (instanceId == null) stopSelf(startId);
++      return START_NOT_STICKY;
++    }
++    instanceId = id;
++    try {
++      NotificationManager nm = getSystemService(NotificationManager.class);
++      if (nm == null || !nm.areNotificationsEnabled()) throw new IllegalStateException();
++      Notification.Builder b;
++      if (Build.VERSION.SDK_INT >= 26) {
++        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Screen sharing", NotificationManager.IMPORTANCE_LOW));
++        if (nm.getNotificationChannel(CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE)
++          throw new IllegalStateException();
++        b = new Notification.Builder(this, CHANNEL);
++      } else b = new Notification.Builder(this);
++      Notification n = b.setSmallIcon(android.R.drawable.ic_menu_share)
++          .setContentTitle("Pairzee is sharing your screen").setOngoing(true)
++          .setVisibility(Notification.VISIBILITY_PRIVATE).build();
++      if (Build.VERSION.SDK_INT >= 29)
++        startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
++      else startForeground(NOTIFICATION, n);
++      Runnable next = ready;
++      ready = null;
++      if (next != null) next.run();
++    } catch (RuntimeException e) {
++      if (id.equals(owner) && ended != null) ended.run();
++      stopSelf(startId);
++    }
++    return START_NOT_STICKY;
++  }
++  @Override public IBinder onBind(Intent i) { return null; }
++  @Override public void onDestroy() {
++    unregisterReceiver(screenOff);
++    if (instanceId != null && instanceId.equals(owner) && ended != null) ended.run();
++    super.onDestroy();
++  }
++}
