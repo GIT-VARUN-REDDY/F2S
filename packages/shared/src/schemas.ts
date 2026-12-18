@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   BIO_MAX,
-  EMOJI_BURSTS,
   GAME_TYPES,
   GENDERS,
   INTEREST_IDS,
@@ -220,7 +219,17 @@ export const chatSendSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const emojiSchema = z.object({ emoji: z.enum(EMOJI_BURSTS) });
+// Accept one bounded emoji, including a flag, keycap, skin tone, or joined glyph.
+const sparkUnit = String.raw`(?:\p{Emoji_Modifier_Base}\uFE0F?\p{Emoji_Modifier}|\p{Extended_Pictographic}\uFE0F?)`;
+const sparkPattern = new RegExp(
+  String.raw`^(?:${sparkUnit}(?:\u200D${sparkUnit}){0,7}|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\u{1F3F4}[\u{E0061}-\u{E007A}]{2,7}\u{E007F})$`,
+  'u',
+);
+export const emojiSchema = z.object({
+  emoji: z.string().max(32).refine((value) => value === value.trim() && sparkPattern.test(value), {
+    message: 'Use one emoji',
+  }),
+});
 export const gameInviteSchema = z.object({ game: z.enum(GAME_TYPES) });
 
 export const strokeSchema = z.object({
