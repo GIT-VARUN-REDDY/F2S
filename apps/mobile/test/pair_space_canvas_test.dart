@@ -89,7 +89,14 @@ void main() {
 
       expect(tester.takeException(), isNull);
       if (variant != 'before') {
-        expect(find.text('JUST THE TWO OF YOU'), findsOneWidget);
+        final eyebrow = find.text('JUST THE TWO OF YOU');
+        final artwork = find.byKey(const ValueKey('pair-space-two-links-art'));
+        final pairMenu = find.byTooltip('Pair safety and options');
+        expect(eyebrow, findsOneWidget);
+        expect(artwork, findsOneWidget);
+        expect(tester.getRect(eyebrow).right, lessThan(tester.getRect(artwork).left));
+        expect(tester.getRect(artwork).right, lessThanOrEqualTo(tester.getRect(pairMenu).left));
+        expect(tester.widget<Image>(artwork).fit, BoxFit.contain);
         expect(find.text('Aria & Nila'), findsOneWidget);
         expect(find.byType(ChatUnreadDot), findsOneWidget);
         expect(find.text('Games'), findsOneWidget);

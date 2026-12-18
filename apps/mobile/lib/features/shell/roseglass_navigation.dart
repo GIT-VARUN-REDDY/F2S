@@ -4,6 +4,8 @@ import '../../theme/pairzee_theme.dart';
 import '../pair/pair_space_screen.dart' show ChatUnreadDot;
 
 const _navScale = 1.05 * 1.05;
+const _glideDuration = Duration(milliseconds: 290);
+const _glideCurve = Cubic(0.23, 0.72, 0.30, 1);
 
 class RoseglassNavigation extends StatelessWidget {
   const RoseglassNavigation({
@@ -35,7 +37,7 @@ class RoseglassNavigation extends StatelessWidget {
     final c = PairzeeColors.of(context);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 240);
+        : _glideDuration;
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final extent = 52 * _navScale + (scale > 1.3 ? 16.0 : 0.0);
     final visible = showDiscover ? const [0, 1, 2] : const [1, 2];
@@ -46,6 +48,14 @@ class RoseglassNavigation extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final slotWidth = constraints.maxWidth / visible.length;
+          final inset = (slotWidth * 0.035).clamp(2.0, 4.0).toDouble();
+          final fill = c.isDark
+              ? const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF795172), Color(0xFF51416D)],
+                )
+              : c.activePillGrad;
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -53,20 +63,26 @@ class RoseglassNavigation extends StatelessWidget {
                 key: ValueKey((visible.length, duration)),
                 tween: Tween<double>(end: selectedIndex.toDouble()),
                 duration: duration,
-                curve: Curves.easeInOutCubic,
+                curve: _glideCurve,
                 child: DecoratedBox(
                   key: const ValueKey('roseglass-nav-indicator'),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(28),
-                    gradient: c.activePillGrad,
+                    borderRadius: BorderRadius.circular(999),
+                    gradient: fill,
+                    border: Border.all(
+                      color: c.isDark
+                          ? const Color(0xFF906D8D)
+                          : const Color(0x62FFFFFF),
+                    ),
                   ),
                 ),
                 builder: (context, position, child) => PositionedDirectional(
                   start: position.clamp(0.0, visible.length - 1.0).toDouble() *
-                      slotWidth,
-                  width: slotWidth,
-                  top: 0,
-                  bottom: 0,
+                          slotWidth +
+                      inset,
+                  width: slotWidth - 2 * inset,
+                  top: 2,
+                  bottom: 2,
                   child: IgnorePointer(child: child),
                 ),
               ),

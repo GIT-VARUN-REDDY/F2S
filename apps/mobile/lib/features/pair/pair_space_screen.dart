@@ -304,16 +304,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ),
                     ),
                   ),
-                  PositionedDirectional(
-                    end: -26, top: -38, width: 240, height: 176,
-                    child: IgnorePointer(
-                      child: Opacity(
-                        opacity: c.isDark ? .16 : .25,
-                        child: Image.asset('assets/art/pair-space.webp', fit: BoxFit.cover,
-                            excludeFromSemantics: true),
-                      ),
-                    ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
                     child: Column(
@@ -328,6 +318,22 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 6),
+                            ExcludeSemantics(
+                              child: SizedBox(
+                                width: (MediaQuery.sizeOf(context).width * .23)
+                                    .clamp(70.0, 100.0).toDouble(),
+                                height: 58,
+                                child: Image.asset(
+                                  'assets/art/pair-two-links.png',
+                                  key: const ValueKey('pair-space-two-links-art'),
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.center,
+                                  filterQuality: FilterQuality.medium,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
                             PopupMenuButton<String>(
                               tooltip: 'Pair safety and options',
                               onSelected: (v) async {
