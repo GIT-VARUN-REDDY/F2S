@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EMOJI_BURSTS, emojiSchema, parseYouTubeId, strokeSchema, type StrokeChunk, type WatchState } from '@f2s/shared';
+import { emojiSchema, parseYouTubeId, strokeSchema, type StrokeChunk, type WatchState } from '@f2s/shared';
 import { randomToken } from '../lib/ids';
 import { emitToPair, onPairEnded } from './bus';
 import { pairCtx, pairRoom, type PairzeeSocket } from './context';
@@ -70,7 +70,7 @@ export function registerShared(socket: PairzeeSocket) {
       if (!emojiLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
       const parsed = emojiSchema.safeParse(raw);
-      if (!ctx || !parsed.success || !EMOJI_BURSTS.includes(parsed.data.emoji)) return;
+      if (!ctx || !parsed.success) return;
       emitToPair(ctx.pairId, 'emoji:burst', { id: randomToken(6), emoji: parsed.data.emoji, from: ctx.userId });
     }),
   );
