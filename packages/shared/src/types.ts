@@ -301,6 +301,7 @@ export interface ServerToClientEvents {
   'call:accepted': () => void;
   'call:signal': (d: SignalData) => void;
   'call:media': (p: { audio: boolean; video: boolean }) => void;
+  'call:hold': (p: { callId: string; systemHold: boolean }) => void;
   'call:ended': (p: { reason: CallEndReason; by: string | null; durationSec: number }) => void;
 
   'emoji:burst': (p: { id: string; emoji: string; from: string }) => void;
@@ -335,6 +336,7 @@ export interface ClientToServerEvents {
   'call:end': () => void;
   'call:signal': (d: SignalData) => void;
   'call:media': (p: { audio: boolean; video: boolean }) => void;
+  'call:hold': (p: { callId: string; systemHold: boolean }) => void;
 
   'emoji:send': (p: { emoji: string }) => void;
 
