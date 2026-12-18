@@ -104,6 +104,10 @@ Future<void> _edit(WidgetTester tester, String field) async {
     210,
     scrollable: find.byType(Scrollable).first,
   );
+  await tester.ensureVisible(row);
+  await Scrollable.ensureVisible(tester.element(row), alignment: 0.2);
+  await tester.pumpAndSettle();
   await tester.tap(row);
   await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('appearance-hex')), findsOneWidget);
 }
