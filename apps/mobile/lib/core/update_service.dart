@@ -36,7 +36,9 @@ class UpdateService {
       'https://api.github.com/repos/GIT-VARUN-REDDY/pairzee-app/releases/latest';
   static const _nextReleaseApi =
       'https://api.github.com/repos/GIT-VARUN-REDDY/pairzee-app/releases?per_page=30';
-  static final _nextTag = RegExp(r'^v(\d+\.\d+\.\d+)-fresh-install = BackgroundUpdateCoordinator(
+  static final _nextTag = RegExp(r'^v(\d+\.\d+\.\d+)-fresh-install$');
+
+  static final _downloads = BackgroundUpdateCoordinator(
     begin: (version, url) async =>
         await _channel.invokeMapMethod<String, dynamic>(
             'startUpdateDownload', {'version': version, 'url': url}) ??
