@@ -39,7 +39,7 @@ class _PlayerProbeState extends State<_PlayerProbe> {
 
 void main() {
   for (final initial in ['Find Pair', 'Profile']) {
-    testWidgets('rounded mini-player stays inside Watch ($initial layout)', (
+    testWidgets('rounded Watch modes follow app screens and dismiss ($initial layout)', (
       tester,
     ) async {
       tester.view
@@ -56,8 +56,10 @@ void main() {
         }, 'a')
         ..socketConnected = true;
       final obscured = ValueNotifier(false);
+      final nativePip = ValueNotifier(false);
       await tester.pumpWidget(
         MaterialApp(
+          builder: (_, child) => PairzeeWatchLayer(child: child!),
           theme: buildPairzeeTheme(Brightness.light),
           home: Builder(
             builder: (context) => Scaffold(
@@ -65,6 +67,7 @@ void main() {
               body: WatchNavigationHost(
                 appState: app,
                 obscuresWatch: obscured,
+                nativePip: nativePip,
                 playerPlaceholderBuilder: (context, id) => const _PlayerProbe(),
                 page: ListenableBuilder(
                   listenable: app,
@@ -82,19 +85,22 @@ void main() {
                               child: const Text('Watch'),
                             ),
                             TextButton(
-                              onPressed: () => showDialog<void>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('Overlay'),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('Close overlay'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              child: const Text('Show overlay'),
+                              onPressed: () async {
+                                app.setChatOpen(true);
+                                await showModalBottomSheet<void>(
+                                  context: context,
+                                  builder: (ctx) => SizedBox(
+                                    height: 250,
+                                    child: Column(children: [
+                                      const Text('Chat screen'),
+                                      TextButton(onPressed: () => Navigator.pop(ctx),
+                                          child: const Text('Close chat')),
+                                    ]),
+                                  ),
+                                );
+                                app.setChatOpen(false);
+                              },
+                              child: const Text('Show chat'),
                             ),
                           ],
                         ),
@@ -152,7 +158,7 @@ void main() {
       );
       expect(
         tester.getRect(card).bottom,
-        lessThan(tester.getTopLeft(find.text('Show overlay')).dy),
+        lessThan(tester.getTopLeft(find.text('Show chat')).dy),
       );
       expect(find.byType(_PlayerProbe), findsNothing);
       app.syncVideo();
@@ -170,85 +176,94 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
       expect(tester.state(player), same(original));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Paste a YouTube link'), findsOneWidget);
+      expect(find.text('Tap for controls'), findsNothing);
+      expect(find.byTooltip('Full screen'), findsOneWidget);
 
-      await tester.binding.handlePopRoute();
+      await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Minimize in Watch'), findsOneWidget);
-      expect(find.text('Paste a YouTube link'), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('Current: Pair Space'), findsOneWidget);
-      expect(find.text('Paste a YouTube link'), findsOneWidget);
+      expect(find.text('Current: Profile'), findsOneWidget);
+      expect(find.text('Paste a YouTube link'), findsNothing);
       expect(find.text('Tap for controls'), findsOneWidget);
-      expect(find.byTooltip('Pause for both'), findsNothing);
       expect(find.byTooltip('Full screen'), findsNothing);
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
           BorderRadius.circular(22));
       expect(tester.state(player), same(original));
 
-      final beforeDrag = tester.getTopLeft(player);
-      await tester.drag(find.byKey(const ValueKey('watch-mini-handle')),
-          const Offset(-35, -50));
-      await tester.pumpAndSettle();
-      expect(tester.getTopLeft(player).dy, lessThan(beforeDrag.dy));
-
       await tester.tap(player);
       await tester.pumpAndSettle();
       expect(find.byTooltip('Pause for both'), findsOneWidget);
-      expect(find.byTooltip('Full screen'), findsOneWidget);
       await tester.tap(find.byTooltip('Pause for both'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Play for both'), findsOneWidget);
       app.syncVideo(playing: true, stamp: 1500);
       await tester.pumpAndSettle();
       expect(find.byTooltip('Play for both'), findsOneWidget);
       app.syncVideo(playing: false, stamp: 2000);
       await tester.pumpAndSettle();
-
-      obscured.value = true;
-      await tester.pump();
-      expect(player, findsNothing);
-      expect(
-        tester.state(find.byType(_PlayerProbe, skipOffstage: false)),
-        same(original),
-      );
-      obscured.value = false;
-      await tester.pump();
-      expect(tester.state(player), same(original));
-
       await tester.tap(find.byTooltip('Full screen'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
-      expect(find.byTooltip('Play for both'), findsOneWidget);
-      expect(tester.state(player), same(original));
+      expect(tester.widget<ClipRRect>(rounded).borderRadius,
+          BorderRadius.circular(24));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Open this video in YouTube'), findsOneWidget);
-      await tester.tap(find.byTooltip('Minimize in Watch'));
+      expect(find.text('Current: Profile'), findsOneWidget);
+      expect(tester.widget<ClipRRect>(rounded).borderRadius,
+          BorderRadius.circular(22));
+
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Show chat')).onPressed!();
+      await tester.pumpAndSettle();
+      expect(find.text('Chat screen'), findsOneWidget);
+      expect(tester.state(player), same(original));
+      expect(find.byTooltip('Full screen'), findsOneWidget);
+      await tester.tap(find.byTooltip('Full screen'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Chat screen'), findsOneWidget);
+      expect(tester.state(player), same(original));
+      await tester.tap(find.text('Close chat'));
       await tester.pumpAndSettle();
 
-      // The third Back leaves Watch, not a floating square on Pair Space.
-      await tester.binding.handlePopRoute();
+      obscured.value = true;
       await tester.pumpAndSettle();
-      expect(find.text('Paste a YouTube link'), findsNothing);
+      expect(tester.state(player), same(original));
+      expect(find.text('Call in progress'), findsOneWidget);
+      expect(tester.widget<IconButton>(find.byTooltip('Full screen')).onPressed, isNull);
+      nativePip.value = true;
+      await tester.pumpAndSettle();
       expect(player, findsNothing);
-      for (final tab in ['Find Pair', 'Profile']) {
-        await tester.tap(find.text(tab));
-        await tester.pump();
-        expect(find.text('Current: $tab'), findsOneWidget);
-        expect(player, findsNothing);
-      }
+      nativePip.value = false;
+      obscured.value = false;
+      await tester.pumpAndSettle();
+      expect(tester.state(player), same(original));
+
+      final handle = find.byKey(const ValueKey('watch-mini-handle'));
+      final beforeDrag = tester.getTopLeft(player);
+      await tester.drag(handle, const Offset(-35, -60));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(player).dy, lessThan(beforeDrag.dy));
+      expect(player, findsOneWidget);
+
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pumpAndSettle();
+      final target = find.byKey(const ValueKey('watch-dismiss-target'));
+      expect(target, findsOneWidget);
+      await gesture.moveTo(tester.getCenter(target));
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(player, findsNothing);
 
       app.setPairSubTab(3);
       app.setTab(1);
       await tester.pumpAndSettle();
       expect(tester.state(player), same(original));
-      expect(find.byTooltip('Minimize in Watch'), findsOneWidget);
-      await tester.tap(find.byTooltip('Minimize in Watch'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(initial));
-      await tester.pumpAndSettle();
-      expect(player, findsNothing);
+      expect(find.text('Paste a YouTube link'), findsOneWidget);
       app.leavePair();
       await tester.pump();
       expect(find.byType(_PlayerProbe, skipOffstage: false), findsNothing);
@@ -259,6 +274,7 @@ void main() {
       await app.watch.close();
       app.dispose();
       obscured.dispose();
+      nativePip.dispose();
     });
   }
 }

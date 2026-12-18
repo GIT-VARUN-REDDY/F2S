@@ -19,11 +19,15 @@ import 'remote_voice_ring.dart';
 import 'screen_share_session.dart';
 
 class CallOverlay extends StatefulWidget {
-  const CallOverlay({super.key, required this.appState, this.obscuresWatch});
+  const CallOverlay({
+    super.key, required this.appState, this.obscuresWatch,
+    this.nativePictureInPicture,
+  });
   final AppState appState;
 
   /// Owned by the app shell so embedded media can pause while concealed.
   final ValueNotifier<bool>? obscuresWatch;
+  final ValueNotifier<bool>? nativePictureInPicture;
 
   @override
   State<CallOverlay> createState() => CallOverlayState();
@@ -980,6 +984,14 @@ class CallOverlayState extends State<CallOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    final pip = widget.nativePictureInPicture;
+    if (pip != null && pip.value != _activeCall.pictureInPicture.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.nativePictureInPicture == pip) {
+          pip.value = _activeCall.pictureInPicture.value;
+        }
+      });
+    }
     final obscuresWatch = widget.obscuresWatch;
     if (obscuresWatch != null && obscuresWatch.value != _coversApp) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

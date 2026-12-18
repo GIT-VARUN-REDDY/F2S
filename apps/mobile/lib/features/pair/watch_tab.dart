@@ -12,6 +12,38 @@ import '../../core/app_state.dart';
 import '../../core/youtube_share_intake.dart';
 import '../../theme/pairzee_theme.dart';
 
+/// A transparent overlay above the Navigator, so the same Watch surface can
+/// follow app tabs and sheets without moving or recreating the WebView.
+class PairzeeWatchLayer extends StatefulWidget {
+  const PairzeeWatchLayer({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<PairzeeWatchLayer> createState() => _PairzeeWatchLayerState();
+}
+
+class _PairzeeWatchLayerState extends State<PairzeeWatchLayer> {
+  final _key = GlobalKey<OverlayState>();
+
+  @override
+  Widget build(BuildContext context) => _WatchOverlayScope(
+    overlayKey: _key,
+    child: Stack(fit: StackFit.expand, children: [
+      widget.child,
+      Overlay(key: _key),
+    ]),
+  );
+}
+
+class _WatchOverlayScope extends InheritedWidget {
+  const _WatchOverlayScope({required this.overlayKey, required super.child});
+  final GlobalKey<OverlayState> overlayKey;
+
+  @override
+  bool updateShouldNotify(_WatchOverlayScope oldWidget) =>
+      oldWidget.overlayKey != overlayKey;
+}
+
 /// Keeps the same YouTube surface attached when changing in-app tabs.
 class WatchNavigationHost extends StatefulWidget {
   const WatchNavigationHost({
@@ -19,6 +51,7 @@ class WatchNavigationHost extends StatefulWidget {
     required this.appState,
     required this.page,
     this.obscuresWatch,
+    this.nativePip,
     this.onFullscreenChanged,
     this.playerPlaceholderBuilder,
   });
@@ -26,6 +59,7 @@ class WatchNavigationHost extends StatefulWidget {
   final AppState appState;
   final Widget page;
   final ValueListenable<bool>? obscuresWatch;
+  final ValueListenable<bool>? nativePip;
   final ValueChanged<bool>? onFullscreenChanged;
   final Widget Function(BuildContext, String)? playerPlaceholderBuilder;
 
@@ -99,23 +133,24 @@ class _WatchNavigationHostState extends State<WatchNavigationHost> with WidgetsB
       if (_joinedPair != pairId) _joinedPair = null;
       if (full) _joinedPair = pairId;
 
-      Widget host(bool obscured) => WatchTab(
+      Widget host(bool obscured, bool nativePip) => WatchTab(
         appState: app,
         page: widget.page,
         fullControls: full,
         dockPairId: _joinedPair,
         obscured: obscured,
+        nativePip: nativePip,
         sharedLinkDraft: _shareDraft,
         onFullscreenChanged: widget.onFullscreenChanged,
         playerPlaceholderBuilder: widget.playerPlaceholderBuilder,
       );
-      final occlusion = widget.obscuresWatch;
-      return occlusion == null
-          ? host(false)
-          : ValueListenableBuilder<bool>(
-              valueListenable: occlusion,
-              builder: (context, obscured, child) => host(obscured),
-            );
+      return ListenableBuilder(
+        listenable: Listenable.merge([widget.obscuresWatch, widget.nativePip]),
+        builder: (_, __) => host(
+          widget.obscuresWatch?.value ?? false,
+          widget.nativePip?.value ?? false,
+        ),
+      );
     },
   );
 }
@@ -152,6 +187,7 @@ class WatchTab extends StatefulWidget {
     this.fullControls = true,
     this.dockPairId,
     this.obscured = false,
+    this.nativePip = false,
     this.sharedLinkDraft,
     this.onFullscreenChanged,
   });
@@ -160,6 +196,7 @@ class WatchTab extends StatefulWidget {
   final bool fullControls;
   final String? dockPairId;
   final bool obscured;
+  final bool nativePip;
   final String? sharedLinkDraft;
   final ValueChanged<bool>? onFullscreenChanged;
 
@@ -200,6 +237,15 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   Offset? _miniDragOrigin;
   Offset? _miniDragAnchor;
   bool _miniControls = false;
+  bool _miniDragging = false;
+  bool _miniDropReady = false;
+  bool _floatingFullscreen = false;
+  Route<void>? _floatingFullRoute;
+  final _inlineLink = LayerLink();
+  final _floatingLink = LayerLink();
+  OverlayEntry? _watchEntry;
+  WidgetBuilder? _watchLayerBuilder;
+  bool _layerUpdateQueued = false;
   int? _miniPointer;
   Offset? _miniTapOrigin;
   String? _locallyPausedVideo;
@@ -232,12 +278,17 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _foreground = true;
+    final next = state == AppLifecycleState.resumed;
+    if (_foreground != next && mounted) {
+      setState(() {
+        _foreground = next;
+        if (!next) _miniDragging = _miniDropReady = false;
+      });
+    }
+    if (next) {
       _awaitingSnapshot = true;
       if (_connected) _sync();
     } else {
-      _foreground = false;
       _syncPlayer();
     }
   }
@@ -252,7 +303,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       _dismissed = false;
       _miniShown = false;
     } else if (!widget.fullControls && oldWidget.fullControls) {
-      _miniShown = _miniControls = false;
+      _miniShown = _video != null && !_dismissed;
+      _miniControls = _miniDragging = _miniDropReady = false;
       _miniPointer = null;
       _miniTapOrigin = null;
       if (_fullscreen) {
@@ -263,6 +315,14 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       }
     }
     if (oldWidget.dockPairId != widget.dockPairId) _connectionChanged();
+    if (oldWidget.obscured != widget.obscured || oldWidget.nativePip != widget.nativePip) {
+      _syncPlayer();
+      if ((widget.obscured || widget.nativePip) && _floatingFullscreen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _closeFloatingFullscreen();
+        });
+      }
+    }
   }
 
   void _updateViewportVisibility(bool visible) {
@@ -284,6 +344,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     _timeout?.cancel();
     _tick?.cancel();
     _sub?.cancel();
+    _watchEntry?.remove();
+    _watchEntry?.dispose();
+    _watchEntry = null;
     _stopLiveActivity();
     _url.dispose();
     super.dispose();
@@ -580,7 +643,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final pair = _pairId;
     final video = _video;
     if (!_foreground ||
-        !_viewportVisible ||
+        widget.obscured || widget.nativePip ||
+        !_viewportVisible || _dismissed ||
         !_connected ||
         !_ready ||
         _blocked ||
@@ -611,7 +675,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     if (ctrl == null || !_ready) return;
     final epoch = _playerEpoch;
     final localPosition = _localPausePosition ?? _now;
-    final command = _foreground && _viewportVisible && !_awaitingSnapshot
+    final command = _foreground && _viewportVisible && !_dismissed && !_awaitingSnapshot &&
+            !widget.obscured && !widget.nativePip
         ? 'syncPlayer(${_connected && _playingHere}, $localPosition);'
         : 'pauseLocalPlayer();';
     unawaited(
@@ -965,19 +1030,8 @@ function syncPlayer(playing,position) {
     widget.onFullscreenChanged?.call(expanded);
   }
 
-  void _minimize() {
-    if (!widget.fullControls || _video == null) return;
-    setState(() {
-      _miniShown = true;
-      _miniControls = false;
-      _miniPointer = null;
-      _miniTapOrigin = null;
-      _dismissed = false;
-    });
-  }
-
   void _toggleMiniControls() {
-    if (_miniShown && widget.fullControls) {
+    if (!_dismissed && (_miniShown || widget.obscured || widget.appState.chatSheetOpen)) {
       setState(() => _miniControls = !_miniControls);
     }
   }
@@ -1018,171 +1072,317 @@ function syncPlayer(playing,position) {
     return _playing ? 'Playing together' : 'Paused for both';
   }
 
+  void _publishWatchLayer(BuildContext context, WidgetBuilder builder) {
+    _watchLayerBuilder = builder;
+    if (_layerUpdateQueued) return;
+    _layerUpdateQueued = true;
+    final root = context.dependOnInheritedWidgetOfExactType<_WatchOverlayScope>()?.overlayKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _layerUpdateQueued = false;
+      if (!mounted) return;
+      if (_watchEntry != null) {
+        _watchEntry!.markNeedsBuild();
+        return;
+      }
+      final overlay = root?.currentState ?? Overlay.maybeOf(context, rootOverlay: true);
+      if (overlay == null) return;
+      final entry = OverlayEntry(
+        maintainState: true,
+        builder: (context) => _watchLayerBuilder?.call(context) ?? const SizedBox.shrink(),
+      );
+      _watchEntry = entry;
+      overlay.insert(entry);
+    });
+  }
+
+  Future<void> _openFloatingFullscreen() async {
+    if (_floatingFullscreen || widget.obscured || widget.nativePip) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = PageRouteBuilder<void>(
+      opaque: false,
+      barrierDismissible: false,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, __, ___) => const SizedBox.expand(),
+    );
+    _floatingFullRoute = route;
+    setState(() {
+      _floatingFullscreen = true;
+      _miniControls = false;
+    });
+    try {
+      await navigator.push(route);
+    } finally {
+      _floatingFullRoute = null;
+      if (mounted) {
+        setState(() {
+          _floatingFullscreen = false;
+          _miniControls = true;
+        });
+      }
+    }
+  }
+
+  void _closeFloatingFullscreen() {
+    final route = _floatingFullRoute;
+    if (route?.isCurrent == true) route?.navigator?.pop();
+  }
+
   Widget _buildDock(BuildContext context, Widget page, bool routeCurrent) {
     final inWatch = widget.fullControls;
-    final expanded = inWatch && _fullscreen;
-    final mini = inWatch && _miniShown && !expanded;
-    final visibleRoute = routeCurrent && !widget.obscured;
-    final enabled = _connected && !_sending;
-    final c = PairzeeColors.of(context);
+    final chatOpen = widget.appState.chatSheetOpen;
+    final actionSurface = chatOpen || widget.obscured;
+    final floatingFull = _floatingFullscreen && !widget.obscured;
+    final expanded = inWatch && _fullscreen && !actionSurface && !floatingFull;
+    final mini = !floatingFull && !expanded &&
+        ((!inWatch && _miniShown) || actionSurface);
+    final inline = !mini && !floatingFull && inWatch;
+    final wantPlayer = _foreground && !widget.nativePip && !_dismissed && _video != null &&
+        (mini || floatingFull || inline && routeCurrent);
+    const bar = 52.0;
+    const minSize = 200.0;
+    final loading = _playerError != null;
+    final enabled = _connected && !_sending && !widget.obscured;
+
+    Widget controls(BuildContext context, {
+      required Rect dragBounds,
+      required Offset position,
+      required Offset dropCenter,
+    }) {
+      final c = PairzeeColors.of(context);
+      void finishDrag(bool allowDrop) {
+        final dismiss = allowDrop && _miniDropReady;
+        setState(() {
+          _miniDragging = _miniDropReady = false;
+          _miniDragOrigin = _miniDragAnchor = null;
+          if (dismiss) {
+            _miniShown = _miniControls = false;
+            _dismissed = true;
+            _miniOffset = null;
+          }
+        });
+        if (dismiss) _syncPlayer();
+      }
+      return Row(children: [
+        if (mini)
+          Expanded(
+            child: GestureDetector(
+              key: const ValueKey('watch-mini-handle'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggleMiniControls,
+              onPanStart: (details) => setState(() {
+                _miniDragOrigin = position;
+                _miniDragAnchor = details.globalPosition;
+                _miniDragging = true;
+                _miniDropReady = false;
+              }),
+              onPanUpdate: (details) {
+                final origin = _miniDragOrigin;
+                final anchor = _miniDragAnchor;
+                if (origin == null || anchor == null) return;
+                final target = origin + details.globalPosition - anchor;
+                setState(() {
+                  _miniOffset = Offset(
+                    target.dx.clamp(dragBounds.left, dragBounds.right).toDouble(),
+                    target.dy.clamp(dragBounds.top, dragBounds.bottom).toDouble(),
+                  );
+                  final point = details.globalPosition;
+                  _miniDropReady =
+                      (point.dx - dropCenter.dx).abs() <= 62 &&
+                      (point.dy - dropCenter.dy).abs() <= 54;
+                });
+              },
+              onPanEnd: (_) => finishDrag(true),
+              onPanCancel: () => finishDrag(false),
+              child: Semantics(
+                button: true,
+                label: _miniControls ? 'Hide video controls' : 'Show video controls',
+                child: Row(children: [
+                  const SizedBox(width: 12),
+                  Icon(Icons.drag_indicator_rounded, size: 18, color: c.ink2),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      widget.obscured ? 'Call in progress' : _miniControls ? 'Watch' : 'Tap for controls',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: c.ink2, fontWeight: FontWeight.w700),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          )
+        else
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12),
+              child: Text(_dockLabel(), maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+        if (!mini || _miniControls) ...[
+          if (!mini && loading && _video != null)
+            IconButton(tooltip: 'Retry player', onPressed: () => _open(_video!),
+                icon: const Icon(Icons.refresh_rounded))
+          else if (!mini && _error != null)
+            IconButton(tooltip: 'Retry sync', onPressed: enabled ? _sync : null,
+                icon: const Icon(Icons.refresh_rounded)),
+          IconButton(
+            tooltip: _playingHere ? 'Pause for both' : 'Play for both',
+            onPressed: enabled ? _toggle : null,
+            icon: Icon(_playingHere ? Icons.pause_rounded : Icons.play_arrow_rounded),
+          ),
+          IconButton(
+            tooltip: expanded || floatingFull ? 'Exit full screen' : 'Full screen',
+            onPressed: widget.obscured ? null : floatingFull
+                ? _closeFloatingFullscreen
+                : mini ? _openFloatingFullscreen : () => _setFullscreen(!expanded),
+            icon: Icon(expanded || floatingFull ? Icons.fullscreen_exit : Icons.fullscreen),
+          ),
+        ],
+      ]);
+    }
+
     return PopScope(
-      canPop: !inWatch || !visibleRoute,
+      canPop: !inWatch || !routeCurrent || actionSurface,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !inWatch || !visibleRoute) return;
+        if (didPop || !inWatch || !routeCurrent || actionSurface) return;
         if (expanded) {
           _setFullscreen(false);
-        } else if (!mini && _video != null) {
-          _minimize();
         } else {
           widget.appState.setPairSubTab(0);
         }
       },
       child: LayoutBuilder(builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final height = constraints.maxHeight;
-        const bar = 52.0;
-        const minSize = 200.0;
-        final availableW = width - (expanded ? 16 : 24);
-        final targetW = mini ? 244.0 : availableW;
-        final pw = targetW.clamp(minSize, availableW < minSize ? minSize : availableW).toDouble();
-        final spare = height - bar - (expanded ? 16 : mini ? 16 : 112);
-        final maxH = expanded ? spare : spare.clamp(minSize, 288.0).toDouble();
-        final ph = (expanded ? spare : pw * 9 / 16)
-            .clamp(minSize, maxH < minSize ? minSize : maxH).toDouble();
-        final visible = inWatch && visibleRoute && !_dismissed &&
-            _video != null && availableW >= minSize && spare >= minSize;
-        _updateViewportVisibility(visible);
-        final mx = (width - pw - 8).clamp(0.0, width).toDouble();
-        final my = (height - ph - bar - 8).clamp(0.0, height).toDouble();
-        final minX = mx < 8 ? 0.0 : 8.0;
-        final minY = my < 8 ? 0.0 : 8.0;
-        final point = _miniOffset ?? Offset(mx, my);
-        final x = mini ? point.dx.clamp(minX, mx).toDouble() : (width - pw) / 2;
-        final y = mini ? point.dy.clamp(minY, my).toDouble() : expanded ? 8.0 : my;
-        final player = ClipRRect(
-          key: const ValueKey('watch-rounded-player'),
-          borderRadius: BorderRadius.circular(mini ? 22 : 24),
-          clipBehavior: Clip.antiAlias,
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: mini ? _miniPointerDown : null,
-            onPointerMove: mini ? _miniPointerMove : null,
-            onPointerUp: mini ? _miniPointerEnd : null,
-            onPointerCancel: mini ? (e) => _miniPointerEnd(e, cancelled: true) : null,
-            child: SizedBox(
-              key: const ValueKey('docked-youtube-viewport'),
-              width: pw,
-              height: ph,
-              child: _playerFrame(context),
-            ),
-          ),
-        );
-        final actionBar = Row(children: [
-          if (mini)
-            Expanded(
-              child: GestureDetector(
-                key: const ValueKey('watch-mini-handle'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _toggleMiniControls,
-                onPanStart: (details) {
-                  _miniDragOrigin = Offset(x, y);
-                  _miniDragAnchor = details.globalPosition;
-                },
-                onPanUpdate: (details) {
-                  final origin = _miniDragOrigin;
-                  final anchor = _miniDragAnchor;
-                  if (origin == null || anchor == null) return;
-                  final target = origin + details.globalPosition - anchor;
-                  setState(() {
-                    _miniOffset = Offset(
-                      target.dx.clamp(minX, mx).toDouble(),
-                      target.dy.clamp(minY, my).toDouble(),
-                    );
-                  });
-                },
-                onPanEnd: (_) => _miniDragOrigin = _miniDragAnchor = null,
-                onPanCancel: () => _miniDragOrigin = _miniDragAnchor = null,
-                child: Semantics(
-                  button: true,
-                  label: _miniControls ? 'Hide video controls' : 'Show video controls',
-                  child: Row(children: [
-                    const SizedBox(width: 12),
-                    Icon(Icons.drag_indicator_rounded, size: 18, color: c.ink2),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        _miniControls ? 'Watch' : 'Tap for controls',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: c.ink2, fontWeight: FontWeight.w700,
+        final localWidth = constraints.maxWidth;
+        final localHeight = constraints.maxHeight;
+        final localW = (localWidth - (expanded ? 16 : 24)).clamp(minSize, double.infinity).toDouble();
+        final localSpare = localHeight - bar - (expanded ? 16 : 112);
+        final localMax = expanded ? localSpare : localSpare.clamp(minSize, 288.0).toDouble();
+        final localH = (expanded ? localSpare : localW * 9 / 16)
+            .clamp(minSize, localMax < minSize ? minSize : localMax).toDouble();
+        final localVisible = inline && wantPlayer && localWidth >= minSize + 24 &&
+            localSpare >= minSize;
+
+        _publishWatchLayer(context, (overlayContext) => LayoutBuilder(
+          builder: (context, screen) {
+            final media = MediaQuery.of(context);
+            final safe = media.padding.top + 8;
+            final bottom = media.padding.bottom + media.viewInsets.bottom +
+                (widget.obscured ? 150 : chatOpen ? 88 : 78);
+            final viewBottom = (screen.maxHeight - bottom).clamp(0.0, screen.maxHeight).toDouble();
+            final room = viewBottom - safe;
+            final globalMini = mini && screen.maxWidth >= minSize + 24 && room >= minSize + bar;
+            final globalFull = floatingFull && screen.maxWidth >= minSize + 16 &&
+                screen.maxHeight - safe - bar - media.padding.bottom >= minSize;
+            final visible = wantPlayer && (localVisible || globalMini || globalFull);
+            _updateViewportVisibility(visible);
+            final w = mini
+                ? (screen.maxWidth - 24).clamp(minSize, 244.0).toDouble()
+                : floatingFull ? (screen.maxWidth - 16).clamp(minSize, double.infinity).toDouble()
+                : localW;
+            final h = mini ? minSize
+                : floatingFull
+                    ? (screen.maxHeight - safe - media.padding.bottom - bar - 8)
+                        .clamp(minSize, double.infinity).toDouble()
+                    : localH;
+            final minX = 12.0;
+            final maxX = (screen.maxWidth - w - 12).clamp(minX, double.infinity).toDouble();
+            final maxY = (viewBottom - h - bar).clamp(safe, double.infinity).toDouble();
+            final saved = _miniOffset ?? Offset(maxX, maxY);
+            final position = Offset(saved.dx.clamp(minX, maxX).toDouble(),
+                saved.dy.clamp(safe, maxY).toDouble());
+            final dropCenter = Offset(screen.maxWidth / 2, viewBottom - 26);
+            final colors = PairzeeColors.of(context);
+            return Stack(children: [
+              Positioned(
+                left: 0, top: 0,
+                child: CompositedTransformTarget(link: _floatingLink, child: const SizedBox.shrink()),
+              ),
+              if (visible && floatingFull)
+                const Positioned.fill(child: ColoredBox(color: Colors.black)),
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: CompositedTransformFollower(
+                    link: mini || floatingFull ? _floatingLink : _inlineLink,
+                    showWhenUnlinked: false,
+                    offset: mini ? position : floatingFull ? Offset(8, safe) : Offset.zero,
+                    child: Offstage(
+                      offstage: !visible,
+                      child: SizedBox(
+                        width: w,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.isDark ? const Color(0xFF201926) : const Color(0xFFFFF9FC),
+                            borderRadius: BorderRadius.circular(26),
+                            border: Border.all(color: colors.edge),
+                          ),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            ClipRRect(
+                              key: const ValueKey('watch-rounded-player'),
+                              borderRadius: BorderRadius.circular(mini ? 22 : 24),
+                              clipBehavior: Clip.antiAlias,
+                              child: Listener(
+                                behavior: HitTestBehavior.translucent,
+                                onPointerDown: mini ? _miniPointerDown : null,
+                                onPointerMove: mini ? _miniPointerMove : null,
+                                onPointerUp: mini ? _miniPointerEnd : null,
+                                onPointerCancel: mini ? (e) => _miniPointerEnd(e, cancelled: true) : null,
+                                child: SizedBox(
+                                  key: const ValueKey('docked-youtube-viewport'),
+                                  width: w, height: h, child: _playerFrame(context),
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: bar, child: controls(context,
+                              dragBounds: Rect.fromLTRB(minX, safe, maxX, maxY),
+                              position: position,
+                              dropCenter: dropCenter,
+                            )),
+                          ]),
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ]),
+                  ),
                 ),
               ),
-            )
-          else
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 12),
-                child: Text(_dockLabel(), maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-            ),
-          if (!mini || _miniControls) ...[
-            if (!mini && _playerError != null && _video != null)
-              IconButton(tooltip: 'Retry player', onPressed: () => _open(_video!),
-                  icon: const Icon(Icons.refresh_rounded))
-            else if (!mini && _error != null)
-              IconButton(tooltip: 'Retry sync', onPressed: enabled ? _sync : null,
-                  icon: const Icon(Icons.refresh_rounded)),
-            IconButton(
-              tooltip: _playingHere ? 'Pause for both' : 'Play for both',
-              onPressed: enabled ? _toggle : null,
-              icon: Icon(_playingHere ? Icons.pause_rounded : Icons.play_arrow_rounded),
-            ),
-            IconButton(
-              tooltip: expanded ? 'Exit full screen' : 'Full screen',
-              onPressed: () => _setFullscreen(!expanded),
-              icon: Icon(expanded ? Icons.fullscreen_exit : Icons.fullscreen),
-            ),
-            if (!expanded && !mini)
-              IconButton(
-                tooltip: 'Minimize in Watch',
-                onPressed: _minimize,
-                icon: const Icon(Icons.picture_in_picture_alt_rounded),
-              ),
-          ],
-        ]);
+              if (visible && mini && _miniDragging)
+                Positioned(
+                  left: dropCenter.dx - 28, top: dropCenter.dy - 26,
+                  child: IgnorePointer(
+                    child: AnimatedContainer(
+                      key: const ValueKey('watch-dismiss-target'),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero : const Duration(milliseconds: 130),
+                      width: 56, height: 52,
+                      decoration: BoxDecoration(
+                        color: _miniDropReady ? colors.danger : colors.ink,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(Icons.close_rounded,
+                        color: _miniDropReady ? Colors.white
+                            : colors.isDark ? Colors.black : Colors.white),
+                    ),
+                  ),
+                ),
+            ]);
+          },
+        ));
         return Stack(children: [
           Positioned.fill(
-            bottom: visible && !expanded ? ph + bar + 8 : 0,
+            bottom: localVisible && !expanded ? localH + bar + 8 : 0,
             child: Offstage(
               offstage: expanded,
               child: _WatchControlsScope(controls: inWatch ? _watchControls(context) : null, child: page),
             ),
           ),
           if (expanded) const Positioned.fill(child: ColoredBox(color: Colors.black)),
-          AnimatedPositioned(
-            key: const ValueKey('docked-youtube-slot'),
-            duration: mini || MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero : const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            top: y, left: x, width: pw,
-            child: Offstage(
-              offstage: !visible,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.isDark ? const Color(0xFF201926) : const Color(0xFFFFF9FC),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: c.edge),
-                ),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  player,
-                  SizedBox(height: bar, child: actionBar),
-                ]),
-              ),
-            ),
+          Positioned(
+            left: (localWidth - localW) / 2,
+            top: expanded ? 8 : (localHeight - localH - bar - 8).clamp(0.0, localHeight).toDouble(),
+            child: CompositedTransformTarget(link: _inlineLink, child: const SizedBox.shrink()),
           ),
         ]);
       }),

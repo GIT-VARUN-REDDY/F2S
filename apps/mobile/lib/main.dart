@@ -86,6 +86,9 @@ class _PairzeeAppState extends State<PairzeeApp> {
       themeMode: _themeMode,
       theme: _lightTheme,
       darkTheme: _darkTheme,
+      builder: (context, navigator) => PairzeeWatchLayer(
+        child: navigator ?? const SizedBox.shrink(),
+      ),
       home: LiquidBackdrop(
         child: _RootGate(
           appState: widget.appState,
@@ -277,11 +280,13 @@ class _MainShell extends StatefulWidget {
 
 class _MainShellState extends State<_MainShell> {
   final _callObscuresWatch = ValueNotifier<bool>(false);
+  final _nativeCallPip = ValueNotifier<bool>(false);
   bool _watchFullscreen = false;
 
   @override
   void dispose() {
     _callObscuresWatch.dispose();
+    _nativeCallPip.dispose();
     super.dispose();
   }
 
@@ -468,6 +473,7 @@ class _MainShellState extends State<_MainShell> {
                 child: WatchNavigationHost(
                   appState: appState,
                   obscuresWatch: _callObscuresWatch,
+                  nativePip: _nativeCallPip,
                   onFullscreenChanged: (expanded) {
                     if (mounted && expanded != _watchFullscreen) {
                       setState(() => _watchFullscreen = expanded);
@@ -564,6 +570,7 @@ class _MainShellState extends State<_MainShell> {
           key: callKey,
           appState: appState,
           obscuresWatch: _callObscuresWatch,
+          nativePictureInPicture: _nativeCallPip,
         ),
       ],
     );
