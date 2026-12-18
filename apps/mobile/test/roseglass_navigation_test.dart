@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/features/shell/roseglass_navigation.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
@@ -7,11 +8,15 @@ Widget navigation({
   required int index,
   bool paired = false,
   bool reduced = false,
+  Brightness brightness = Brightness.light,
+  TextDirection direction = TextDirection.ltr,
   ValueChanged<int>? onSelect,
 }) =>
     MaterialApp(
-      theme: buildPairzeeTheme(Brightness.light),
-      home: Scaffold(
+      theme: buildPairzeeTheme(brightness),
+      home: Directionality(
+        textDirection: direction,
+        child: Scaffold(
         body: Center(
           child: MediaQuery(
             data: MediaQueryData(disableAnimations: reduced),
@@ -26,25 +31,63 @@ Widget navigation({
             ),
           ),
         ),
+        ),
       ),
     );
 
 void main() {
   final pill = find.byKey(const ValueKey('roseglass-nav-indicator'));
 
-  testWidgets('a tab change glides the same pill across intermediate positions',
-      (tester) async {
-    await tester.pumpWidget(navigation(index: 0));
-    final first = tester.getCenter(pill).dx;
-    await tester.pumpWidget(navigation(index: 2));
-    await tester.pump(const Duration(milliseconds: 120));
-    final middle = tester.getCenter(pill).dx;
-    expect(middle, greaterThan(first));
-    expect(middle, lessThan(first + 200));
+  for (final brightness in Brightness.values) {
+    testWidgets('one shadowless pill glides and retargets in ${brightness.name}',
+        (tester) async {
+      await tester.pumpWidget(navigation(index: 0, brightness: brightness));
+      final initial = tester.getRect(pill);
+      final decoration = tester.widget<DecoratedBox>(pill).decoration as BoxDecoration;
+      expect(decoration.boxShadow, isNull);
+      expect(decoration.border, isNotNull);
+      expect(initial.width, lessThan(100));
+
+      await tester.pumpWidget(navigation(index: 2, brightness: brightness));
+      await tester.pump(const Duration(milliseconds: 65));
+      final moving = tester.getRect(pill);
+      expect(moving.center.dx, greaterThan(initial.center.dx));
+      expect(moving.center.dx, lessThan(initial.center.dx + 200));
+      expect(moving.size, initial.size);
+
+      // Retarget before settling; the pill must not jump to either tab.
+      await tester.pumpWidget(navigation(index: 0, brightness: brightness));
+      expect(tester.getRect(pill).center.dx, closeTo(moving.center.dx, .01));
+      await tester.pump(const Duration(milliseconds: 65));
+      expect(tester.getCenter(pill).dx, lessThan(moving.center.dx));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(pill), initial);
+
+      await tester.pumpWidget(navigation(index: 2, brightness: brightness));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(pill).dx, closeTo(initial.center.dx + 200, .01));
+      expect(pill, findsOneWidget);
+    });
+  }
+
+  testWidgets('indicator follows logical slots in RTL', (tester) async {
+    await tester.pumpWidget(navigation(index: 0, direction: TextDirection.rtl));
+    final right = tester.getCenter(pill).dx;
+    await tester.pumpWidget(navigation(index: 2, direction: TextDirection.rtl));
     await tester.pumpAndSettle();
-    expect(tester.getCenter(pill).dx, closeTo(first + 200, 0.01));
-    expect(tester.widget<DecoratedBox>(pill).decoration,
-        isA<BoxDecoration>().having((d) => d.boxShadow, 'shadows', isNull));
+    expect(tester.getCenter(pill).dx, closeTo(right - 200, .01));
+  });
+
+  testWidgets('keyboard activation keeps the original tab id', (tester) async {
+    final selected = <int>[];
+    await tester.pumpWidget(navigation(index: 0, onSelect: selected.add));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, [1]);
   });
 
   testWidgets('paired mode retains original tab indices and honors reduced motion',
