@@ -424,10 +424,15 @@ class _AppearancePreview extends StatelessWidget {
     final previewSurface = c.glassSolid;
     final contrastPairs = [
       (mainInk, textBackground ?? previewSurface),
-      (sentInk, sent),
-      (receivedInk, received),
+      (mainInk, textBackground ?? c.bg),
+      for (final stop in _contrastSurfaces(sentStyle.gradient, sent))
+        (sentInk, stop),
+      for (final stop in _contrastSurfaces(receivedStyle.gradient, received))
+        (receivedInk, stop),
     ];
-    final lowContrast = contrastPairs.any((pair) => _contrast(pair.$1, pair.$2) < 4.5);
+    final lowContrast =
+        contrastPairs.any((pair) => _contrast(pair.$1, pair.$2) < 4.5);
+    final neutral = buildPairzeeTheme(brightness).colorScheme;
     return DecoratedBox(
       key: const ValueKey('appearance-live-preview'),
       decoration: BoxDecoration(
@@ -494,11 +499,34 @@ class _AppearancePreview extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: Semantics(
                 liveRegion: true,
-                child: Row(children: [
-                  Icon(Icons.contrast_rounded, size: 16, color: c.warn),
-                  const SizedBox(width: 6),
-                  const Expanded(child: Text('Some preview text may be hard to read.')),
-                ]),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: neutral.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.contrast_rounded,
+                          size: 16,
+                          color: neutral.onSurface,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Some preview text may be hard to read.',
+                            style: TextStyle(
+                              color: neutral.onSurface,
+                              backgroundColor: Colors.transparent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
         ]),
@@ -612,6 +640,9 @@ Color? _parseHex(String text) {
       : raw;
   return Color(0xFF000000 | int.parse(expanded, radix: 16));
 }
+
+Iterable<Color> _contrastSurfaces(Gradient? gradient, Color fill) =>
+    gradient is LinearGradient ? gradient.colors : [fill];
 
 double _contrast(Color first, Color second) {
   final a = first.computeLuminance();
