@@ -88,16 +88,27 @@ jobs:
           PY
           sed -i 's/-Xmx8G/-Xmx3G/;s/-XX:MaxMetaspaceSize=4G/-XX:MaxMetaspaceSize=1024m/' android/gradle.properties
           export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
-          cd android
-          defines="$(printf '%s\n' 'API_URL=https://pairzee-api.onrender.com' "EXPECTED_CERT_SHA256=$PAIRZEE_NEXT_CERT_SHA256" 'PAIRZEE_SEPARATE_INSTALL=true' 'PAIRZEE_NATIVE_CALL_UI=true' | while IFS= read -r define; do printf '%s\n' "$(printf '%s' "$define" | base64 -w0)"; done | paste -sd,)"
-          ./gradlew --no-daemon --max-workers=2 :app:assembleRelease -Ptarget-platform=android-arm,android-arm64,android-x64 -Ptarget=lib/main.dart -Pdart-defines="$defines" -Ptree-shake-icons=true
+          log="$RUNNER_TEMP/flutter-release.log"
+          if ! flutter --no-version-check build apk --release --no-pub --dart-define=API_URL=https://pairzee-api.onrender.com --dart-define="EXPECTED_CERT_SHA256=$PAIRZEE_NEXT_CERT_SHA256" --dart-define=PAIRZEE_SEPARATE_INSTALL=true --dart-define=PAIRZEE_NATIVE_CALL_UI=true > "$log" 2>&1; then
+            cat "$log"
+            # Some Flutter versions look for a signed filename even when Gradle produced the unsigned variant.
+            grep -F 'Gradle build failed to produce an .apk file' "$log"
+            test -s build/app/outputs/apk/release/app-release-unsigned.apk
+          else
+            tail -n 25 "$log"
+          fi
       - name: Verify APK identity, alignment, unsigned state and runtime config
         run: |
           sdk="$ANDROID_HOME/build-tools/36.0.0"
           shopt -s nullglob
           artifacts=(build/app/outputs/apk/release/*-unsigned.apk)
-          test "${#artifacts[@]}" = 1
-          apk="${artifacts[0]}"
+          if [ "${#artifacts[@]}" = 1 ]; then
+            apk="${artifacts[0]}"
+          else
+            test "${#artifacts[@]}" = 0
+            apk=build/app/outputs/flutter-apk/app-release.apk
+            test -s "$apk"
+          fi
           "$sdk/aapt2" dump badging "$apk" | tee "$RUNNER_TEMP/badging"
           grep -Eq "^package: name='app.pairzee.pairzee.next' versionCode='23' versionName='1\.0\.13'" "$RUNNER_TEMP/badging"
           if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
