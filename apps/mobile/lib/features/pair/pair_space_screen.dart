@@ -15,6 +15,7 @@ import 'resume_chess_card.dart';
 import 'spark_bar.dart';
 import 'watch_tab.dart';
 import 'whiteboard_tab.dart';
+import 'pair_pill_preferences.dart';
 import 'pair_surface.dart';
 
 class PairSpaceScreen extends StatefulWidget {
@@ -61,6 +62,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(PairPillPreferences.instance.ensureLoaded());
     _burstSub = widget.appState.onEmojiBurst.listen((raw) {
       if (!mounted) return;
       final id = '${raw['id'] ?? DateTime.now().microsecondsSinceEpoch}';
@@ -393,29 +395,45 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(child: _PairCanvasAction(
-                              icon: Icons.call_rounded, label: 'Voice call',
-                              onTap: () => widget.onStartCall('audio'),
-                            )),
-                            const SizedBox(width: 6),
-                            Expanded(child: _PairCanvasAction(
-                              icon: Icons.videocam_rounded, label: 'Video call',
-                              onTap: () => widget.onStartCall('video'),
-                            )),
-                            const SizedBox(width: 6),
-                            Expanded(child: _PairCanvasAction(
-                              icon: Icons.chat_bubble_rounded, label: 'Chat',
-                              primary: true, unread: widget.appState.unreadChat > 0,
-                              onTap: _openChat,
-                            )),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        PairActivityTabs(
-                          selected: tabIdx,
-                          onSelected: widget.appState.setPairSubTab,
+                        ListenableBuilder(
+                          listenable: PairPillPreferences.instance,
+                          builder: (context, _) {
+                            final palette = PairPillPreferences.instance.current
+                                .forTheme(Theme.of(context).brightness);
+                            return Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    for (final (index, pill) in palette.actions.indexed) ...[
+                                      if (index > 0) const SizedBox(width: 6),
+                                      Expanded(
+                                        key: ValueKey(pill),
+                                        child: PairCanvasAction(
+                                          icon: pill.icon,
+                                          label: pill.label,
+                                          tint: palette.of(pill),
+                                          primary: pill == PairPill.chat,
+                                          unread: pill == PairPill.chat &&
+                                              widget.appState.unreadChat > 0,
+                                          onTap: switch (pill) {
+                                            PairPill.voice => () => widget.onStartCall('audio'),
+                                            PairPill.video => () => widget.onStartCall('video'),
+                                            _ => _openChat,
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                PairActivityTabs(
+                                  selected: tabIdx,
+                                  onSelected: widget.appState.setPairSubTab,
+                                  palette: palette,
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -559,28 +577,36 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
 }
 
 /// A single visual indicator, announced without relying on its color.
-class _PairCanvasAction extends StatelessWidget {
-  const _PairCanvasAction({
+class PairCanvasAction extends StatelessWidget {
+  const PairCanvasAction({
+    super.key,
     required this.icon, required this.label, required this.onTap,
     this.primary = false, this.unread = false,
+    this.tint = const PairPillTint(),
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool primary, unread;
+  final PairPillTint tint;
 
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final color = primary ? c.onAccent : c.ink;
+    final edited = tint.background != null || tint.label != null;
+    final fill = tint.background ?? (primary ? c.brandGrad.colors.first : c.glass2)
+        .withValues(alpha: 1);
+    final defaultInk = primary ? c.onAccent : c.ink;
+    final color = edited ? tint.readableLabel(defaultInk, defaultBackground: fill)
+        : defaultInk;
     return Material(
       color: Colors.transparent,
       child: Ink(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(15),
-          color: primary ? null : c.glass2,
-          gradient: primary ? c.brandGrad : null,
+          color: edited ? fill : (primary ? null : c.glass2),
+          gradient: !edited && primary ? c.brandGrad : null,
         ),
         child: InkWell(
           onTap: onTap,

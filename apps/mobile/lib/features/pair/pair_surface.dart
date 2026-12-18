@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/pairzee_theme.dart';
+import 'pair_pill_preferences.dart';
 
 /// A quiet, consistent focal header for the three activities in Pair Space.
 class PairActivityHeading extends StatelessWidget {
@@ -69,16 +70,13 @@ class PairActivityTabs extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelected,
+    this.palette = PairPillPalette.defaults,
   });
 
   final int selected;
   final ValueChanged<int> onSelected;
 
-  static const _tabs = [
-    (0, 'Games', Icons.sports_esports_outlined),
-    (2, 'Draw', Icons.brush_outlined),
-    (3, 'Watch', Icons.play_circle_outline_rounded),
-  ];
+  final PairPillPalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +84,22 @@ class PairActivityTabs extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 230);
-    final index = _tabs.indexWhere((item) => item.$1 == selected);
+    final index = palette.activities.indexWhere((item) => item.tab == selected);
+    final selectedTint = index < 0 ? const PairPillTint()
+        : palette.of(palette.activities[index]);
+    final selectedFill = selectedTint.background ??
+        (selectedTint.label == null ? null : c.brandGrad.colors.first);
+    Color? fillFor(PairPill pill) {
+      final tint = palette.of(pill);
+      return pill.tab == selected ? selectedFill :
+          (tint.background ?? (tint.label == null ? null : c.glass2.withValues(alpha: 1)));
+    }
+    Color labelFor(PairPill pill) {
+      final ink = pill.tab == selected ? c.onAccent : c.ink2;
+      final fill = fillFor(pill);
+      return fill == null ? ink : palette.of(pill).readableLabel(ink,
+          defaultBackground: fill);
+    }
     return LiquidGlassCard(
       showShadow: false,
       radius: 22,
@@ -100,7 +113,7 @@ class PairActivityTabs extends StatelessWidget {
                 child: AnimatedAlign(
                   duration: duration,
                   curve: const Cubic(0.22, 1, 0.36, 1),
-                  alignment: Alignment((index - 1).toDouble(), 0),
+                  alignment: AlignmentDirectional((index - 1).toDouble(), 0),
                   child: FractionallySizedBox(
                     widthFactor: 1 / 3,
                     heightFactor: 1,
@@ -108,7 +121,8 @@ class PairActivityTabs extends StatelessWidget {
                       selection: index,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          gradient: c.brandGrad,
+                          color: selectedFill,
+                          gradient: selectedFill == null ? c.brandGrad : null,
                           borderRadius: BorderRadius.circular(18),
                         ),
                       ),
@@ -119,15 +133,19 @@ class PairActivityTabs extends StatelessWidget {
             ),
           Row(
             children: [
-              for (final (id, label, icon) in _tabs)
+              for (final pill in palette.activities)
                 Expanded(
                   child: Semantics(
-                    selected: selected == id,
+                    selected: selected == pill.tab,
                     button: true,
                     child: InkWell(
-                      onTap: () => onSelected(id),
+                      onTap: () => onSelected(pill.tab!),
                       borderRadius: BorderRadius.circular(18),
-                      child: ConstrainedBox(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: selected == pill.tab ? null : fillFor(pill),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
                         constraints: const BoxConstraints(minHeight: 56),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
@@ -136,20 +154,19 @@ class PairActivityTabs extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                icon,
+                                pill.icon,
                                 size: 19,
-                                color: selected == id ? c.onAccent : c.ink2,
+                                color: labelFor(pill),
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                label,
+                                pill.label,
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelSmall
                                     ?.copyWith(
-                                      color:
-                                          selected == id ? c.onAccent : c.ink2,
+                                      color: labelFor(pill),
                                       fontWeight: FontWeight.w700,
                                     ),
                               ),
