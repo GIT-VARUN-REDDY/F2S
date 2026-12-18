@@ -1,0 +1,39 @@
+name: Pairzee isolated Android screen projection
+on:
+  push:
+    branches: ['dot/pairzee-projection-integration-dec18']
+permissions:
+  contents: read
+jobs:
+  native-debug-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Flutter toolchain
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: bash scripts/prepare-pairzee-screen-projection.sh
+      - name: Build isolated native projection candidate
+        working-directory: apps/mobile
+        run: |
+          flutter --no-version-check pub get
+          flutter --no-version-check test test/screen_share_session_test.dart
+          flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000 --dart-define=PAIRZEE_SCREEN_SHARE_NATIVE=true
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          "$aapt" dump xmltree --file AndroidManifest.xml build/app/outputs/flutter-apk/app-debug.apk > "$RUNNER_TEMP/projection-manifest"
+          grep -F 'com.cloudwebrtc.webrtc.PairzeeProjectionService' "$RUNNER_TEMP/projection-manifest"
+          grep -F 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION' "$RUNNER_TEMP/projection-manifest"
