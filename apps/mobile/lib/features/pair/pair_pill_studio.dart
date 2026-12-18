@@ -180,10 +180,11 @@ class _PairPillStudioState extends State<PairPillStudio> {
           key: ValueKey(label),
           scrollDirection: Axis.horizontal,
           buildDefaultDragHandles: false,
-          proxyDecorator: (child, _, _) => Material(
+          proxyDecorator: (child, index, animation) => Material(
             elevation: 0, color: Colors.transparent, child: child),
-          onReorder: (oldIndex, newIndex) => _update(_palette.reorder(
-            forActions: forActions, oldIndex: oldIndex, newIndex: newIndex)),
+          onReorderItem: (oldIndex, newIndex) => _update(_palette.reorder(
+            forActions: forActions, oldIndex: oldIndex,
+            newIndex: newIndex > oldIndex ? newIndex + 1 : newIndex)),
           children: [
             for (final (index, pill) in items.indexed)
               SizedBox(key: ValueKey(pill), width: width + 4, child: Padding(
