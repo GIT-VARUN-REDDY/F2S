@@ -162,7 +162,7 @@ void main() {
       );
       expect(find.byType(_PlayerProbe), findsNothing);
       app.syncVideo();
-      await tester.pump();
+      await tester.pumpAndSettle();
       final player = find.byType(_PlayerProbe);
       expect(player, findsOneWidget);
       final original = tester.state(player);
@@ -248,6 +248,9 @@ void main() {
       expect(tester.getTopLeft(player).dy, lessThan(beforeDrag.dy));
       expect(player, findsOneWidget);
 
+      app.syncVideo(playing: true, stamp: 2500);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Pause for both'), findsOneWidget);
       final gesture = await tester.startGesture(tester.getCenter(handle));
       await gesture.moveBy(const Offset(0, 20));
       await tester.pumpAndSettle();
@@ -264,6 +267,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.state(player), same(original));
       expect(find.text('Paste a YouTube link'), findsOneWidget);
+      expect(find.byTooltip('Play for both'), findsOneWidget);
       app.leavePair();
       await tester.pump();
       expect(find.byType(_PlayerProbe, skipOffstage: false), findsNothing);
