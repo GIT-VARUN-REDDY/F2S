@@ -17,6 +17,7 @@ import 'features/profile/profile_photo_gate.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/shell/roseglass_navigation.dart';
 import 'theme/pairzee_theme.dart';
+import 'theme/appearance_colors.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,15 +42,22 @@ class PairzeeApp extends StatefulWidget {
 }
 
 class _PairzeeAppState extends State<PairzeeApp> {
-  late final ThemeData _lightTheme = buildPairzeeTheme(Brightness.light);
-  late final ThemeData _darkTheme = buildPairzeeTheme(Brightness.dark);
-
+  late ThemeData _lightTheme;
+  late ThemeData _darkTheme;
+  late PairzeeAppearance _appearance;
   late ThemeMode _themeMode;
+
+  void _buildAppearanceThemes(PairzeeAppearance value) {
+    _appearance = value;
+    _lightTheme = buildPairzeeTheme(Brightness.light, appearance: value.light);
+    _darkTheme = buildPairzeeTheme(Brightness.dark, appearance: value.dark);
+  }
 
   @override
   void initState() {
     super.initState();
     _themeMode = widget.appState.themeMode;
+    _buildAppearanceThemes(widget.appState.appearance);
     widget.appState.addListener(_updateTheme);
   }
 
@@ -59,12 +67,18 @@ class _PairzeeAppState extends State<PairzeeApp> {
     if (oldWidget.appState == widget.appState) return;
     oldWidget.appState.removeListener(_updateTheme);
     _themeMode = widget.appState.themeMode;
+    _buildAppearanceThemes(widget.appState.appearance);
     widget.appState.addListener(_updateTheme);
   }
 
   void _updateTheme() {
     final next = widget.appState.themeMode;
-    if (_themeMode != next) setState(() => _themeMode = next);
+    final appearance = widget.appState.appearance;
+    if (_themeMode == next && _appearance == appearance) return;
+    setState(() {
+      _themeMode = next;
+      if (_appearance != appearance) _buildAppearanceThemes(appearance);
+    });
   }
 
   @override

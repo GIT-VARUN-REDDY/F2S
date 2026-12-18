@@ -1,9 +1,62 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/features/pair/chat_sheet.dart';
+import 'package:pairzee/theme/appearance_colors.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
 
 void main() {
+  testWidgets('chat uses separate custom colors and defaults unreadable ink safely',
+      (tester) async {
+    const incomingFill = Color(0xFFFAF8FE);
+    const outgoingFill = Color(0xFF020103);
+    const incomingText = Color(0xFF54167E);
+    final base = buildPairzeeTheme(Brightness.light);
+    final theme = base.copyWith(extensions: [
+      ...base.extensions.values,
+      const AppearancePalette(
+        sentBubble: outgoingFill,
+        receivedBubble: incomingFill,
+        receivedText: incomingText,
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      theme: theme,
+      home: const Scaffold(
+        body: Column(
+          children: [
+            ChatMessageBubble(mine: true, child: Text('Outgoing')),
+            ChatMessageBubble(
+              mine: false,
+              child: ChatQuotePreview(original: null, mine: false),
+            ),
+          ],
+        ),
+      ),
+    ));
+
+    final bubbles = find.byType(ChatMessageBubble);
+    final sent = ChatBubbleAppearance.resolve(
+      tester.element(bubbles.first),
+      mine: true,
+    );
+    final received = ChatBubbleAppearance.resolve(
+      tester.element(bubbles.last),
+      mine: false,
+    );
+    expect(sent.fill, outgoingFill);
+    expect(sent.gradient, isNull);
+    expect(sent.text, Colors.white);
+    expect(received.fill, incomingFill);
+    expect(received.text, incomingText);
+    expect(received.metaText, incomingText);
+    expect(DefaultTextStyle.of(tester.element(find.text('Outgoing'))).style.color,
+        Colors.white);
+    expect(
+      tester.widget<Text>(find.text('Original message unavailable')).style?.color,
+      incomingText,
+    );
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('received chat has a visible readable bubble in ${brightness.name}',
         (tester) async {

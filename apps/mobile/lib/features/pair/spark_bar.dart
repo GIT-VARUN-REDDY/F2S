@@ -19,7 +19,9 @@ abstract final class SparkPreferences {
 
   static String? parse(Object? input) {
     if (input is! String || input.isEmpty || input.length > 32 ||
-        input != input.trim() || !_pattern.hasMatch(input)) return null;
+        input != input.trim() || !_pattern.hasMatch(input)) {
+      return null;
+    }
     return input;
   }
 

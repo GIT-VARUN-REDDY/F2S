@@ -15,6 +15,7 @@ import '../../core/update_service.dart';
 import '../../theme/pairzee_theme.dart';
 import '../admin/admin_screen.dart';
 import 'mood_card.dart';
+import 'appearance_studio.dart';
 import 'primary_profile_photo.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -989,6 +990,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ThemeMode.light,
                                 onChanged: (v) => widget.appState.setThemeMode(
                                   v ? ThemeMode.light : ThemeMode.dark,
+                                ),
+                              ),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.palette_outlined),
+                                title: const Text('Customize appearance'),
+                                subtitle: const Text('Preview app and chat colors before saving.'),
+                                trailing: const Icon(Icons.chevron_right_rounded),
+                                onTap: () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => AppearanceStudio(
+                                      initial: widget.appState.appearance,
+                                      initialBrightness: Theme.of(context).brightness,
+                                      onSave: widget.appState.saveAppearance,
+                                    ),
+                                  ),
                                 ),
                               ),
                               SwitchListTile(

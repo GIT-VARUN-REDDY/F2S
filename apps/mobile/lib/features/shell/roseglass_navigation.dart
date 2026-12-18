@@ -49,7 +49,7 @@ class RoseglassNavigation extends StatelessWidget {
         builder: (context, constraints) {
           final slotWidth = constraints.maxWidth / visible.length;
           final inset = (slotWidth * 0.035).clamp(2.0, 4.0).toDouble();
-          final fill = c.isDark
+          final fill = c.isDark && c.customAccent == null
               ? const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,

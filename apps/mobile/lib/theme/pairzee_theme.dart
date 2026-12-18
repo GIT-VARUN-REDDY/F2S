@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../core/media_decode.dart';
 import 'roseglass_art.dart';
 import 'liquid_motion.dart';
+import 'appearance_colors.dart';
 
 export 'liquid_motion.dart' show GlassTouch, LiquidPill;
 export 'roseglass_art.dart' show RoseglassArt, RoseglassRim;
@@ -30,6 +31,8 @@ class PairzeeColors {
   final Color ok;
   final Color warn;
   final Color danger;
+  final Color? customAccent;
+  final Color? customSurface;
 
   const PairzeeColors({
     required this.isDark,
@@ -52,10 +55,14 @@ class PairzeeColors {
     required this.ok,
     required this.warn,
     required this.danger,
+    this.customAccent,
+    this.customSurface,
   });
 
   /// Primary light actions use the bottom navigation's exact gradient.
-  LinearGradient get brandGrad => isDark
+  LinearGradient get brandGrad => customAccent != null
+      ? _personalAccentGradient
+      : isDark
       ? LinearGradient(
           begin: const Alignment(-0.9, -0.7),
           end: const Alignment(0.9, 0.7),
@@ -65,7 +72,9 @@ class PairzeeColors {
       : activePillGrad;
 
   /// Exact web light-mode active nav/tab gradient (shell.css:250).
-  LinearGradient get activePillGrad => LinearGradient(
+  LinearGradient get activePillGrad => customAccent != null
+      ? _personalAccentGradient
+      : LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: isDark
@@ -74,7 +83,9 @@ class PairzeeColors {
       );
 
   /// A softly lit, low-contrast base for secondary controls without a stroke.
-  LinearGradient get quietGlassGrad => LinearGradient(
+  LinearGradient get quietGlassGrad => customSurface != null
+      ? LinearGradient(colors: [glassSolid, bg2], begin: Alignment.topLeft, end: Alignment.bottomRight)
+      : LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: isDark
@@ -83,12 +94,19 @@ class PairzeeColors {
         stops: const [0, .56, 1],
       );
 
-  Color get activePillInk => isDark ? ink : const Color(0xFF43264F);
+  LinearGradient get _personalAccentGradient => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [customAccent!, Color.lerp(customAccent, bg, .10)!],
+  );
+
+  Color get activePillInk => customAccent != null
+      ? onAccent : isDark ? ink : const Color(0xFF43264F);
 
   static const dark = PairzeeColors(
     isDark: true,
-    bg: Color(0xFF170C22),
-    bg2: Color(0xFF31193F),
+    bg: Color(0xFF08070A),
+    bg2: Color(0xFF15121A),
     ink: Color(0xFFF6F5FF),
     ink2: Color(0xC2F6F5FF),
     ink3: Color(0xAFF6F5FF),
@@ -100,7 +118,7 @@ class PairzeeColors {
     glass: Color(0x11FFFFFF),
     glass2: Color(0x1CFFFFFF),
     glass3: Color(0x2EFFFFFF),
-    glassSolid: Color(0xFF2B1739),
+    glassSolid: Color(0xFF18131D),
     edge: Color(0x2BFFFFFF),
     edgeStrong: Color(0x57FFFFFF),
     ok: Color(0xFF5FE3A1),
@@ -110,8 +128,8 @@ class PairzeeColors {
 
   static const light = PairzeeColors(
     isDark: false,
-    bg: Color(0xFFFFF2F8),
-    bg2: Color(0xFFF4E0F3),
+    bg: Color(0xFFFFF6FA),
+    bg2: Color(0xFFFFEDF5),
     ink: Color(0xFF281B32),
     ink2: Color(0xFF584460),
     ink3: Color(0xFF6D5874),
@@ -131,20 +149,96 @@ class PairzeeColors {
     danger: Color(0xFFD6264F),
   );
 
+  static PairzeeColors forAppearance(Brightness brightness, AppearancePalette appearance) {
+    final isDark = brightness == Brightness.dark;
+    final base = isDark ? dark : light;
+    final customAccent = appearance.accent?.withAlpha(255);
+    final customSurface = appearance.surface?.withAlpha(255);
+    final tint = appearance.tintStrength.clamp(0.0, 1.0).toDouble();
+    if (appearance.background == null && customAccent == null &&
+        customSurface == null && appearance.text == null && tint == 1) {
+      return base;
+    }
+    final neutral = isDark ? Colors.black : Colors.white;
+    final color = Color.lerp(neutral, appearance.background?.withAlpha(255) ?? base.bg, tint)!;
+    final secondary = Color.lerp(
+      neutral,
+      customSurface ?? (appearance.background != null
+          ? Color.lerp(color, isDark ? Colors.white : const Color(0xFFBB707F), .08)!
+          : base.bg2),
+      tint,
+    )!;
+    final surface = customSurface == null ? base.glassSolid : secondary;
+    final textBase = appearance.textBackground?.withAlpha(255) ??
+        (customSurface != null ? surface : color);
+    final newInk = appearance.text?.withAlpha(255) ??
+        _readableInk(textBase, base.ink);
+    final accent = customAccent ?? base.ember;
+    final surfaceThin = customSurface == null ? base.glass : surface.withValues(alpha: .45);
+    final surfaceMedium = customSurface == null ? base.glass2 : surface.withValues(alpha: .68);
+    final surfaceThick = customSurface == null ? base.glass3 : surface.withValues(alpha: .86);
+    return PairzeeColors(
+      isDark: isDark, bg: color, bg2: secondary, ink: newInk,
+      ink2: Color.lerp(newInk, textBase, .20)!,
+      ink3: Color.lerp(newInk, textBase, .31)!,
+      ink4: Color.lerp(newInk, textBase, .54)!,
+      tide: base.tide, ember: accent, cross: customAccent ?? base.cross,
+      onAccent: customAccent == null ? base.onAccent : _readableInk(accent, base.onAccent),
+      glass: surfaceThin, glass2: surfaceMedium, glass3: surfaceThick,
+      glassSolid: surface,
+      edge: base.edge, edgeStrong: base.edgeStrong,
+      ok: base.ok, warn: base.warn, danger: base.danger,
+      customAccent: customAccent, customSurface: customSurface,
+    );
+  }
+
+  static Color _readableInk(Color background, Color preferred) {
+    final backgroundL = background.computeLuminance();
+    final inkL = preferred.computeLuminance();
+    final contrast = (math.max(backgroundL, inkL) + .05) /
+        (math.min(backgroundL, inkL) + .05);
+    if (contrast >= 4.5) return preferred;
+    final blackContrast = (backgroundL + .05) / .05;
+    final whiteContrast = 1.05 / (backgroundL + .05);
+    return whiteContrast >= blackContrast ? Colors.white : Colors.black;
+  }
+
   static PairzeeColors of(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+    final theme = Theme.of(context);
+    return forAppearance(theme.brightness,
+        theme.extension<AppearancePalette>() ?? const AppearancePalette());
   }
 }
 
-ThemeData buildPairzeeTheme(Brightness brightness) {
-  final c =
-      brightness == Brightness.dark ? PairzeeColors.dark : PairzeeColors.light;
+TextTheme _withTextHighlight(TextTheme t, Color? highlight) {
+  if (highlight == null) return t;
+  TextStyle? style(TextStyle? value) => value?.copyWith(backgroundColor: highlight);
+  return t.copyWith(
+    displayLarge: style(t.displayLarge), displayMedium: style(t.displayMedium),
+    displaySmall: style(t.displaySmall), headlineLarge: style(t.headlineLarge),
+    headlineMedium: style(t.headlineMedium), headlineSmall: style(t.headlineSmall),
+    titleLarge: style(t.titleLarge), titleMedium: style(t.titleMedium),
+    titleSmall: style(t.titleSmall), bodyLarge: style(t.bodyLarge),
+    bodyMedium: style(t.bodyMedium), bodySmall: style(t.bodySmall),
+    labelLarge: style(t.labelLarge), labelMedium: style(t.labelMedium),
+    labelSmall: style(t.labelSmall),
+  );
+}
+
+ThemeData buildPairzeeTheme(
+  Brightness brightness, {
+  AppearancePalette appearance = const AppearancePalette(),
+}) {
+  final c = PairzeeColors.forAppearance(brightness, appearance);
   final base = ThemeData(
     brightness: brightness,
     useMaterial3: true,
     fontFamily: 'Roboto',
   );
-  final bodyTheme = base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink);
+  final bodyTheme = _withTextHighlight(
+    base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink),
+    appearance.textBackground?.withAlpha(255),
+  );
   final displayStyle = bodyTheme.titleLarge!.copyWith(
     color: c.ink,
     fontWeight: FontWeight.w800,
@@ -159,6 +253,8 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
   final focusedFieldBorder = c.isDark ? c.cross : const Color(0xFF815488);
 
   return base.copyWith(
+    extensions: <ThemeExtension<dynamic>>[appearance],
+    canvasColor: c.bg,
     shadowColor: Colors.transparent,
     scaffoldBackgroundColor: c.bg,
     splashFactory: LiquidSplashFactory(dark: c.isDark),
@@ -396,7 +492,8 @@ class _SpringTapState extends State<SpringTap> {
   }
 }
 
-/// Layered rose/lavender light without a continuously repainting background.
+/// Stable near-white / near-black background. Tint is applied to the
+/// surface token, never by fading the app and its text.
 class LiquidBackdrop extends StatelessWidget {
   const LiquidBackdrop({super.key, required this.child});
   final Widget child;
@@ -409,10 +506,7 @@ class LiquidBackdrop extends StatelessWidget {
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: ColoredBox(
-              color: c.bg,
-              child: CustomPaint(painter: RoseglassArt(dark: c.isDark)),
-            ),
+            child: ColoredBox(color: c.bg),
           ),
         ),
         // Preserve this element slot on theme changes: the call host lives here.
@@ -451,12 +545,14 @@ class LiquidGlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final br = BorderRadius.circular(radius);
-    final core = solid
+    final core = solid || c.customSurface != null
         ? c.glassSolid
         : c.isDark
             ? const Color(0xC91C1128)
             : Color(0xFFFFFFFF).withValues(alpha: strong ? .59 : .70);
-    final colors = c.isDark
+    final colors = c.customSurface != null
+        ? const [Colors.transparent, Colors.transparent, Colors.transparent, Colors.transparent]
+        : c.isDark
         ? const [
             Color(0x417D4E9C),
             Color(0x0B100021),

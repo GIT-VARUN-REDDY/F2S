@@ -11,6 +11,7 @@ import 'push_service.dart';
 import 'native_call_bridge.dart';
 import 'push_intent.dart';
 import 'security_guard.dart';
+import '../theme/appearance_colors.dart';
 
 class AppState extends ChangeNotifier {
   AppState({
@@ -48,6 +49,8 @@ class AppState extends ChangeNotifier {
 
   bool booted = false;
   ThemeMode themeMode = ThemeMode.light;
+  PairzeeAppearance _appearance = const PairzeeAppearance();
+  PairzeeAppearance get appearance => _appearance;
   SecurityReport? securityReport;
 
   UserMe? user;
@@ -340,6 +343,11 @@ class AppState extends ChangeNotifier {
       themeMode = prefs.getString('pairzee.theme_mode') == 'dark'
           ? ThemeMode.dark
           : ThemeMode.light;
+      try {
+        _appearance = PairzeeAppearance.decode(prefs.getString(PairzeeAppearance.preferenceKey));
+      } catch (_) {
+        _appearance = const PairzeeAppearance();
+      }
       final raw = prefs.getString(_cachedUserKey);
       if (raw != null && raw.isNotEmpty) {
         try {
@@ -376,6 +384,20 @@ class AppState extends ChangeNotifier {
     themeMode = mode;
     notifyListeners();
     await AppConfig.saveThemePref(mode == ThemeMode.light ? 'light' : 'dark');
+  }
+
+  Future<bool> saveAppearance(PairzeeAppearance next) async {
+    if (next == _appearance) return true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = await prefs.setString(PairzeeAppearance.preferenceKey, next.encode());
+      if (!saved) return false;
+      _appearance = next;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> refreshSession() {
