@@ -107,6 +107,22 @@ class PairActivityTabs extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Row(children: [
+                for (final pill in palette.activities)
+                  Expanded(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: selected == pill.tab ? null : fillFor(pill),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
           if (index >= 0)
             Positioned.fill(
               child: IgnorePointer(
@@ -141,11 +157,7 @@ class PairActivityTabs extends StatelessWidget {
                     child: InkWell(
                       onTap: () => onSelected(pill.tab!),
                       borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: selected == pill.tab ? null : fillFor(pill),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
+                      child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 56),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
