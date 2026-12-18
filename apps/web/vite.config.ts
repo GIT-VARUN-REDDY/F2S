@@ -1,5 +1,6 @@
 import { loadEnv, defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { APK_URL } from './src/lib/download';
 
 /** The Android download site and its public policy pages. */
 export const PUBLIC_ROUTES = [
@@ -50,10 +51,9 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const fallbackSite = process.env.VERCEL ? 'https://pairzee.vercel.app' : 'http://localhost:5173';
   const site = (env.VITE_SITE_URL || fallbackSite).replace(/\/$/, '');
-  const apkUrl = env.VITE_APK_URL || 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/tag/v1.0.2-beta.4';
   const api = env.VITE_DEV_API || 'http://localhost:4000';
   return {
-    plugins: [react(), seo(site, apkUrl)],
+    plugins: [react(), seo(site, APK_URL)],
     server: {
       port: 5173,
       proxy: {

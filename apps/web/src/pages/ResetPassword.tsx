@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { resetPasswordSchema } from '@f2s/shared';
-import { APK_URL } from '../lib/download';
+import { APK_FILENAME, APK_URL } from '../lib/download';
 import { useSearchParams } from '../lib/router';
 import { useSeo } from '../lib/seo';
 import { Button, Field, IconButton } from '../ui/kit';
@@ -86,7 +86,7 @@ export default function ResetPassword() {
             <p role="status" style={{ color: 'var(--ink-2)' }}>
               {message}
             </p>
-            <a href={APK_URL} target="_blank" rel="noopener noreferrer" className="btn btn--primary btn--lg btn--block">
+            <a href={APK_URL} download={APK_FILENAME} target="_blank" rel="noopener noreferrer" className="btn btn--primary btn--lg btn--block">
               Download the Android app
             </a>
           </div>

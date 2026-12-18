@@ -1,4 +1,4 @@
-import { APK_URL } from '../lib/download';
+import { APK_FILENAME, APK_URL } from '../lib/download';
 import { Link } from '../lib/router';
 import { useTheme } from '../lib/theme';
 import { IconButton } from '../ui/kit';
@@ -22,7 +22,7 @@ export function Navbar() {
         <span className="nav__spacer" />
         <div className="nav__actions">
           <ThemeToggle />
-          <a href={APK_URL} download="pairzee.apk" className="btn btn--primary btn--sm">Android app</a>
+          <a href={APK_URL} download={APK_FILENAME} className="btn btn--primary btn--sm">Android app</a>
         </div>
       </div>
     </header>

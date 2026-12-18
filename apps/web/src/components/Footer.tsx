@@ -1,7 +1,7 @@
 import { Link } from '../lib/router';
 import { Logo } from '../ui/Logo';
 
-import { APK_URL } from '../lib/download';
+import { APK_FILENAME, APK_URL } from '../lib/download';
 
 export function Footer() {
   return (
@@ -25,7 +25,7 @@ export function Footer() {
                 <Link to="/#faq">FAQ</Link>
               </li>
               <li>
-                <a href={APK_URL} download="pairzee.apk">
+                <a href={APK_URL} download={APK_FILENAME}>
                   Android app (.apk)
                 </a>
               </li>

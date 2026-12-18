@@ -1,5 +1,5 @@
 import { RevealImage } from '../ui/RevealImage';
-import { APK_URL } from '../lib/download';
+import { APK_FILENAME, APK_URL, LEGACY_APK_URL } from '../lib/download';
 import { useSeo } from '../lib/seo';
 import { Icon, type IconName } from '../ui/icons';
 
@@ -137,13 +137,15 @@ export default function Landing() {
             <div className="hero__cta">
               <a
                 href={APK_URL}
-                download="pairzee.apk"
+                download={APK_FILENAME}
                 className="btn btn--primary btn--lg"
               >
                 <Icon name="download" />
-                Download Android app (.apk)
+                Download Android 1.0.12 (.apk)
               </a>
             </div>
+            <p className="hero__note">Fresh install. It installs alongside 1.0.10, not over it.</p>
+            <p className="hero__note"><a href={LEGACY_APK_URL} download="pairzee.apk">Download the original 1.0.10 APK</a></p>
             <p className="hero__note">Android only. Free to join in the app. Ages 18+.</p>
           </div>
         </div>
@@ -223,9 +225,9 @@ export default function Landing() {
             <h2 id="cta-title">Your pair is out there.</h2>
             <p>Download Pairzee for Android to create your profile and meet someone ready to pair.</p>
             <div className="cta__actions">
-              <a href={APK_URL} download="pairzee.apk" className="btn btn--primary btn--lg">
+              <a href={APK_URL} download={APK_FILENAME} className="btn btn--primary btn--lg">
                 <Icon name="download" />
-                Get the Android app
+                Download Android 1.0.12 (.apk)
               </a>
             </div>
           </div>
