@@ -1156,6 +1156,8 @@ function syncPlayer(playing,position) {
           _miniDragging = _miniDropReady = false;
           _miniDragOrigin = _miniDragAnchor = null;
           if (dismiss) {
+            _locallyPausedVideo = _video;
+            _localPausePosition = _now;
             _miniShown = _miniControls = false;
             _dismissed = true;
             _miniOffset = null;
