@@ -61,9 +61,17 @@ void main() {
     Future<void> openAndReorder() async {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      final row = tester.widget<ReorderableListView>(find.byKey(const ValueKey('Actions')));
-      row.onReorder(2, 0);
+      final moving = find.byKey(const ValueKey('drag-chat'));
+      final first = find.byKey(const ValueKey('drag-voice'));
+      await tester.ensureVisible(moving);
       await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(tester.getCenter(moving));
+      await tester.pump();
+      await gesture.moveTo(tester.getCenter(first) - const Offset(28, 0));
+      await tester.pump(const Duration(milliseconds: 240));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(moving).dx, lessThan(tester.getCenter(first).dx));
     }
     await openAndReorder();
     expect(preferences.current.light.actions.first, PairPill.voice);
