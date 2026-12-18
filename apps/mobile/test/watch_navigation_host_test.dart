@@ -232,7 +232,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.state(player), same(original));
       expect(find.text('Call in progress'), findsOneWidget);
-      expect(tester.widget<IconButton>(find.byTooltip('Full screen')).onPressed, isNull);
+      expect(tester.widget<IconButton>(find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Full screen')).onPressed, isNull);
       nativePip.value = true;
       await tester.pumpAndSettle();
       expect(player, findsNothing);
