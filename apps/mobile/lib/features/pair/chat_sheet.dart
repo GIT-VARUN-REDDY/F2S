@@ -9,6 +9,7 @@ import '../../core/activity_retention.dart';
 import '../../core/app_state.dart';
 import '../../core/media_decode.dart';
 import '../../core/models.dart';
+import '../../theme/appearance_colors.dart';
 import '../../theme/pairzee_theme.dart';
 import 'chat_message_row.dart';
 import 'chat_typing_indicator.dart';
@@ -26,6 +27,57 @@ class ChatSheet extends StatefulWidget {
   State<ChatSheet> createState() => _ChatSheetState();
 }
 
+/// Resolves the same saved colors for live chat and its settings preview.
+class ChatBubbleAppearance {
+  const ChatBubbleAppearance._({
+    required this.fill,
+    required this.gradient,
+    required this.text,
+    required this.metaText,
+    required this.customFill,
+  });
+
+  final Color? fill;
+  final LinearGradient? gradient;
+  final Color text;
+  final Color metaText;
+  final bool customFill;
+
+  factory ChatBubbleAppearance.resolve(
+    BuildContext context, {
+    required bool mine,
+  }) {
+    final colors = PairzeeColors.of(context);
+    final palette = Theme.of(context).extension<AppearancePalette>();
+    final override = mine ? palette?.sentBubble : palette?.receivedBubble;
+    final requestedText = mine ? palette?.sentText : palette?.receivedText;
+    final defaultText = mine ? colors.onAccent : colors.ink;
+    final fill = override ??
+        (mine ? null : colors.isDark ? const Color(0xFF372441) : const Color(0xFFF6E1EF));
+    final text = requestedText ??
+        (override == null ? defaultText : _readableText(defaultText, override));
+    return ChatBubbleAppearance._(
+      fill: fill,
+      gradient: mine && override == null ? colors.brandGrad : null,
+      text: text,
+      metaText: requestedText != null || override != null
+          ? text
+          : mine ? colors.onAccent : colors.ink2,
+      customFill: override != null,
+    );
+  }
+
+  static Color _readableText(Color preferred, Color fill) {
+    final luminance = fill.computeLuminance();
+    final preferredLuminance = preferred.computeLuminance();
+    final contrast = preferredLuminance > luminance
+        ? (preferredLuminance + .05) / (luminance + .05)
+        : (luminance + .05) / (preferredLuminance + .05);
+    if (contrast >= 4.5) return preferred;
+    return luminance > .179 ? Colors.black : Colors.white;
+  }
+}
+
 /// Readable on the chat sheet's solid glass surface in either theme.
 class ChatMessageBubble extends StatelessWidget {
   const ChatMessageBubble({
@@ -40,30 +92,35 @@ class ChatMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PairzeeColors.of(context);
+    final appearance = ChatBubbleAppearance.resolve(context, mine: mine);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: CustomPaint(
-        foregroundPainter: colors.isDark ? null : const _BubbleBevel(),
-        child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.sizeOf(context).width * 0.72,
-      ),
-      decoration: BoxDecoration(
-        gradient: mine ? colors.brandGrad : null,
-        color: mine
+        foregroundPainter: colors.isDark || appearance.customFill
             ? null
-            : colors.isDark
-                ? const Color(0xFF372441)
-                : const Color(0xFFF6E1EF),
-        border: mine ? null : Border.all(color: colors.edgeStrong),
-        borderRadius: BorderRadiusDirectional.only(
-          topStart: const Radius.circular(19), topEnd: const Radius.circular(19),
-          bottomStart: Radius.circular(mine ? 19 : 7),
-          bottomEnd: Radius.circular(mine ? 7 : 19),
-        ),
-      ),
-      child: child,
+            : const _BubbleBevel(),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.72,
+          ),
+          decoration: BoxDecoration(
+            gradient: appearance.gradient,
+            color: appearance.fill,
+            border: mine || appearance.customFill
+                ? null
+                : Border.all(color: colors.edgeStrong),
+            borderRadius: BorderRadiusDirectional.only(
+              topStart: const Radius.circular(19),
+              topEnd: const Radius.circular(19),
+              bottomStart: Radius.circular(mine ? 19 : 7),
+              bottomEnd: Radius.circular(mine ? 7 : 19),
+            ),
+          ),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: appearance.text),
+            child: child,
+          ),
         ),
       ),
     );
@@ -116,7 +173,8 @@ class ChatQuotePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PairzeeColors.of(context);
-    final color = mine ? colors.onAccent : colors.ink;
+    final appearance = ChatBubbleAppearance.resolve(context, mine: mine);
+    final color = appearance.text;
     final message = original;
     final action = message == null ? null : onJump;
     final radius = BorderRadius.circular(10);
@@ -126,7 +184,9 @@ class ChatQuotePreview extends StatelessWidget {
         button: action != null,
         hint: action == null ? null : 'Jump to original message',
         child: Material(
-          color: mine ? const Color(0x18000000) : colors.glass,
+          color: appearance.customFill
+              ? Colors.transparent
+              : mine ? const Color(0x18000000) : colors.glass,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -991,6 +1051,10 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                           final original = replyId == null || replyId == m.id
                               ? null
                               : messagesById[replyId];
+                          final appearance = ChatBubbleAppearance.resolve(
+                            context,
+                            mine: mine,
+                          );
                           final bubble = Align(
                             key: _messageAnchors.putIfAbsent(m.id, GlobalKey.new),
                             alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
@@ -1025,7 +1089,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                                           IconButton(
                                             padding: EdgeInsets.zero,
                                             constraints: const BoxConstraints(),
-                                            icon: Icon(_playingId == m.id ? Icons.stop_rounded : Icons.play_arrow_rounded, color: mine ? c.onAccent : c.ink),
+                                            icon: Icon(_playingId == m.id ? Icons.stop_rounded : Icons.play_arrow_rounded, color: appearance.text),
                                             onPressed: () async {
                                               if (_playingId == m.id) {
                                                 await _player.stop();
@@ -1037,7 +1101,7 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                                             },
                                           ),
                                           const SizedBox(width: 8),
-                                          Text('Voice note', style: TextStyle(color: mine ? c.onAccent : c.ink, fontWeight: FontWeight.w600)),
+                                          Text('Voice note', style: TextStyle(color: appearance.text, fontWeight: FontWeight.w600)),
                                         ],
                                       )
                                     else
@@ -1047,18 +1111,18 @@ class _ChatSheetState extends State<ChatSheet> with WidgetsBindingObserver {
                                                 ? 'Game invite no longer available'
                                                 : 'Game invite (${pairzeeGameMeta(m.game?['type'])!.label})')
                                             : m.text,
-                                        style: TextStyle(color: mine ? c.onAccent : c.ink, fontWeight: mine ? FontWeight.w600 : FontWeight.w400),
+                                        style: TextStyle(color: appearance.text, fontWeight: mine ? FontWeight.w600 : FontWeight.w400),
                                       ),
                                     ChatMessageMeta(
                                       createdAt: m.createdAt,
                                       mine: mine && m.kind != 'game_invite',
                                       seen: mine && widget.appState.isChatMessageSeen(m),
-                                      color: mine ? c.onAccent : c.ink2,
+                                      color: appearance.metaText,
                                     ),
                                     if (m.reactions.isNotEmpty)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 4),
-                                        child: Text(m.reactions.values.join(' '), style: const TextStyle(fontSize: 13)),
+                                        child: Text(m.reactions.values.join(' '), style: TextStyle(fontSize: 13, color: appearance.text)),
                                       ),
                                   ],
                                 ),
