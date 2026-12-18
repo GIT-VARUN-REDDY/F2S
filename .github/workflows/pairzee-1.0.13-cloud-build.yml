@@ -20,11 +20,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Verify the release source
         run: |
-          test "$(git rev-parse HEAD^)" = 5f3ec39db6ac90705d5965e6252c7d9519c670c8
-          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/pairzee-1.0.13-cloud-build.yml
+          git merge-base --is-ancestor 5f3ec39db6ac90705d5965e6252c7d9519c670c8 HEAD
+          test "$(git diff --name-only 5f3ec39db6ac90705d5965e6252c7d9519c670c8 HEAD)" = .github/workflows/pairzee-1.0.13-cloud-build.yml
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,17 +55,18 @@ jobs:
                   assert m, k
               return m[1] if m else None
           project, sender, app = (val(k) for k in ('project_id', 'gcm_defaultSenderId', 'google_app_id'))
-          web = val('default_web_client_id')
+          web = val('default_web_client_id', False)
           assert project == 'pairzee-f2s-app' and sender == '851104198656' and app.startswith('1:' + sender + ':android:')
-          assert web.endswith('.apps.googleusercontent.com')
+          assert web is None or web.endswith('.apps.googleusercontent.com')
           info = {'project_number': sender, 'project_id': project}
           for key, resource in [('storage_bucket', 'google_storage_bucket'), ('firebase_url', 'firebase_database_url')]:
               value = val(resource, False)
               if value:
                   info[key] = value
           client = {'client_info': {'mobilesdk_app_id': app, 'android_client_info': {'package_name': 'app.pairzee.pairzee.next'}},
-                    'oauth_client': [{'client_id': web, 'client_type': 3}],
                     'api_key': [{'current_key': val('google_api_key')}]}
+          if web:
+              client['oauth_client'] = [{'client_id': web, 'client_type': 3}]
           path = pathlib.Path('android/app/google-services.json')
           assert not path.exists()
           path.write_text(json.dumps({'project_info': info, 'client': [client], 'configuration_version': '1'}))
@@ -99,11 +100,11 @@ jobs:
           apk="${artifacts[0]}"
           "$sdk/aapt2" dump badging "$apk" | tee "$RUNNER_TEMP/badging"
           grep -Eq "^package: name='app.pairzee.pairzee.next' versionCode='23' versionName='1\.0\.13'" "$RUNNER_TEMP/badging"
-          ! grep -q 'application-debuggable' "$RUNNER_TEMP/badging"
-          ! "$sdk/apksigner" verify "$apk"
-          "$sdk/zipalign" -c -P 16 4 "$apk"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          if "$sdk/apksigner" verify "$apk"; then exit 1; fi
           mkdir -p cloud-output
-          cp "$apk" cloud-output/Pairzee-1.0.13-UNSIGNED.apk
+          "$sdk/zipalign" -P 16 4 "$apk" cloud-output/Pairzee-1.0.13-UNSIGNED.apk
+          "$sdk/zipalign" -c -P 16 4 cloud-output/Pairzee-1.0.13-UNSIGNED.apk
           python3 - <<'PY'
           import os, zipfile
           with zipfile.ZipFile('cloud-output/Pairzee-1.0.13-UNSIGNED.apk') as apk:
@@ -112,7 +113,7 @@ jobs:
                   assert b'https://pairzee-api.onrender.com' in data, arch
                   assert os.environ['PAIRZEE_NEXT_CERT_SHA256'].encode() in data, arch
           PY
-          git rev-parse HEAD^ > cloud-output/SOURCE_COMMIT
+          git rev-parse 5f3ec39db6ac90705d5965e6252c7d9519c670c8 > cloud-output/SOURCE_COMMIT
           (cd cloud-output; sha256sum Pairzee-1.0.13-UNSIGNED.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
