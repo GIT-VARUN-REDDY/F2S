@@ -65,10 +65,14 @@ void main() {
       final first = find.byKey(const ValueKey('drag-voice'));
       await tester.ensureVisible(moving);
       await tester.pumpAndSettle();
-      final gesture = await tester.startGesture(tester.getCenter(moving));
+      final start = tester.getCenter(moving);
+      final end = tester.getCenter(first) - const Offset(30, 0);
+      final gesture = await tester.startGesture(start);
       await tester.pump();
-      await gesture.moveTo(tester.getCenter(first) - const Offset(28, 0));
-      await tester.pump(const Duration(milliseconds: 240));
+      for (var step = 1; step <= 12; step++) {
+        await gesture.moveTo(Offset.lerp(start, end, step / 12)!);
+        await tester.pump(const Duration(milliseconds: 45));
+      }
       await gesture.up();
       await tester.pumpAndSettle();
       expect(tester.getCenter(moving).dx, lessThan(tester.getCenter(first).dx));
