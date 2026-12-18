@@ -14,7 +14,7 @@ class AppConfig {
     defaultValue: '',
   );
 
-  /// The legacy public update feed serves a different Android package.
+  /// Selects the fresh-install update channel instead of the legacy channel.
   static const bool separateInstall =
       bool.fromEnvironment('PAIRZEE_SEPARATE_INSTALL');
 

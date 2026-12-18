@@ -70,7 +70,7 @@ val verifyPairzeeReleaseSigning = tasks.register("verifyPairzeeReleaseSigning") 
                 "The Dart signing fingerprint must match the release certificate."
             }
             check(defines.filter { it.startsWith("PAIRZEE_SEPARATE_INSTALL=") } == listOf("PAIRZEE_SEPARATE_INSTALL=true")) {
-                "Disable the legacy update feed for the separate install."
+                "Route the separate install to its own update feed."
             }
         }
         if (!hasReleaseKey || store == null || !store.isFile) {

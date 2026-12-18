@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../theme/pairzee_theme.dart';
 import 'config.dart';
 import 'background_update_coordinator.dart';
 
@@ -35,7 +34,9 @@ class UpdateService {
   static const _dismissKey = 'pairzee.dismissed_update_version';
   static const _releaseApi =
       'https://api.github.com/repos/GIT-VARUN-REDDY/pairzee-app/releases/latest';
-  static final _downloads = BackgroundUpdateCoordinator(
+  static const _nextReleaseApi =
+      'https://api.github.com/repos/GIT-VARUN-REDDY/pairzee-app/releases?per_page=30';
+  static final _nextTag = RegExp(r'^v(\d+\.\d+\.\d+)-fresh-install = BackgroundUpdateCoordinator(
     begin: (version, url) async =>
         await _channel.invokeMapMethod<String, dynamic>(
             'startUpdateDownload', {'version': version, 'url': url}) ??
@@ -138,21 +139,46 @@ class UpdateService {
     return _installedPrerelease.hasMatch(installedVersion.trim());
   }
 
-  static Future<Map<String, dynamic>> _loadRelease() async {
-    final dio = Dio(BaseOptions(
+  static Dio _releaseClient() => Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 7),
       receiveTimeout: const Duration(seconds: 8),
       headers: {'Accept': 'application/vnd.github+json'},
     ));
-    final res = await dio.get<Map<String, dynamic>>(_releaseApi);
+  static Future<Map<String, dynamic>> _loadRelease() async {
+    final res = await _releaseClient().get<Map<String, dynamic>>(_releaseApi);
     if (res.data == null) throw const FormatException('Empty release response');
     return res.data!;
   }
 
-  static String? _verifiedAsset(Object? assets, String tag) {
+  static Future<List<dynamic>> _loadNextReleases() async {
+    final res = await _releaseClient().get<List<dynamic>>(_nextReleaseApi);
+    if (res.data == null) throw const FormatException('Empty release list');
+    return res.data!;
+  }
+
+  static Map<String, dynamic>? _latestNextRelease(List<dynamic> releases) {
+    Map<String, dynamic>? best;
+    String? bestVersion;
+    for (final release in releases.whereType<Map<String, dynamic>>()) {
+      final tag = release['tag_name'];
+      final version = tag is String ? _nextTag.firstMatch(tag)?.group(1) : null;
+      if (version == null ||
+          release['draft'] != false ||
+          release['prerelease'] != false) {
+        continue;
+      }
+      if (bestVersion == null || isNewerVersion(version, bestVersion)) {
+        bestVersion = version;
+        best = release;
+      }
+    }
+    return best;
+  }
+
+  static String? _verifiedAsset(Object? assets, String tag, String filename) {
     if (assets is! List) return null;
     for (final asset in assets.whereType<Map>()) {
-      if (asset['name'] != 'pairzee.apk' ||
+      if (asset['name'] != filename ||
           asset['state'] != 'uploaded' ||
           asset['size'] is! int ||
           (asset['size'] as int) <= 0) {
@@ -176,7 +202,7 @@ class UpdateService {
           path[2] == 'releases' &&
           path[3] == 'download' &&
           path[4] == tag &&
-          path[5] == 'pairzee.apk') {
+          path[5] == filename) {
         return uri.toString();
       }
     }
@@ -186,12 +212,23 @@ class UpdateService {
   static Future<UpdateCheckResult> checkForUpdate({
     bool ignoreDismissed = false,
     Future<Map<String, dynamic>> Function()? loadRelease,
+    Future<List<dynamic>> Function()? loadNextReleases,
+    bool separateInstall = AppConfig.separateInstall,
     Future<String> Function()? loadInstalledVersion,
     Future<String?> Function()? loadDismissedVersion,
   }) async {
     Map<String, dynamic> data;
     try {
-      data = await (loadRelease ?? _loadRelease)();
+      if (separateInstall) {
+        final candidate =
+            _latestNextRelease(await (loadNextReleases ?? _loadNextReleases)());
+        if (candidate == null) {
+          return const UpdateCheckResult(UpdateCheckStatus.upToDate);
+        }
+        data = candidate;
+      } else {
+        data = await (loadRelease ?? _loadRelease)();
+      }
     } catch (_) {
       return const UpdateCheckResult(UpdateCheckStatus.unavailable,
           message:
@@ -199,8 +236,10 @@ class UpdateService {
     }
 
     final rawTag = data['tag_name'];
+    final nextVersion =
+        separateInstall && rawTag is String ? _nextTag.firstMatch(rawTag)?.group(1) : null;
     if (rawTag is! String ||
-        _parseSemver(rawTag) == null ||
+        (separateInstall ? nextVersion == null : _parseSemver(rawTag) == null) ||
         data['draft'] != false ||
         data['prerelease'] != false) {
       return const UpdateCheckResult(UpdateCheckStatus.unavailable,
@@ -208,7 +247,10 @@ class UpdateService {
               'Couldn’t read the latest Pairzee release. Try again later.');
     }
     final tag = rawTag.trim();
-    final url = _verifiedAsset(data['assets'], tag);
+    final filename = nextVersion == null
+        ? 'pairzee.apk'
+        : 'pairzee-$nextVersion-fresh-install.apk';
+    final url = _verifiedAsset(data['assets'], tag, filename);
     if (url == null) {
       return const UpdateCheckResult(UpdateCheckStatus.unavailable,
           message:
@@ -226,11 +268,11 @@ class UpdateService {
           message:
               'Couldn’t read your installed version. Try reopening Pairzee.');
     }
-    if (!isNewerVersion(tag, current)) {
+    if (!isNewerVersion(nextVersion ?? tag, current)) {
       return const UpdateCheckResult(UpdateCheckStatus.upToDate);
     }
 
-    final version = tag.replaceFirst(RegExp(r'^[vV]'), '');
+    final version = nextVersion ?? tag.replaceFirst(RegExp(r'^[vV]'), '');
     if (!ignoreDismissed) {
       try {
         final dismissed = loadDismissedVersion != null
@@ -255,14 +297,6 @@ class UpdateService {
 
   static Future<void> checkAndPrompt(BuildContext context,
       {bool manual = false}) async {
-    if (AppConfig.separateInstall) {
-      if (manual) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Automatic updates aren’t available for this install yet.'),
-        ));
-      }
-      return;
-    }
     if (!kReleaseMode) {
       if (manual) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -297,12 +331,13 @@ class UpdateService {
   }) async {
     final downloads = coordinator ?? _downloads;
     downloads.monitor();
-    await showModalBottomSheet<void>(
+    await showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      isDismissible: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _UpdateSheet(info: info, downloads: downloads),
+      useSafeArea: false,
+      barrierDismissible: false,
+      builder: (_) => Dialog.fullscreen(
+        child: _UpdateSheet(info: info, downloads: downloads),
+      ),
     );
   }
 }
@@ -349,121 +384,99 @@ class _UpdateSheetState extends State<_UpdateSheet> {
     final needsPermission = current && downloads.needsPermission;
     final progress = current ? downloads.progress : null;
     final error = downloads.error;
-    final c = PairzeeColors.of(context);
-    return LiquidGlassCard(
-      solid: true,
-      radius: 28,
-      margin: const EdgeInsets.all(12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                    shape: BoxShape.circle, gradient: c.brandGrad),
-                child: const Icon(Icons.system_update_rounded,
-                    color: Colors.white, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Update available',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    Text('Pairzee v${widget.info.version}',
-                        style: TextStyle(
-                            color: c.ember,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(widget.info.notes,
-              maxLines: 5,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: c.ink2, height: 1.45)),
-          if (needsPermission) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                  color: c.ember.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14)),
-              child: Text(
-                'Allow installs from Pairzee in Android Settings, then return to finish installing.',
-                style: TextStyle(
-                    color: c.ink, fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-          if (error != null) ...[
-            const SizedBox(height: 10),
-            Text(error,
-                style: TextStyle(
-                    color: c.danger,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600)),
-          ],
-          const SizedBox(height: 16),
-          if (downloading) ...[
-            Row(
-              children: [
-                const PairzeeDotLoader(compact: false),
-                const SizedBox(width: 12),
-                Expanded(
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final paper = dark ? Colors.black : Colors.white;
+    final ink = dark ? Colors.white : Colors.black;
+    final muted = dark ? const Color(0xFFBBBBBB) : const Color(0xFF505050);
+    final rail = dark ? const Color(0xFF2D2D2D) : const Color(0xFFE4E4E4);
+    final tt = Theme.of(context).textTheme;
+    return ColoredBox(
+      key: const ValueKey('update-page-background'),
+      color: paper,
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, viewport) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: (viewport.maxHeight - 48).clamp(0.0, double.infinity).toDouble()),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Icon(Icons.system_update_outlined, size: 38, color: ink),
+                      ),
+                      const SizedBox(height: 24),
+                      Text('PAIRZEE  /  VERSION ${widget.info.version}',
+                          style: tt.labelMedium?.copyWith(
+                              color: muted, fontWeight: FontWeight.w700, letterSpacing: 1.3)),
+                      const SizedBox(height: 8),
                       Text(
-                          progress == null
-                              ? 'Downloading update…'
-                              : 'Downloading update… ${(progress * 100).round()}%',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 13)),
-                      const SizedBox(height: 4),
+                        downloading ? 'Downloading update…'
+                            : ready ? 'Ready to install' : 'Update available',
+                        style: tt.headlineLarge?.copyWith(
+                            color: ink, fontWeight: FontWeight.w800, height: 1.08),
+                      ),
+                      const SizedBox(height: 12),
                       Text(
-                          'You can leave this screen. The download keeps going.',
-                          style: Theme.of(context).textTheme.bodySmall),
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 7,
-                          color: c.ember,
-                          backgroundColor: c.glass2,
+                        downloading
+                            ? 'You can leave this screen. The download keeps going.'
+                            : ready
+                                ? 'Confirm the update in Android’s installer.'
+                                : widget.info.notes,
+                        style: tt.bodyLarge?.copyWith(color: muted, height: 1.45),
+                      ),
+                      if (needsPermission) ...[
+                        const SizedBox(height: 12),
+                        Text('Allow installs from Pairzee in Android Settings, then return to finish installing.',
+                            style: tt.bodyMedium?.copyWith(color: ink)),
+                      ],
+                      if (error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(error, style: tt.bodyMedium?.copyWith(
+                            color: ink, fontWeight: FontWeight.w700)),
+                      ],
+                      const SizedBox(height: 26),
+                      if (downloading) ...[
+                        LinearProgressIndicator(value: progress, minHeight: 5,
+                            borderRadius: BorderRadius.circular(8),
+                            color: ink, backgroundColor: rail),
+                        if (progress != null) ...[
+                          const SizedBox(height: 8),
+                          Text('${(progress * 100).round()}%',
+                              style: tt.labelLarge?.copyWith(color: muted)),
+                        ],
+                      ] else
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                              backgroundColor: ink, foregroundColor: paper,
+                              minimumSize: const Size(48, 52)),
+                          onPressed: _startUpdate,
+                          icon: Icon(ready ? Icons.install_mobile_outlined : Icons.download_rounded),
+                          label: Text(needsPermission
+                              ? 'Open Android settings'
+                              : ready ? 'Install update' : 'Update now'),
                         ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        style: TextButton.styleFrom(foregroundColor: muted,
+                            minimumSize: const Size(48, 48)),
+                        onPressed: downloading || ready
+                            ? () => Navigator.pop(context)
+                            : _dismissForVersion,
+                        child: Text(downloading ? 'Continue in background' : ready ? 'Close' : 'Later'),
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ] else ...[
-            PairzeeGradientButton(
-              label: needsPermission
-                  ? 'Open Android settings'
-                  : ready
-                      ? 'Install update'
-                      : 'Update now',
-              icon: Icons.download_rounded,
-              onPressed: _startUpdate,
-            ),
-            const SizedBox(height: 6),
-            TextButton(
-                onPressed:
-                    ready ? () => Navigator.pop(context) : _dismissForVersion,
-                child: Text(ready ? 'Close' : 'Later')),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }

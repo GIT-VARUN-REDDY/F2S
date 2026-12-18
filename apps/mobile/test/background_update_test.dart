@@ -34,6 +34,37 @@ void _foreground(WidgetTester tester) {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('update fills a small screen in ${brightness.name}', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 540));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final coordinator = BackgroundUpdateCoordinator(
+        begin: (_, __) async => {'state': 'running', 'version': _candidate.version},
+        read: () async => {'state': 'idle'},
+        launch: (_) async => 'notReady',
+        openPermissionSettings: () async {},
+      );
+      addTearDown(coordinator.dispose);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildPairzeeTheme(brightness),
+        home: Scaffold(body: Builder(builder: (context) => TextButton(
+          onPressed: () => unawaited(UpdateService.showUpdateSheet(
+            context, _candidate, coordinator: coordinator,
+          )),
+          child: const Text('Show update'),
+        ))),
+      ));
+      await tester.tap(find.text('Show update'));
+      await tester.pumpAndSettle();
+      final finder = find.byKey(const ValueKey('update-page-background'));
+      expect(tester.widget<ColoredBox>(finder).color,
+          brightness == Brightness.light ? Colors.white : Colors.black);
+      expect(tester.getSize(finder), const Size(320, 540));
+      expect(find.text('Update now'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('tapping away does not cancel the download or installer',
       (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -83,10 +114,10 @@ void main() {
     expect(starts, 1);
     expect(find.text('You can leave this screen. The download keeps going.'),
         findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
+    await tester.tap(find.text('Continue in background'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('Update available'), findsNothing);
+    expect(find.byKey(const ValueKey('update-page-background')), findsNothing);
     job = 'ready';
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();

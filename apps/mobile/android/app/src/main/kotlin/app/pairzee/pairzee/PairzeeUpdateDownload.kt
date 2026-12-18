@@ -14,7 +14,7 @@ internal class PairzeeUpdateDownload(context: Context) {
     private val prefs = app.getSharedPreferences("pairzee_update_download", Context.MODE_PRIVATE)
 
     fun start(version: String, url: String): Map<String, Any> {
-        require(validSource(version, url)) { "This is not an official Pairzee update." }
+        require(validSource(version, url, app.packageName)) { "This is not an official Pairzee update." }
         val current = snapshot()
         if (current["version"] == version && current["state"] in setOf("running", "ready", "offered")) {
             return current
@@ -115,7 +115,7 @@ internal class PairzeeUpdateDownload(context: Context) {
     companion object {
         private const val RELATIVE_PATH = "pairzee-updates/pairzee-update.apk"
 
-        internal fun validSource(version: String, source: String): Boolean {
+        internal fun validSource(version: String, source: String, packageName: String): Boolean {
             if (!Regex("""\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?""").matches(version)) return false
             val uri = try { URI(source) } catch (_: Exception) { return false }
             if (uri.scheme != "https" || uri.host != "github.com" || uri.port != -1 ||
@@ -123,8 +123,16 @@ internal class PairzeeUpdateDownload(context: Context) {
             val path = uri.rawPath.split('/')
             return path.size == 7 && path[1].equals("GIT-VARUN-REDDY", ignoreCase = true) &&
                 path[2] == "pairzee-app" && path[3] == "releases" && path[4] == "download" &&
-                (path[5] == "v$version" || path[5] == "V$version" || path[5] == version) &&
-                path[6] == "pairzee.apk"
+                when (packageName) {
+                    "app.pairzee.pairzee" ->
+                        (path[5] == "v$version" || path[5] == "V$version" || path[5] == version) &&
+                            path[6] == "pairzee.apk"
+                    "app.pairzee.pairzee.next" ->
+                        Regex("""\d+\.\d+\.\d+""").matches(version) &&
+                            path[5] == "v$version-fresh-install" &&
+                            path[6] == "pairzee-$version-fresh-install.apk"
+                    else -> false
+                }
         }
     }
 }

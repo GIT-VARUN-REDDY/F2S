@@ -104,4 +104,66 @@ void main() {
     expect(manual.status, UpdateCheckStatus.updateAvailable);
     expect(manual.update?.version, '1.2.0');
   });
+
+  group('fresh-install update channel', () {
+    Map<String, dynamic> next(String version, {
+      String? filename,
+      String? url,
+      bool draft = false,
+      bool prerelease = false,
+    }) {
+      final tag = 'v$version-fresh-install';
+      final name = filename ?? 'pairzee-$version-fresh-install.apk';
+      return {
+        'tag_name': tag,
+        'draft': draft,
+        'prerelease': prerelease,
+        'assets': [
+          {
+            'name': name,
+            'state': 'uploaded',
+            'size': 1024,
+            'browser_download_url': url ??
+                'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/$tag/$name',
+          },
+        ],
+      };
+    }
+
+    Future<UpdateCheckResult> check(List<Map<String, dynamic>> releases,
+        {String installed = '1.0.13'}) {
+      return UpdateService.checkForUpdate(
+        separateInstall: true,
+        loadRelease: () async => fail('Never check legacy Latest'),
+        loadNextReleases: () async => releases,
+        loadInstalledVersion: () async => installed,
+        loadDismissedVersion: () async => null,
+      );
+    }
+
+    test('picks the highest valid fresh-install version, not the first release', () async {
+      final result = await check([
+        next('1.0.14'),
+        next('1.1.0', prerelease: true),
+        next('2.0.0', draft: true),
+        {'tag_name': 'v9.0.0', 'draft': false, 'prerelease': false},
+        next('1.0.15'),
+      ]);
+      expect(result.status, UpdateCheckStatus.updateAvailable);
+      expect(result.update?.version, '1.0.15');
+      expect(result.update?.downloadUrl, endsWith('/v1.0.15-fresh-install/pairzee-1.0.15-fresh-install.apk'));
+    });
+
+    test('never offers the installed or older fresh-install version', () async {
+      expect((await check([next('1.0.12'), next('1.0.13')])).status,
+          UpdateCheckStatus.upToDate);
+    });
+
+    test('rejects a legacy APK name and an off-site download link', () async {
+      expect((await check([next('1.0.14', filename: 'pairzee.apk')])).status,
+          UpdateCheckStatus.unavailable);
+      expect((await check([next('1.0.14', url: 'https://example.org/pairzee-1.0.14-fresh-install.apk')])).status,
+          UpdateCheckStatus.unavailable);
+    });
+  });
 }
