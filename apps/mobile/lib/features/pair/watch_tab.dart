@@ -1298,12 +1298,17 @@ function syncPlayer(playing,position) {
             final colors = PairzeeColors.of(context);
             return Stack(children: [
               Positioned(
+                key: const ValueKey('watch-overlay-anchor'),
                 left: 0, top: 0,
                 child: CompositedTransformTarget(link: _floatingLink, child: const SizedBox.shrink()),
               ),
               if (visible && floatingFull)
-                const Positioned.fill(child: ColoredBox(color: Colors.black)),
+                const Positioned.fill(
+                  key: ValueKey('watch-fullscreen-scrim'),
+                  child: ColoredBox(color: Colors.black),
+                ),
               Positioned.fill(
+                key: const ValueKey('watch-single-player-surface'),
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: CompositedTransformFollower(
@@ -1351,6 +1356,7 @@ function syncPlayer(playing,position) {
               ),
               if (visible && mini && _miniDragging)
                 Positioned(
+                  key: const ValueKey('watch-dismiss-placement'),
                   left: dropCenter.dx - 28, top: dropCenter.dy - 26,
                   child: IgnorePointer(
                     child: AnimatedContainer(
