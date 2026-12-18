@@ -43,7 +43,7 @@ class ChatMessageBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: CustomPaint(
-        foregroundPainter: _BubbleBevel(dark: colors.isDark, mine: mine),
+        foregroundPainter: colors.isDark ? null : const _BubbleBevel(),
         child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
       constraints: BoxConstraints(
@@ -70,10 +70,7 @@ class ChatMessageBubble extends StatelessWidget {
   }
 }
 class _BubbleBevel extends CustomPainter {
-  const _BubbleBevel({required this.dark, required this.mine});
-
-  final bool dark;
-  final bool mine;
+  const _BubbleBevel();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -86,14 +83,13 @@ class _BubbleBevel extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.35
       ..shader = LinearGradient(colors: [
-        Colors.white.withValues(alpha: dark && !mine ? .26 : .61),
+        Colors.white.withValues(alpha: .61),
         Colors.transparent,
       ]).createShader(Offset.zero & size));
   }
 
   @override
-  bool shouldRepaint(covariant _BubbleBevel old) =>
-      old.dark != dark || old.mine != mine;
+  bool shouldRepaint(covariant _BubbleBevel old) => false;
 }
 
 

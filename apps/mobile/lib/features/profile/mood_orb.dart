@@ -248,7 +248,7 @@ class _MoodOrbState extends State<MoodOrb> with SingleTickerProviderStateMixin {
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
-                            theme.base.withValues(alpha: 0.32),
+                            theme.base.withValues(alpha: c.isDark ? 0 : 0.32),
                             theme.base.withValues(alpha: 0.0),
                           ],
                         ),

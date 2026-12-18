@@ -92,7 +92,8 @@ class _LiquidSplash extends InteractiveInkFeature {
         (.035 + .68 * Curves.easeOutCubic.transform(_flow.value));
     final alpha = math.sin(math.pi * _flow.value);
     final crest = Color.alphaBlend(
-      Colors.white.withValues(alpha: .45),
+      (dark ? const Color(0xFF9366B6) : Colors.white)
+          .withValues(alpha: .45),
       color.withValues(alpha: 1),
     );
     final center = Offset.lerp(
@@ -109,10 +110,10 @@ class _LiquidSplash extends InteractiveInkFeature {
       paint: Paint()
         ..shader = RadialGradient(
           colors: [
-            dark ? Colors.transparent : color.withAlpha(0),
+            color.withAlpha(0),
             color.withValues(alpha: .13 * alpha),
-            crest.withValues(alpha: .27 * alpha),
-            dark ? Colors.transparent : crest.withAlpha(0),
+            crest.withValues(alpha: (dark ? .17 : .27) * alpha),
+            crest.withAlpha(0),
           ],
           stops: const [.34, .65, .91, 1],
         ).createShader(Rect.fromCircle(center: center, radius: radius)),
@@ -220,11 +221,14 @@ class _GlassWave extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            dark ? Colors.transparent : const Color(0x00E8CBFF),
-            const Color(0xFFE8CBFF).withValues(alpha: .09 * alpha),
-            Colors.white.withValues(alpha: .47 * alpha),
-            const Color(0xFFE8BDFF).withValues(alpha: .15 * alpha),
-            dark ? Colors.transparent : const Color(0x00E8BDFF),
+            dark ? const Color(0x009468B2) : const Color(0x00E8CBFF),
+            (dark ? const Color(0xFF9468B2) : const Color(0xFFE8CBFF))
+                .withValues(alpha: .09 * alpha),
+            (dark ? const Color(0xFFB487C3) : Colors.white)
+                .withValues(alpha: (dark ? .22 : .47) * alpha),
+            (dark ? const Color(0xFF976AB6) : const Color(0xFFE8BDFF))
+                .withValues(alpha: .15 * alpha),
+            dark ? const Color(0x00976AB6) : const Color(0x00E8BDFF),
           ],
           stops: const [.34, .67, .83, .94, 1],
         ).createShader(Rect.fromCircle(center: focus, radius: radius)),
