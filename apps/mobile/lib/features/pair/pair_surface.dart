@@ -211,45 +211,31 @@ class PairFocalGlass extends StatelessWidget {
           const Color(0xFFB387ED),
         ),
     };
-    final radiusValue = BorderRadius.circular(radius);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radiusValue,
-        boxShadow: [
-          if (c.isDark)
-            BoxShadow(
-              color: bloom.withValues(alpha: 0.27),
-              blurRadius: 18,
-              offset: const Offset(0, 7),
-            ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radiusValue,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _PairLensPainter(
-                        dark: c.isDark,
-                        scene: scene,
-                        navel: navel,
-                        bloom: bloom,
-                      ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _PairLensPainter(
+                      dark: c.isDark,
+                      scene: scene,
+                      navel: navel,
+                      bloom: bloom,
                     ),
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: padding,
-              child: Material(type: MaterialType.transparency, child: child),
-            ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: padding,
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
+        ],
       ),
     );
   }
@@ -294,9 +280,9 @@ class _PairLensPainter extends CustomPainter {
     final pool = Paint()
       ..shader = RadialGradient(
         colors: [
-          navel.withValues(alpha: dark ? 0.34 : 0.36),
-          bloom.withValues(alpha: dark ? 0.15 : 0.17),
-          dark ? Colors.transparent : bloom.withAlpha(0),
+          navel.withValues(alpha: dark ? 0.20 : 0.36),
+          bloom.withValues(alpha: dark ? 0.09 : 0.17),
+          bloom.withAlpha(0),
         ],
         stops: const [0, 0.57, 1],
       ).createShader(
@@ -329,10 +315,10 @@ class _PairLensPainter extends CustomPainter {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withValues(alpha: dark ? .49 : .79),
-              navel.withValues(alpha: .38),
-              Colors.white.withValues(alpha: .08),
-              bloom.withValues(alpha: dark ? .45 : .37),
+              (dark ? navel : Colors.white).withValues(alpha: dark ? .28 : .79),
+              navel.withValues(alpha: dark ? .24 : .38),
+              (dark ? bloom : Colors.white).withValues(alpha: .08),
+              bloom.withValues(alpha: dark ? .25 : .37),
             ],
           ).createShader(refraction),
       );

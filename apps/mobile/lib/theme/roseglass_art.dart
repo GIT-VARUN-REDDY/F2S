@@ -18,7 +18,7 @@ class RoseglassArt extends CustomPainter {
     final scale = focused ? math.min(w, h * 2.8) : math.max(w, h);
     final rose = dark ? const Color(0xFFB43B80) : const Color(0xFFF393BD);
     final violet = dark ? const Color(0xFF674ED7) : const Color(0xFFA58AFF);
-    final pearl = dark ? const Color(0xFFE4A8FF) : const Color(0xFFFFFFFF);
+    final pearl = dark ? const Color(0xFF885BA9) : const Color(0xFFFFFFFF);
 
     void glow(Offset at, double radius, Color color, double alpha) {
       final bounds = Rect.fromCircle(center: at, radius: radius);
@@ -32,9 +32,12 @@ class RoseglassArt extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(rect);
-    glow(Offset(w * .10, h * .26), scale * .64, rose, focused ? .73 : .36);
-    glow(Offset(w * .89, h * .37), scale * .62, violet, focused ? .68 : .29);
-    glow(Offset(w * .42, h * .75), scale * .42, pearl, focused ? .27 : .17);
+    glow(Offset(w * .10, h * .26), scale * .64, rose,
+        dark ? (focused ? .37 : .24) : (focused ? .73 : .36));
+    glow(Offset(w * .89, h * .37), scale * .62, violet,
+        dark ? (focused ? .32 : .20) : (focused ? .68 : .29));
+    glow(Offset(w * .42, h * .75), scale * .42, pearl,
+        dark ? (focused ? .13 : .07) : (focused ? .27 : .17));
 
     final contours = [
       Path()
@@ -70,7 +73,7 @@ class RoseglassArt extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..shader = LinearGradient(colors: [
             dark ? Colors.transparent : pearl.withAlpha(0),
-            pearl.withValues(alpha: focused ? .69 : .33),
+            pearl.withValues(alpha: dark ? (focused ? .30 : .19) : (focused ? .69 : .33)),
             violet.withValues(alpha: focused ? .29 : .16),
             dark ? Colors.transparent : violet.withAlpha(0),
           ]).createShader(rect),
@@ -102,7 +105,12 @@ class RoseglassRim extends CustomPainter {
     final low = Offset(size.width * .91, size.height * 1.12);
     // Raw gradient stops interpolate RGB as well as alpha. A light glint
     // must fade to clear white, not clear black, to avoid a smoky halo.
-    final clearPearl = dark ? Colors.transparent : Colors.white.withAlpha(0);
+    // Dark surfaces get a restrained plum edge, not an opaque-looking white
+    // halo. Keep both ends of each gradient in the same hue.
+    final upperTint = dark ? const Color(0xFF8D5AAC) : Colors.white;
+    final lowerTint = dark ? const Color(0xFF916397) : Colors.white;
+    final upperStrength = dark ? (bright ? .10 : .07) : (bright ? .36 : .27);
+    final lowerStrength = dark ? .065 : .18;
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
     canvas.drawRect(
@@ -112,8 +120,8 @@ class RoseglassRim extends CustomPainter {
           top,
           size.height * .65,
           [
-            Colors.white.withValues(alpha: bright ? .36 : (dark ? .19 : .27)),
-            clearPearl,
+            upperTint.withValues(alpha: upperStrength),
+            upperTint.withAlpha(0),
           ],
           const [0, 1],
         ),
@@ -125,10 +133,8 @@ class RoseglassRim extends CustomPainter {
           low,
           size.height * .55,
           [
-            dark
-                ? const Color(0xFFD7A7FF).withValues(alpha: .19)
-                : Colors.white.withValues(alpha: .18),
-            clearPearl,
+            lowerTint.withValues(alpha: lowerStrength),
+            lowerTint.withAlpha(0),
           ],
           const [0, 1],
         ),

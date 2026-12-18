@@ -94,6 +94,15 @@ void main() {
         final pairMenu = find.byTooltip('Pair safety and options');
         expect(eyebrow, findsOneWidget);
         expect(artwork, findsOneWidget);
+        await tester.runAsync(() async {
+          await precacheImage(
+            const AssetImage('assets/art/pair-two-links.png'),
+            tester.element(artwork),
+          ).timeout(const Duration(seconds: 5));
+        });
+        await tester.pump();
+        final decodedArtwork = find.descendant(of: artwork, matching: find.byType(RawImage));
+        expect(tester.widget<RawImage>(decodedArtwork).image, isNotNull);
         expect(tester.getRect(eyebrow).right, lessThan(tester.getRect(artwork).left));
         expect(tester.getRect(artwork).right, lessThanOrEqualTo(tester.getRect(pairMenu).left));
         expect(tester.widget<Image>(artwork).fit, BoxFit.contain);

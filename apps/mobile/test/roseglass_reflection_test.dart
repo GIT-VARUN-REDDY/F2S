@@ -37,8 +37,8 @@ Future<List<int>> _render(
   }
 }
 
-// Locked to the shipped dark rendering, but compared in the same rasterizer
-// rather than checking in a golden that can vary slightly by platform.
+// Compare against the old dark rim in the same rasterizer rather than using
+// a pixel-perfect golden that can vary by platform.
 void _paintOriginalDark(Canvas canvas, Size size, bool bright) {
   final rect = Offset.zero & size;
   canvas.save();
@@ -87,7 +87,7 @@ void main() {
       expect(brightestDelta, greaterThan(5), reason: 'Retain pale reflections');
     });
 
-    test('Dark glass pixels match the shipped rendering (bright: $bright)',
+    test('Dark glass keeps only a restrained tinted edge (bright: $bright)',
         () async {
       final expected = await _render(
         _darkFill,
@@ -99,7 +99,21 @@ void main() {
         RoseglassRim(radius: _radius, dark: true, bright: bright).paint,
         previewSuffix: bright ? 'dark-after' : null,
       );
-      expect(actual, orderedEquals(expected));
+      int peakLift(List<int> bytes) {
+        var maxLift = 0;
+        for (var index = 0; index < bytes.length; index += 4) {
+          final lift = bytes[index] + bytes[index + 1] + bytes[index + 2] -
+              (0x35 + 0x28 + 0x3D);
+          if (lift > maxLift) maxLift = lift;
+        }
+        return maxLift;
+      }
+
+      final oldLift = peakLift(expected);
+      final newLift = peakLift(actual);
+      expect(newLift, greaterThan(3), reason: 'Keep a small tinted rim');
+      expect(newLift, lessThan(40), reason: 'No bright white halo');
+      expect(newLift, lessThan(oldLift ~/ 2));
     });
   }
 }

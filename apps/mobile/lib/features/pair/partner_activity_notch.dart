@@ -261,11 +261,8 @@ class _Pill extends StatelessWidget {
         liveRegion: true,
         label: '${kind.title}. Live. ${kind.action}',
         child: Material(
-          elevation: colors.isDark ? 4 : 0,
           color:
               colors.isDark ? const Color(0xFF24162B) : const Color(0xFFFFF5FA),
-          shadowColor:
-              colors.isDark ? const Color(0x55311C49) : Colors.transparent,
           shape: shape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(

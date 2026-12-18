@@ -159,7 +159,7 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
   final focusedFieldBorder = c.isDark ? c.cross : const Color(0xFF815488);
 
   return base.copyWith(
-    shadowColor: c.isDark ? base.shadowColor : Colors.transparent,
+    shadowColor: Colors.transparent,
     scaffoldBackgroundColor: c.bg,
     splashFactory: LiquidSplashFactory(dark: c.isDark),
     colorScheme: ColorScheme(
@@ -174,6 +174,7 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
       onError: Colors.white,
       surface: c.bg2,
       onSurface: c.ink,
+      shadow: c.isDark ? Colors.transparent : base.colorScheme.shadow,
     ),
     textTheme: bodyTheme.copyWith(
       displayLarge: displayStyle.copyWith(
@@ -315,8 +316,8 @@ ThemeData buildPairzeeTheme(Brightness brightness) {
     popupMenuTheme: PopupMenuThemeData(
       color: c.glassSolid,
       surfaceTintColor: Colors.transparent,
-      elevation: 16,
-      shadowColor: c.isDark ? const Color(0xC7020110) : Colors.transparent,
+      elevation: c.isDark ? 0 : 16,
+      shadowColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
       ),
@@ -433,7 +434,7 @@ class LiquidGlassCard extends StatelessWidget {
     this.blur = 0,
     this.margin,
     this.onTap,
-    this.showShadow = true,
+    this.showShadow = false,
   });
 
   final Widget child;
@@ -758,10 +759,11 @@ class _PairzeeDotLoaderState extends State<PairzeeDotLoader>
                         shape: BoxShape.circle,
                         color: color,
                         boxShadow: [
-                          BoxShadow(
-                            color: color.withValues(alpha: 0.65),
-                            blurRadius: widget.compact ? 6 : 10,
-                          ),
+                          if (!c.isDark)
+                            BoxShadow(
+                              color: color.withValues(alpha: 0.65),
+                              blurRadius: widget.compact ? 6 : 10,
+                            ),
                         ],
                       ),
                     ),
@@ -935,7 +937,7 @@ class AvatarBadge extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: (isOnline ?? false) ? c.ok : c.ink4,
-                  boxShadow: (isOnline ?? false)
+                  boxShadow: !c.isDark && (isOnline ?? false)
                       ? [
                           BoxShadow(
                             color: c.ok.withValues(alpha: 0.45),
