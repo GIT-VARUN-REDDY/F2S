@@ -224,6 +224,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _connected = false, _playing = false, _ready = false;
   bool _sending = false, _blocked = false;
   int _roomEpoch = 0, _playerEpoch = 0, _sample = 0;
+  int _lifecycleEpoch = 0;
   int? _updated;
   bool _foreground = false;
   bool _awaitingSnapshot = false;
@@ -241,6 +242,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _floatingFullscreen = false;
   Route<void>? _floatingFullRoute;
   final _inlineLink = LayerLink();
+  final _watchPageBounds = GlobalKey();
   final _floatingLink = LayerLink();
   OverlayEntry? _watchEntry;
   WidgetBuilder? _watchLayerBuilder;
@@ -278,15 +280,16 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final next = state == AppLifecycleState.resumed;
-    if (_foreground != next && mounted) {
-      setState(() {
-        _foreground = next;
-        if (!next) _miniDragging = _miniDropReady = false;
-      });
-    }
+    if (!mounted || _foreground == next) return;
+    _lifecycleEpoch++;
+    setState(() {
+      _foreground = next;
+      if (!next) _miniDragging = _miniDropReady = false;
+    });
     if (next) {
       _awaitingSnapshot = true;
-      if (_connected) _sync();
+      _syncPlayer();
+      if (_connected) unawaited(_sync());
     } else {
       _syncPlayer();
     }
@@ -412,6 +415,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final socket = widget.appState.socket;
     if (socket == null || !_connected || (!background && _sending)) return;
     final epoch = _roomEpoch;
+    final lifecycleEpoch = _lifecycleEpoch;
     final previous = _updated;
     if (!background) {
       setState(() {
@@ -423,7 +427,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       final raw = await socket.timeout(7000).emitWithAckAsync(event, payload);
       if (!mounted ||
           epoch != _roomEpoch ||
-          (background && _updated != previous)) {
+          (background && (_updated != previous || lifecycleEpoch != _lifecycleEpoch))) {
         return;
       }
       if (raw is Map && raw['ok'] == true && raw['data'] is Map) {
@@ -438,7 +442,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted &&
           epoch == _roomEpoch &&
-          (!background || _updated == previous)) {
+          (!background || (_updated == previous && lifecycleEpoch == _lifecycleEpoch))) {
         setState(() => _error = 'The watch room did not respond. Try again.');
       }
     } finally {
@@ -592,17 +596,23 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
           _stopLiveActivity();
           setState(() => _blocked = true);
         case 'playing':
-          _actuallyPlaying = true;
-          if (_blocked) setState(() => _blocked = false);
-          _syncPlayer();
+          if (!_shouldPlayLocally) {
+            _syncPlayer();
+            break;
+          }
+          setState(() {
+            _actuallyPlaying = true;
+            _blocked = false;
+          });
+          _updateLiveActivity();
         case 'buffering':
           // Do not refresh while buffering; a short seek needn't flash the notch.
-          _actuallyPlaying = false;
+          setState(() => _actuallyPlaying = false);
         case 'idle':
-          _actuallyPlaying = false;
+          setState(() => _actuallyPlaying = false);
           _stopLiveActivity();
         case 'ended':
-          _actuallyPlaying = false;
+          setState(() => _actuallyPlaying = false);
           _stopLiveActivity();
           if (_connected &&
               _playingHere &&
@@ -668,15 +678,26 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     }
   }
 
+  bool get _localPlaybackAllowed => _foreground && _viewportVisible &&
+      !_dismissed && !_awaitingSnapshot && !widget.obscured && !widget.nativePip;
+
+  bool get _shouldPlayLocally =>
+      _localPlaybackAllowed && _connected && _playingHere;
+
   void _syncPlayer() {
+    if (!_shouldPlayLocally && (_actuallyPlaying || _blocked)) {
+      setState(() {
+        _actuallyPlaying = false;
+        _blocked = false;
+      });
+    }
     _updateLiveActivity();
     final ctrl = _web;
     if (ctrl == null || !_ready) return;
     final epoch = _playerEpoch;
     final localPosition = _localPausePosition ?? _now;
-    final command = _foreground && _viewportVisible && !_dismissed && !_awaitingSnapshot &&
-            !widget.obscured && !widget.nativePip
-        ? 'syncPlayer(${_connected && _playingHere}, $localPosition);'
+    final command = _localPlaybackAllowed
+        ? 'syncPlayer($_shouldPlayLocally, $localPosition);'
         : 'pauseLocalPlayer();';
     unawaited(
       ctrl.runJavaScript(command).catchError((Object _) {
@@ -734,7 +755,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
 <body>
 <div id="player"></div>
 <script>
-let player, ready=false, wantsPlay=false;
+let player, ready=false, wantsPlay=false, attemptedPlay=false;
 function send(type,code) {
   let duration;
   try { duration=player&&player.getDuration&&player.getDuration(); } catch (_) {}
@@ -751,18 +772,24 @@ function onYouTubeIframeAPIReady() {
       onStateChange(event) {
         if (event.data===YT.PlayerState.PLAYING) {
           if (!wantsPlay) { player.pauseVideo(); return; }
+          attemptedPlay=true;
           send('playing');
         }
         else if (event.data===YT.PlayerState.ENDED) send('ended');
         else if (event.data===YT.PlayerState.BUFFERING) send('buffering');
         else if (event.data===YT.PlayerState.PAUSED || event.data===YT.PlayerState.UNSTARTED ||
-                 event.data===YT.PlayerState.CUED) send('idle');
+                 event.data===YT.PlayerState.CUED) {
+          // A browser- or OS-driven pause is local, not a room pause.
+          send(wantsPlay && attemptedPlay && event.data===YT.PlayerState.PAUSED
+            ? 'autoplayBlocked' : 'idle');
+        }
       }
     }
   });
 }
 function pauseLocalPlayer() {
   wantsPlay=false;
+  attemptedPlay=false;
   if (!ready || !player) return;
   const state=player.getPlayerState();
   if (state===YT.PlayerState.PLAYING || state===YT.PlayerState.BUFFERING) {
@@ -784,10 +811,14 @@ function syncPlayer(playing,position) {
     }
     return;
   }
-  if (Math.abs(player.getCurrentTime()-target)>1.2) player.seekTo(target,true);
   const state=player.getPlayerState();
-  if (state!==YT.PlayerState.PLAYING && state!==YT.PlayerState.BUFFERING) {
-    player.playVideo();
+  if (!attemptedPlay) {
+    attemptedPlay=true;
+    if (Math.abs(player.getCurrentTime()-target)>1.2) player.seekTo(target,true);
+    // seekTo can synchronously enter BUFFERING without starting playback.
+    if (state!==YT.PlayerState.PLAYING) player.playVideo();
+  } else if (state===YT.PlayerState.PLAYING && Math.abs(player.getCurrentTime()-target)>1.2) {
+    player.seekTo(target,true);
   }
 }
 </script>
@@ -942,8 +973,13 @@ function syncPlayer(playing,position) {
       key: const ValueKey('watch-controls-card'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _watchHero(context, idle: idle),
-        const SizedBox(height: 10),
+        if (idle) ...[
+          _watchHero(context, idle: true),
+          const SizedBox(height: 10),
+        ] else ...[
+          _roomStatus(context),
+          const SizedBox(height: 6),
+        ],
         LiquidGlassCard(
           padding: const EdgeInsets.all(14),
           strong: false,
@@ -972,7 +1008,7 @@ function syncPlayer(playing,position) {
                   label: const Text('Open this video in YouTube'),
                 ),
                 Text(
-                  'Watching in YouTube is separate from room sync.',
+                  'Opens outside your shared room.',
                   style: theme.textTheme.bodySmall?.copyWith(color: c.ink2),
                   textAlign: TextAlign.center,
                 ),
@@ -1068,7 +1104,8 @@ function syncPlayer(playing,position) {
     if (_blocked && _playingHere) return 'Tap Play in the video';
     if (!_ready && widget.playerPlaceholderBuilder == null) return 'Opening video';
     if (_locallyPausedVideo != null) return 'Paused here';
-    return _playing ? 'Playing together' : 'Paused for both';
+    if (!_playingHere) return 'Paused for both';
+    return _actuallyPlaying ? 'Playing together' : 'Starting on this device';
   }
 
   void _publishWatchLayer(BuildContext context, WidgetBuilder builder) {
@@ -1138,7 +1175,9 @@ function syncPlayer(playing,position) {
     final inline = !mini && !floatingFull && inWatch;
     final wantPlayer = _foreground && !widget.nativePip && !_dismissed && _video != null &&
         (mini || floatingFull || inline && routeCurrent);
-    const bar = 52.0;
+    final showTimeline = mini;
+    const controlHeight = 48.0;
+    final bar = controlHeight + (showTimeline ? 40.0 : 0.0);
     const minSize = 200.0;
     final loading = _playerError != null;
     final enabled = _connected && !_sending && !widget.obscured;
@@ -1149,7 +1188,7 @@ function syncPlayer(playing,position) {
       required Offset dropCenter,
     }) {
       final c = PairzeeColors.of(context);
-      void finishDrag(bool allowDrop) {
+      void finishDrag(bool allowDrop, [Offset velocity = Offset.zero]) {
         final dismiss = allowDrop && _miniDropReady;
         setState(() {
           _miniDragging = _miniDropReady = false;
@@ -1160,6 +1199,15 @@ function syncPlayer(playing,position) {
             _miniShown = _miniControls = false;
             _dismissed = true;
             _miniOffset = null;
+          } else if (allowDrop && !MediaQuery.disableAnimationsOf(context)) {
+            final projected = (_miniOffset ?? position) + Offset(
+              (velocity.dx * .085).clamp(-64.0, 64.0).toDouble(),
+              (velocity.dy * .085).clamp(-64.0, 64.0).toDouble(),
+            );
+            _miniOffset = Offset(
+              projected.dx.clamp(dragBounds.left, dragBounds.right).toDouble(),
+              projected.dy.clamp(dragBounds.top, dragBounds.bottom).toDouble(),
+            );
           }
         });
         if (dismiss) _syncPlayer();
@@ -1193,24 +1241,22 @@ function syncPlayer(playing,position) {
                       (point.dy - dropCenter.dy).abs() <= 54;
                 });
               },
-              onPanEnd: (_) => finishDrag(true),
+              onPanEnd: (details) => finishDrag(true, details.velocity.pixelsPerSecond),
               onPanCancel: () => finishDrag(false),
               child: Semantics(
                 button: true,
                 label: _miniControls ? 'Hide video controls' : 'Show video controls',
-                child: Row(children: [
-                  const SizedBox(width: 12),
-                  Icon(Icons.drag_indicator_rounded, size: 18, color: c.ink2),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      widget.obscured ? 'Call in progress' : _miniControls ? 'Watch' : 'Tap for controls',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: c.ink2, fontWeight: FontWeight.w700),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ]),
+                child: Center(
+                  child: widget.obscured
+                      ? Text(
+                          'Call in progress',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: c.ink2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )
+                      : Icon(Icons.drag_handle_rounded, size: 20, color: c.ink2),
+                ),
               ),
             ),
           )
@@ -1218,7 +1264,17 @@ function syncPlayer(playing,position) {
           Expanded(
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 12),
-              child: Text(_dockLabel(), maxLines: 2, overflow: TextOverflow.ellipsis),
+              child: Text(
+                _dockLabel(),
+                key: const ValueKey('watch-playback-status'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: c.ink2,
+                  decoration: TextDecoration.none,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         if (!mini || _miniControls) ...[
@@ -1257,13 +1313,29 @@ function syncPlayer(playing,position) {
       child: LayoutBuilder(builder: (context, constraints) {
         final localWidth = constraints.maxWidth;
         final localHeight = constraints.maxHeight;
-        final localW = (localWidth - (expanded ? 16 : 24)).clamp(minSize, double.infinity).toDouble();
-        final localSpare = localHeight - bar - (expanded ? 16 : 112);
-        final localMax = expanded ? localSpare : localSpare.clamp(minSize, 288.0).toDouble();
-        final localH = (expanded ? localSpare : localW * 9 / 16)
-            .clamp(minSize, localMax < minSize ? minSize : localMax).toDouble();
-        final localVisible = inline && wantPlayer && localWidth >= minSize + 24 &&
-            localSpare >= minSize;
+        final localW = (localWidth - (expanded ? 16 : 32))
+            .clamp(0.0, double.infinity).toDouble();
+        final localH = expanded
+            ? (localHeight - bar - 16).clamp(0.0, double.infinity).toDouble()
+            : localW * 9 / 16;
+        final localVisible = inline && wantPlayer && localW >= 160 &&
+            localH >= 90;
+        final controlsInPage = inWatch ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (localVisible && !expanded) ...[
+              CompositedTransformTarget(
+                link: _inlineLink,
+                child: SizedBox(
+                  key: const ValueKey('watch-inline-scroll-slot'),
+                  height: localH + bar,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            _watchControls(context),
+          ],
+        ) : null;
 
         _publishWatchLayer(context, (overlayContext) => LayoutBuilder(
           builder: (context, screen) {
@@ -1276,16 +1348,18 @@ function syncPlayer(playing,position) {
                     : 78);
             final viewBottom = (screen.maxHeight - bottom).clamp(0.0, screen.maxHeight).toDouble();
             final room = viewBottom - safe;
-            final globalMini = mini && screen.maxWidth >= minSize + 24 && room >= minSize + bar;
+            final miniWidth = (screen.maxWidth - 24).clamp(minSize, 244.0).toDouble();
+            final miniHeight = miniWidth * 9 / 16;
+            final globalMini = mini && screen.maxWidth >= minSize + 24 && room >= miniHeight + bar;
             final globalFull = floatingFull && screen.maxWidth >= minSize + 16 &&
                 screen.maxHeight - safe - bar - media.padding.bottom >= minSize;
             final visible = wantPlayer && (localVisible || globalMini || globalFull);
             _updateViewportVisibility(visible);
             final w = mini
-                ? (screen.maxWidth - 24).clamp(minSize, 244.0).toDouble()
+                ? miniWidth
                 : floatingFull ? (screen.maxWidth - 16).clamp(minSize, double.infinity).toDouble()
                 : localW;
-            final h = mini ? minSize
+            final h = mini ? miniHeight
                 : floatingFull
                     ? (screen.maxHeight - safe - media.padding.bottom - bar - 8)
                         .clamp(minSize, double.infinity).toDouble()
@@ -1298,6 +1372,12 @@ function syncPlayer(playing,position) {
                 saved.dy.clamp(safe, maxY).toDouble());
             final dropCenter = Offset(screen.maxWidth / 2, viewBottom - 26);
             final colors = PairzeeColors.of(context);
+            final viewport = _watchPageBounds.currentContext?.findRenderObject();
+            final overlayBox = overlayContext.findRenderObject();
+            final pageRect = viewport is RenderBox && viewport.hasSize &&
+                overlayBox is RenderBox && overlayBox.hasSize
+                ? (overlayBox.globalToLocal(viewport.localToGlobal(Offset.zero)) &
+                    viewport.size) : null;
             return Stack(children: [
               Positioned(
                 key: const ValueKey('watch-overlay-anchor'),
@@ -1311,21 +1391,33 @@ function syncPlayer(playing,position) {
                 ),
               Positioned.fill(
                 key: const ValueKey('watch-single-player-surface'),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: CompositedTransformFollower(
-                    link: mini || floatingFull ? _floatingLink : _inlineLink,
-                    showWhenUnlinked: false,
-                    offset: mini ? position : floatingFull ? Offset(8, safe) : Offset.zero,
-                    child: Offstage(
+                child: ClipRect(
+                  clipper: inline && !expanded && pageRect != null
+                      ? _WatchViewportClip(pageRect) : null,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: TweenAnimationBuilder<Offset>(
+                      tween: Tween<Offset>(end: mini ? position
+                          : floatingFull ? Offset(8, safe) : Offset.zero),
+                      duration: !mini || _miniDragging ||
+                          MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero : const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, offset, child) => CompositedTransformFollower(
+                        link: mini || floatingFull ? _floatingLink : _inlineLink,
+                        showWhenUnlinked: false,
+                        offset: offset,
+                        child: child,
+                      ),
+                      child: Offstage(
                       offstage: !visible,
                       child: SizedBox(
                         width: w,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.isDark ? const Color(0xFF201926) : const Color(0xFFFFF9FC),
-                            borderRadius: BorderRadius.circular(26),
-                            border: Border.all(color: colors.edge),
+                        child: Material(
+                          color: colors.glassSolid,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            side: BorderSide(color: colors.edge),
                           ),
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             ClipRRect(
@@ -1344,7 +1436,14 @@ function syncPlayer(playing,position) {
                                 ),
                               ),
                             ),
-                            SizedBox(height: bar, child: controls(context,
+                            if (showTimeline)
+                              SizedBox(height: 40, child: _WatchTimeline(
+                                key: ValueKey(_video),
+                                position: () => _now,
+                                duration: _duration,
+                                onSeek: enabled ? (value) => _seek(value - _now) : null,
+                              )),
+                            SizedBox(height: controlHeight, child: controls(context,
                               dragBounds: Rect.fromLTRB(minX, safe, maxX, maxY),
                               position: position,
                               dropCenter: dropCenter,
@@ -1352,6 +1451,8 @@ function syncPlayer(playing,position) {
                           ]),
                         ),
                       ),
+                    ),
+                  ),
                     ),
                   ),
                 ),
@@ -1382,18 +1483,22 @@ function syncPlayer(playing,position) {
         ));
         return Stack(children: [
           Positioned.fill(
-            bottom: localVisible && !expanded ? localH + bar + 8 : 0,
             child: Offstage(
               offstage: expanded,
-              child: _WatchControlsScope(controls: inWatch ? _watchControls(context) : null, child: page),
+              child: SizedBox.expand(
+                key: _watchPageBounds,
+                child: _WatchControlsScope(controls: controlsInPage, child: page),
+              ),
             ),
           ),
-          if (expanded) const Positioned.fill(child: ColoredBox(color: Colors.black)),
-          Positioned(
-            left: (localWidth - localW) / 2,
-            top: expanded ? 8 : (localHeight - localH - bar - 8).clamp(0.0, localHeight).toDouble(),
-            child: CompositedTransformTarget(link: _inlineLink, child: const SizedBox.shrink()),
-          ),
+          if (expanded) ...[
+            const Positioned.fill(child: ColoredBox(color: Colors.black)),
+            Positioned(
+              left: (localWidth - localW) / 2,
+              top: 8,
+              child: CompositedTransformTarget(link: _inlineLink, child: const SizedBox.shrink()),
+            ),
+          ],
         ]);
       }),
     );
@@ -1517,6 +1622,80 @@ class _WatchProjectionArt extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _WatchViewportClip extends CustomClipper<Rect> {
+  const _WatchViewportClip(this.viewport);
+  final Rect viewport;
+
+  @override
+  Rect getClip(Size size) => viewport.intersect(Offset.zero & size);
+
+  @override
+  bool shouldReclip(_WatchViewportClip oldClipper) =>
+      viewport != oldClipper.viewport;
+}
+
+class _WatchTimeline extends StatefulWidget {
+  const _WatchTimeline({
+    super.key, required this.position, required this.duration, required this.onSeek,
+  });
+
+  final double Function() position;
+  final double? duration;
+  final ValueChanged<double>? onSeek;
+
+  @override
+  State<_WatchTimeline> createState() => _WatchTimelineState();
+}
+
+class _WatchTimelineState extends State<_WatchTimeline> {
+  Timer? _tick;
+  double? _drag;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (_drag == null) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  String _time(double seconds) {
+    final whole = seconds.floor();
+    final minute = whole ~/ 60;
+    final second = (whole % 60).toString().padLeft(2, '0');
+    return '$minute:$second';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = widget.duration;
+    final max = duration ?? 1.0;
+    final onSeek = widget.onSeek;
+    final seekable = duration != null && onSeek != null;
+    final value = (_drag ?? widget.position()).clamp(0.0, max).toDouble();
+    return Semantics(
+      label: 'Video progress',
+      child: Slider(
+        key: const ValueKey('watch-mini-seek'),
+        value: value,
+        max: max,
+        semanticFormatterCallback: (value) => '${_time(value)} of ${_time(max)}',
+        onChanged: seekable ? (value) => setState(() => _drag = value) : null,
+        onChangeEnd: seekable ? (value) {
+          setState(() => _drag = null);
+          onSeek(value);
+        } : null,
       ),
     );
   }

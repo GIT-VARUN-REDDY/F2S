@@ -1,113 +1,94 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pairzee/features/profile/appearance_studio.dart';
+import 'package:pairzee/core/app_state.dart';
+import 'package:pairzee/core/models.dart';
+import 'package:pairzee/features/profile/profile_screen.dart';
 import 'package:pairzee/theme/appearance_colors.dart';
+import 'package:pairzee/theme/pairzee_templates.dart';
+import 'package:pairzee/theme/pairzee_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('hex edits preview before saving only the selected mode', (
-    tester,
-  ) async {
-    final saved = <PairzeeAppearance>[];
-    await _open(tester, (appearance) async {
-      saved.add(appearance);
-      return true;
+  testWidgets('Profile Settings previews and persists one whole-app template', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({
+      PairzeeAppearance.preferenceKey: const PairzeeAppearance(
+        light: AppearancePalette(background: Color(0xff123456)),
+      ).encode(),
     });
-
-    await _edit(tester, 'sentBubble');
-    await tester.enterText(
-      find.byKey(const ValueKey('appearance-hex')),
-      '#112233',
-    );
+    final state = AppState()
+      ..user = UserMe.fromJson({'id': 'fixture', 'name': 'Ari', 'onboarded': true});
+    const captureKey = ValueKey('template-capture');
+    await tester.pumpWidget(RepaintBoundary(key: captureKey, child: MaterialApp(
+      theme: buildPairzeeTheme(Brightness.light),
+      home: Scaffold(body: ProfileScreen(appState: state)),
+    )));
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    final bubble = tester.widget<DecoratedBox>(
-      find.byKey(const ValueKey('appearance-preview-bubble-Sent')),
-    );
-    final decoration = bubble.decoration as BoxDecoration;
-    expect(decoration.color, const Color(0xff112233));
-    expect(decoration.gradient, isNull);
-    expect(saved, isEmpty);
-
-    await tester.tap(find.text('Use color'));
+    expect(find.text('Customize appearance'), findsNothing);
+    expect(find.text('Customize PairSpace pills'), findsNothing);
+    final entry = find.text('Theme templates');
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
     await tester.pumpAndSettle();
-    expect(saved, isEmpty);
 
-    await tester.tap(find.text('Save appearance'));
+    final tide = find.byKey(const ValueKey('template-tide'));
+    await tester.scrollUntilVisible(tide, 165);
+    await Scrollable.ensureVisible(tester.element(tide), alignment: 0.2);
     await tester.pumpAndSettle();
-    expect(saved, hasLength(1));
-    expect(
-      saved.single.forBrightness(Brightness.light).sentBubble,
-      const Color(0xff112233),
+    await tester.tap(tide);
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(PairzeeTemplate.preferenceKey), isNull);
+    final light = find.text('Light preview');
+    await tester.ensureVisible(light);
+    await tester.pumpAndSettle();
+    await _capture(tester, captureKey, 'pairzee-templates-light');
+    final dark = find.text('Dark preview');
+    await tester.ensureVisible(dark);
+    await tester.tap(dark);
+    await tester.pumpAndSettle();
+    await _capture(tester, captureKey, 'pairzee-templates-dark');
+    final preview = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('theme-template-preview')),
     );
-    expect(saved.single.forBrightness(Brightness.dark).sentBubble, isNull);
-    expect(find.text('Open Appearance'), findsOneWidget);
+    expect((preview.decoration as BoxDecoration).color,
+      PairzeeTemplate.tide.appearance.dark.background);
+
+    await tester.tap(find.text('Apply template'));
+    await tester.pumpAndSettle();
+    expect(state.appearance, PairzeeTemplate.tide.appearance);
+    expect(prefs.getString(PairzeeTemplate.preferenceKey), 'tide');
+    expect(prefs.getString(PairzeeAppearance.preferenceKey), isNotNull);
+    expect(find.text('Theme templates'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    state.dispose();
   });
 
-  testWidgets('cancelling a color or the studio leaves storage untouched', (
-    tester,
-  ) async {
-    var saves = 0;
-    await _open(tester, (_) async {
-      saves++;
-      return true;
-    });
-    await _edit(tester, 'background');
-    await tester.enterText(
-      find.byKey(const ValueKey('appearance-hex')),
-      '#XYZ',
-    );
-    await tester.pumpAndSettle();
-    final use = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Use color'),
-    );
-    expect(use.onPressed, isNull);
-    expect(find.text('Enter a valid hex color.'), findsOneWidget);
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(saves, 0);
-    expect(find.text('Open Appearance'), findsOneWidget);
+  test('missing or retired template ids fall back to Roseglass', () {
+    expect(PairzeeTemplate.fromId(null), PairzeeTemplate.rose);
+    expect(PairzeeTemplate.fromId('unrecognized'), PairzeeTemplate.rose);
+    expect(PairzeeTemplate.fromId('dusk'), PairzeeTemplate.dusk);
   });
 }
 
-Future<void> _open(
-  WidgetTester tester,
-  Future<bool> Function(PairzeeAppearance) onSave,
-) async {
-  await tester.pumpWidget(
-    const MaterialApp(home: Scaffold(body: SizedBox())),
-  );
-  final context = tester.element(find.byType(Scaffold));
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => const Scaffold(body: Text('Open Appearance')),
-    ),
-  );
-  await tester.pumpAndSettle();
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => AppearanceStudio(
-        initial: const PairzeeAppearance(),
-        initialBrightness: Brightness.light,
-        onSave: onSave,
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
-Future<void> _edit(WidgetTester tester, String field) async {
-  final row = find.byKey(ValueKey('appearance-field-$field'));
-  await tester.scrollUntilVisible(
-    row,
-    210,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await tester.ensureVisible(row);
-  await Scrollable.ensureVisible(tester.element(row), alignment: 0.2);
-  await tester.pumpAndSettle();
-  await tester.tap(row);
-  await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('appearance-hex')), findsOneWidget);
+Future<void> _capture(WidgetTester tester, Key key, String name) async {
+  final target = Platform.environment['PAIRZEE_THEME_SCREENSHOTS'];
+  if (target == null || target.isEmpty) return;
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1.5);
+    try {
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      final dir = await Directory(target).create(recursive: true);
+      await File('${dir.path}/$name.png').writeAsBytes(bytes.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
+  });
 }

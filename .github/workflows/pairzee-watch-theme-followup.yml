@@ -1,0 +1,52 @@
+name: Pairzee Watch and Appearance follow-up
+on:
+  push:
+    branches: ['dot/pairzee-watch-theme-followup']
+permissions:
+  contents: read
+jobs:
+  flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Flutter and Android tools
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: flutter --no-version-check analyze --no-pub lib
+      - run: node --test test/watch_iframe_playback.test.mjs
+      - run: flutter --no-version-check test --no-pub --reporter expanded
+        env:
+          PAIRZEE_WATCH_SCREENSHOTS: ${{ runner.temp }}/pairzee-preview
+          PAIRZEE_THEME_SCREENSHOTS: ${{ runner.temp }}/pairzee-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pairzee-followup-screen-previews
+          path: ${{ runner.temp }}/pairzee-preview/*.png
+          if-no-files-found: error
+          retention-days: 3
+      - name: Compile Android without publishing
+        run: |
+          sed -i 's/-Xmx8G/-Xmx3G/;s/-XX:MaxMetaspaceSize=4G/-XX:MaxMetaspaceSize=1024m/' android/gradle.properties
+          flutter --no-version-check build apk --debug --no-pub --target-platform android-arm64
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/app/outputs/flutter-apk/app-debug.apk

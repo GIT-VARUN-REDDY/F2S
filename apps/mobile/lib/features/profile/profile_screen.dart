@@ -16,7 +16,6 @@ import '../../theme/pairzee_theme.dart';
 import '../admin/admin_screen.dart';
 import 'mood_card.dart';
 import 'appearance_studio.dart';
-import '../pair/pair_pill_studio.dart';
 import 'primary_profile_photo.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -996,8 +995,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: const Icon(Icons.palette_outlined),
-                                title: const Text('Customize appearance'),
-                                subtitle: const Text('Preview app and chat colors before saving.'),
+                                title: const Text('Theme templates'),
+                                subtitle: const Text('Preview and apply a coordinated look for Pairzee.'),
                                 trailing: const Icon(Icons.chevron_right_rounded),
                                 onTap: () => Navigator.of(context).push<void>(
                                   MaterialPageRoute<void>(
@@ -1007,16 +1006,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       onSave: widget.appState.saveAppearance,
                                     ),
                                   ),
-                                ),
-                              ),
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const Icon(Icons.dashboard_customize_outlined),
-                                title: const Text('Customize PairSpace pills'),
-                                subtitle: const Text('Preview colors and order before saving.'),
-                                trailing: const Icon(Icons.chevron_right_rounded),
-                                onTap: () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(builder: (_) => const PairPillStudio()),
                                 ),
                               ),
                               SwitchListTile(
