@@ -62,7 +62,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(PairPillPreferences.instance.ensureLoaded());
     _burstSub = widget.appState.onEmojiBurst.listen((raw) {
       if (!mounted) return;
       final id = '${raw['id'] ?? DateTime.now().microsecondsSinceEpoch}';
@@ -395,23 +394,17 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        ListenableBuilder(
-                          listenable: PairPillPreferences.instance,
-                          builder: (context, _) {
-                            final palette = PairPillPreferences.instance.current
-                                .forTheme(Theme.of(context).brightness);
-                            return Column(
+                        Column(
                               children: [
                                 Row(
                                   children: [
-                                    for (final (index, pill) in palette.actions.indexed) ...[
+                                    for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
                                       if (index > 0) const SizedBox(width: 6),
                                       Expanded(
                                         key: ValueKey(pill),
                                         child: PairCanvasAction(
                                           icon: pill.icon,
                                           label: pill.label,
-                                          tint: palette.of(pill),
                                           primary: pill == PairPill.chat,
                                           unread: pill == PairPill.chat &&
                                               widget.appState.unreadChat > 0,
@@ -429,11 +422,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                                 PairActivityTabs(
                                   selected: tabIdx,
                                   onSelected: widget.appState.setPairSubTab,
-                                  palette: palette,
                                 ),
                               ],
-                            );
-                          },
+
                         ),
                       ],
                     ),
