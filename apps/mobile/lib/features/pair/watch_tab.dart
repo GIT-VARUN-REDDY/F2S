@@ -1144,7 +1144,7 @@ function syncPlayer(playing,position) {
     final inline = !mini && !floatingFull && inWatch;
     final wantPlayer = _foreground && !widget.nativePip && !_dismissed && _video != null &&
         (mini || floatingFull || inline && routeCurrent);
-    final showTimeline = mini && _miniControls;
+    final showTimeline = mini;
     const controlHeight = 48.0;
     final bar = controlHeight + (showTimeline ? 40.0 : 0.0);
     const minSize = 200.0;
@@ -1215,19 +1215,17 @@ function syncPlayer(playing,position) {
               child: Semantics(
                 button: true,
                 label: _miniControls ? 'Hide video controls' : 'Show video controls',
-                child: Row(children: [
-                  const SizedBox(width: 12),
-                  Icon(Icons.drag_indicator_rounded, size: 18, color: c.ink2),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      widget.obscured ? 'Call in progress' : _miniControls ? 'Watch' : 'Tap for controls',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: c.ink2, fontWeight: FontWeight.w700),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ]),
+                child: Center(
+                  child: widget.obscured
+                      ? Text(
+                          'Call in progress',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: c.ink2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )
+                      : Icon(Icons.drag_handle_rounded, size: 20, color: c.ink2),
+                ),
               ),
             ),
           )
@@ -1385,7 +1383,7 @@ function syncPlayer(playing,position) {
                       child: SizedBox(
                         width: w,
                         child: Material(
-                          color: colors.isDark ? const Color(0xFF201926) : const Color(0xFFFFF9FC),
+                          color: colors.glassSolid,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(24),
                             side: BorderSide(color: colors.edge),
