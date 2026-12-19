@@ -198,14 +198,14 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Paste a YouTube link'), findsOneWidget);
-      expect(find.text('Tap for controls'), findsNothing);
+      expect(find.byKey(const ValueKey('watch-mini-seek')), findsNothing);
       expect(find.byTooltip('Full screen'), findsOneWidget);
 
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       expect(find.text('Current: Profile'), findsOneWidget);
       expect(find.text('Paste a YouTube link'), findsNothing);
-      expect(find.text('Tap for controls'), findsOneWidget);
+      expect(find.byKey(const ValueKey('watch-mini-seek')), findsOneWidget);
       expect(find.byTooltip('Full screen'), findsNothing);
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
           BorderRadius.circular(22));
