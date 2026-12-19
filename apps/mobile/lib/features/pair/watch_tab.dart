@@ -1452,7 +1452,6 @@ function syncPlayer(playing,position) {
                         ),
                       ),
                     ),
-                  ),
                     ),
                   ),
                 ),
