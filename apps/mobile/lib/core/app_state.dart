@@ -12,6 +12,7 @@ import 'native_call_bridge.dart';
 import 'push_intent.dart';
 import 'security_guard.dart';
 import '../theme/appearance_colors.dart';
+import '../theme/pairzee_templates.dart';
 
 class AppState extends ChangeNotifier {
   AppState({
@@ -344,7 +345,10 @@ class AppState extends ChangeNotifier {
           ? ThemeMode.dark
           : ThemeMode.light;
       try {
-        _appearance = PairzeeAppearance.decode(prefs.getString(PairzeeAppearance.preferenceKey));
+        // Ignore retired custom colors; preserve the old key for rollback.
+        _appearance = PairzeeTemplate.fromId(
+          prefs.getString(PairzeeTemplate.preferenceKey),
+        ).appearance;
       } catch (_) {
         _appearance = const PairzeeAppearance();
       }
@@ -387,10 +391,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> saveAppearance(PairzeeAppearance next) async {
-    if (next == _appearance) return true;
+    final template = PairzeeTemplate.forAppearance(next);
+    if (template.appearance != next) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = await prefs.setString(PairzeeAppearance.preferenceKey, next.encode());
+      final saved = await prefs.setString(PairzeeTemplate.preferenceKey, template.id);
       if (!saved) return false;
       _appearance = next;
       notifyListeners();
