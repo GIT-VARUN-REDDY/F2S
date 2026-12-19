@@ -167,7 +167,26 @@ void main() {
       expect(player, findsOneWidget);
       final original = tester.state(player);
       expect(tester.getSize(player).width, greaterThanOrEqualTo(200));
-      expect(tester.getSize(player).height, greaterThanOrEqualTo(200));
+      final inlineSize = tester.getSize(player);
+      expect(inlineSize.width / inlineSize.height, closeTo(16 / 9, .02));
+      final slot = find.byKey(const ValueKey('watch-inline-scroll-slot'));
+      expect(slot, findsOneWidget);
+      final status = tester.widget<Text>(
+        find.byKey(const ValueKey('watch-playback-status')),
+      );
+      expect(status.style?.fontSize, lessThan(18));
+      expect(status.style?.decoration, TextDecoration.none);
+      final scroll = tester.state<ScrollableState>(
+        find.ancestor(of: slot, matching: find.byType(Scrollable)).first,
+      );
+      final originalTop = tester.getTopLeft(player).dy;
+      final scrollBy = scroll.position.maxScrollExtent.clamp(0.0, 32.0).toDouble();
+      expect(scrollBy, greaterThan(0));
+      scroll.position.jumpTo(scrollBy);
+      await tester.pump();
+      expect(tester.getTopLeft(player).dy, closeTo(originalTop - scrollBy, 1));
+      scroll.position.jumpTo(0);
+      await tester.pump();
 
       final rounded = find.byKey(const ValueKey('watch-rounded-player'));
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
@@ -192,8 +211,12 @@ void main() {
           BorderRadius.circular(22));
       expect(tester.state(player), same(original));
 
+      final miniSize = tester.getSize(player);
+      expect(miniSize.width / miniSize.height, closeTo(16 / 9, .02));
+      expect(find.byKey(const ValueKey('watch-inline-scroll-slot')), findsNothing);
       await tester.tap(player);
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('watch-mini-seek')), findsOneWidget);
       expect(find.byTooltip('Pause for both'), findsOneWidget);
       await tester.tap(find.byTooltip('Pause for both'));
       await tester.pumpAndSettle();
