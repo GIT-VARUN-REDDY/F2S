@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
@@ -10,6 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('Profile Settings previews and persists one whole-app template', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     SharedPreferences.setMockInitialValues({
       PairzeeAppearance.preferenceKey: const PairzeeAppearance(
         light: AppearancePalette(background: Color(0xff123456)),
@@ -17,10 +22,11 @@ void main() {
     });
     final state = AppState()
       ..user = UserMe.fromJson({'id': 'fixture', 'name': 'Ari', 'onboarded': true});
-    await tester.pumpWidget(MaterialApp(
+    const captureKey = ValueKey('template-capture');
+    await tester.pumpWidget(RepaintBoundary(key: captureKey, child: MaterialApp(
       theme: buildPairzeeTheme(Brightness.light),
       home: Scaffold(body: ProfileScreen(appState: state)),
-    ));
+    )));
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Customize appearance'), findsNothing);
@@ -38,10 +44,15 @@ void main() {
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(PairzeeTemplate.preferenceKey), isNull);
+    final light = find.text('Light preview');
+    await tester.ensureVisible(light);
+    await tester.pumpAndSettle();
+    await _capture(tester, captureKey, 'pairzee-templates-light');
     final dark = find.text('Dark preview');
     await tester.ensureVisible(dark);
     await tester.tap(dark);
     await tester.pumpAndSettle();
+    await _capture(tester, captureKey, 'pairzee-templates-dark');
     final preview = tester.widget<DecoratedBox>(
       find.byKey(const ValueKey('theme-template-preview')),
     );
@@ -63,5 +74,21 @@ void main() {
     expect(PairzeeTemplate.fromId(null), PairzeeTemplate.rose);
     expect(PairzeeTemplate.fromId('unrecognized'), PairzeeTemplate.rose);
     expect(PairzeeTemplate.fromId('dusk'), PairzeeTemplate.dusk);
+  });
+}
+
+Future<void> _capture(WidgetTester tester, Key key, String name) async {
+  final target = Platform.environment['PAIRZEE_THEME_SCREENSHOTS'];
+  if (target == null || target.isEmpty) return;
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1.5);
+    try {
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      final dir = await Directory(target).create(recursive: true);
+      await File('${dir.path}/$name.png').writeAsBytes(bytes.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
   });
 }
