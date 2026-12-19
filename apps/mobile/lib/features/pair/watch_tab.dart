@@ -1074,7 +1074,7 @@ function syncPlayer(playing,position) {
     if (_blocked && _playingHere) return 'Tap Play in the video';
     if (!_ready && widget.playerPlaceholderBuilder == null) return 'Opening video';
     if (_locallyPausedVideo != null) return 'Paused here';
-    return _playing ? 'Playing' : 'Paused';
+    return _playing ? 'Playing together' : 'Paused for both';
   }
 
   void _publishWatchLayer(BuildContext context, WidgetBuilder builder) {
@@ -1421,7 +1421,6 @@ function syncPlayer(playing,position) {
                         ),
                       ),
                     ),
-                  ),
                     ),
                   ),
                 ),
