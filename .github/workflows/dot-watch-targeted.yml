@@ -1,0 +1,18 @@
+name: Watch targeted verification
+on: [push]
+permissions:
+  contents: read
+jobs:
+  watch-navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test test/watch_navigation_host_test.dart
