@@ -81,7 +81,11 @@ class _AppearanceStudioState extends State<AppearanceStudio> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_failed) const Semantics(liveRegion: true, child: Text('Could not apply the template. Try again.')),
+            if (_failed)
+              Semantics(
+                liveRegion: true,
+                child: const Text('Could not apply the template. Try again.'),
+              ),
             OverflowBar(
               alignment: MainAxisAlignment.end,
               spacing: 8,
