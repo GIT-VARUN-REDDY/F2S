@@ -1235,7 +1235,17 @@ function syncPlayer(playing,position) {
           Expanded(
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 12),
-              child: Text(_dockLabel(), maxLines: 2, overflow: TextOverflow.ellipsis),
+              child: Text(
+                _dockLabel(),
+                key: const ValueKey('watch-playback-status'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: c.ink2,
+                  decoration: TextDecoration.none,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         if (!mini || _miniControls) ...[
@@ -1374,11 +1384,11 @@ function syncPlayer(playing,position) {
                       offstage: !visible,
                       child: SizedBox(
                         width: w,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.isDark ? const Color(0xFF201926) : const Color(0xFFFFF9FC),
-                            borderRadius: BorderRadius.circular(26),
-                            border: Border.all(color: colors.edge),
+                        child: Material(
+                          color: colors.isDark ? const Color(0xFF201926) : const Color(0xFFFFF9FC),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            side: BorderSide(color: colors.edge),
                           ),
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             ClipRRect(
