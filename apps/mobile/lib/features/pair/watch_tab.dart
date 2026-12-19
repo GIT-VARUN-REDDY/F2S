@@ -224,6 +224,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _connected = false, _playing = false, _ready = false;
   bool _sending = false, _blocked = false;
   int _roomEpoch = 0, _playerEpoch = 0, _sample = 0;
+  int _lifecycleEpoch = 0;
   int? _updated;
   bool _foreground = false;
   bool _awaitingSnapshot = false;
@@ -278,15 +279,16 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final next = state == AppLifecycleState.resumed;
-    if (_foreground != next && mounted) {
-      setState(() {
-        _foreground = next;
-        if (!next) _miniDragging = _miniDropReady = false;
-      });
-    }
+    if (!mounted || _foreground == next) return;
+    _lifecycleEpoch++;
+    setState(() {
+      _foreground = next;
+      if (!next) _miniDragging = _miniDropReady = false;
+    });
     if (next) {
       _awaitingSnapshot = true;
-      if (_connected) _sync();
+      _syncPlayer();
+      if (_connected) unawaited(_sync());
     } else {
       _syncPlayer();
     }
@@ -412,6 +414,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final socket = widget.appState.socket;
     if (socket == null || !_connected || (!background && _sending)) return;
     final epoch = _roomEpoch;
+    final lifecycleEpoch = _lifecycleEpoch;
     final previous = _updated;
     if (!background) {
       setState(() {
@@ -423,7 +426,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       final raw = await socket.timeout(7000).emitWithAckAsync(event, payload);
       if (!mounted ||
           epoch != _roomEpoch ||
-          (background && _updated != previous)) {
+          (background && (_updated != previous || lifecycleEpoch != _lifecycleEpoch))) {
         return;
       }
       if (raw is Map && raw['ok'] == true && raw['data'] is Map) {
@@ -438,7 +441,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted &&
           epoch == _roomEpoch &&
-          (!background || _updated == previous)) {
+          (!background || (_updated == previous && lifecycleEpoch == _lifecycleEpoch))) {
         setState(() => _error = 'The watch room did not respond. Try again.');
       }
     } finally {
@@ -592,17 +595,23 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
           _stopLiveActivity();
           setState(() => _blocked = true);
         case 'playing':
-          _actuallyPlaying = true;
-          if (_blocked) setState(() => _blocked = false);
-          _syncPlayer();
+          if (!_shouldPlayLocally) {
+            _syncPlayer();
+            break;
+          }
+          setState(() {
+            _actuallyPlaying = true;
+            _blocked = false;
+          });
+          _updateLiveActivity();
         case 'buffering':
           // Do not refresh while buffering; a short seek needn't flash the notch.
-          _actuallyPlaying = false;
+          setState(() => _actuallyPlaying = false);
         case 'idle':
-          _actuallyPlaying = false;
+          setState(() => _actuallyPlaying = false);
           _stopLiveActivity();
         case 'ended':
-          _actuallyPlaying = false;
+          setState(() => _actuallyPlaying = false);
           _stopLiveActivity();
           if (_connected &&
               _playingHere &&
@@ -668,15 +677,26 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     }
   }
 
+  bool get _localPlaybackAllowed => _foreground && _viewportVisible &&
+      !_dismissed && !_awaitingSnapshot && !widget.obscured && !widget.nativePip;
+
+  bool get _shouldPlayLocally =>
+      _localPlaybackAllowed && _connected && _playingHere;
+
   void _syncPlayer() {
+    if (!_shouldPlayLocally && (_actuallyPlaying || _blocked)) {
+      setState(() {
+        _actuallyPlaying = false;
+        _blocked = false;
+      });
+    }
     _updateLiveActivity();
     final ctrl = _web;
     if (ctrl == null || !_ready) return;
     final epoch = _playerEpoch;
     final localPosition = _localPausePosition ?? _now;
-    final command = _foreground && _viewportVisible && !_dismissed && !_awaitingSnapshot &&
-            !widget.obscured && !widget.nativePip
-        ? 'syncPlayer(${_connected && _playingHere}, $localPosition);'
+    final command = _localPlaybackAllowed
+        ? 'syncPlayer($_shouldPlayLocally, $localPosition);'
         : 'pauseLocalPlayer();';
     unawaited(
       ctrl.runJavaScript(command).catchError((Object _) {
@@ -734,7 +754,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
 <body>
 <div id="player"></div>
 <script>
-let player, ready=false, wantsPlay=false;
+let player, ready=false, wantsPlay=false, attemptedPlay=false;
 function send(type,code) {
   let duration;
   try { duration=player&&player.getDuration&&player.getDuration(); } catch (_) {}
@@ -751,18 +771,24 @@ function onYouTubeIframeAPIReady() {
       onStateChange(event) {
         if (event.data===YT.PlayerState.PLAYING) {
           if (!wantsPlay) { player.pauseVideo(); return; }
+          attemptedPlay=true;
           send('playing');
         }
         else if (event.data===YT.PlayerState.ENDED) send('ended');
         else if (event.data===YT.PlayerState.BUFFERING) send('buffering');
         else if (event.data===YT.PlayerState.PAUSED || event.data===YT.PlayerState.UNSTARTED ||
-                 event.data===YT.PlayerState.CUED) send('idle');
+                 event.data===YT.PlayerState.CUED) {
+          // A browser- or OS-driven pause is local, not a room pause.
+          send(wantsPlay && attemptedPlay && event.data===YT.PlayerState.PAUSED
+            ? 'autoplayBlocked' : 'idle');
+        }
       }
     }
   });
 }
 function pauseLocalPlayer() {
   wantsPlay=false;
+  attemptedPlay=false;
   if (!ready || !player) return;
   const state=player.getPlayerState();
   if (state===YT.PlayerState.PLAYING || state===YT.PlayerState.BUFFERING) {
@@ -784,10 +810,14 @@ function syncPlayer(playing,position) {
     }
     return;
   }
-  if (Math.abs(player.getCurrentTime()-target)>1.2) player.seekTo(target,true);
   const state=player.getPlayerState();
-  if (state!==YT.PlayerState.PLAYING && state!==YT.PlayerState.BUFFERING) {
-    player.playVideo();
+  if (!attemptedPlay) {
+    attemptedPlay=true;
+    if (Math.abs(player.getCurrentTime()-target)>1.2) player.seekTo(target,true);
+    // seekTo can synchronously enter BUFFERING without starting playback.
+    if (state!==YT.PlayerState.PLAYING) player.playVideo();
+  } else if (state===YT.PlayerState.PLAYING && Math.abs(player.getCurrentTime()-target)>1.2) {
+    player.seekTo(target,true);
   }
 }
 </script>
@@ -1068,7 +1098,8 @@ function syncPlayer(playing,position) {
     if (_blocked && _playingHere) return 'Tap Play in the video';
     if (!_ready && widget.playerPlaceholderBuilder == null) return 'Opening video';
     if (_locallyPausedVideo != null) return 'Paused here';
-    return _playing ? 'Playing together' : 'Paused for both';
+    if (!_playingHere) return 'Paused for both';
+    return _actuallyPlaying ? 'Playing together' : 'Starting on this device';
   }
 
   void _publishWatchLayer(BuildContext context, WidgetBuilder builder) {
