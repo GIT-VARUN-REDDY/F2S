@@ -395,36 +395,35 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         ),
                         const SizedBox(height: 14),
                         Column(
+                          children: [
+                            Row(
                               children: [
-                                Row(
-                                  children: [
-                                    for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
-                                      if (index > 0) const SizedBox(width: 6),
-                                      Expanded(
-                                        key: ValueKey(pill),
-                                        child: PairCanvasAction(
-                                          icon: pill.icon,
-                                          label: pill.label,
-                                          primary: pill == PairPill.chat,
-                                          unread: pill == PairPill.chat &&
-                                              widget.appState.unreadChat > 0,
-                                          onTap: switch (pill) {
-                                            PairPill.voice => () => widget.onStartCall('audio'),
-                                            PairPill.video => () => widget.onStartCall('video'),
-                                            _ => _openChat,
-                                          },
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                PairActivityTabs(
-                                  selected: tabIdx,
-                                  onSelected: widget.appState.setPairSubTab,
-                                ),
+                                for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
+                                  if (index > 0) const SizedBox(width: 6),
+                                  Expanded(
+                                    key: ValueKey(pill),
+                                    child: PairCanvasAction(
+                                      icon: pill.icon,
+                                      label: pill.label,
+                                      primary: pill == PairPill.chat,
+                                      unread: pill == PairPill.chat &&
+                                          widget.appState.unreadChat > 0,
+                                      onTap: switch (pill) {
+                                        PairPill.voice => () => widget.onStartCall('audio'),
+                                        PairPill.video => () => widget.onStartCall('video'),
+                                        _ => _openChat,
+                                      },
+                                    ),
+                                  ),
+                                ],
                               ],
-
+                            ),
+                            const SizedBox(height: 12),
+                            PairActivityTabs(
+                              selected: tabIdx,
+                              onSelected: widget.appState.setPairSubTab,
+                            ),
+                          ],
                         ),
                       ],
                     ),
