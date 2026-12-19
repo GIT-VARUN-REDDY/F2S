@@ -3,9 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
 import 'package:pairzee/theme/appearance_colors.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
+import 'package:pairzee/theme/pairzee_templates.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('default backgrounds are almost white pink and almost black', () {
     expect(buildPairzeeTheme(Brightness.light).scaffoldBackgroundColor,
         const Color(0xFFFFF6FA));
@@ -52,18 +54,30 @@ void main() {
     expect(buildPairzeeTheme(Brightness.dark).extension<AppearancePalette>()?.sentBubble, isNull);
   });
 
-  test('a preview draft only becomes the live AppState palette after save', () async {
-    SharedPreferences.setMockInitialValues({});
+  test('AppState ignores retired custom colors and restores saved templates', () async {
+    const legacy = PairzeeAppearance(
+      dark: AppearancePalette(background: Color(0xFF101022)),
+    );
+    SharedPreferences.setMockInitialValues({
+      PairzeeAppearance.preferenceKey: legacy.encode(),
+    });
     final state = AppState();
     addTearDown(state.dispose);
-    final draft = state.appearance.withPalette(
-      Brightness.dark,
-      const AppearancePalette(background: Color(0xFF101022)),
-    );
-    expect(state.appearance.dark.background, isNull);
-    expect(await state.saveAppearance(draft), isTrue);
+    await state.boot();
+    expect(state.appearance, PairzeeTemplate.rose.appearance);
+    expect(await state.saveAppearance(legacy), isFalse);
+
     final prefs = await SharedPreferences.getInstance();
-    expect(state.appearance, draft);
-    expect(PairzeeAppearance.decode(prefs.getString(PairzeeAppearance.preferenceKey)), draft);
+    expect(prefs.getString(PairzeeTemplate.preferenceKey), isNull);
+    const template = PairzeeTemplate.dusk;
+    expect(await state.saveAppearance(template.appearance), isTrue);
+    expect(state.appearance, template.appearance);
+    expect(prefs.getString(PairzeeTemplate.preferenceKey), template.id);
+    expect(prefs.getString(PairzeeAppearance.preferenceKey), legacy.encode());
+
+    final reopened = AppState();
+    addTearDown(reopened.dispose);
+    await reopened.boot();
+    expect(reopened.appearance, template.appearance);
   });
 }

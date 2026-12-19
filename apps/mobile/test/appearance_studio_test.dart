@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
@@ -13,6 +15,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('Profile Settings previews and persists one whole-app template', (tester) async {
+    final fontFile = Platform.environment['PAIRZEE_THEME_FONT'];
+    if (fontFile != null && fontFile.isNotEmpty) {
+      await tester.runAsync(() async {
+        final bytes = await File(fontFile).readAsBytes();
+        final data = bytes.buffer.asByteData(bytes.offsetInBytes, bytes.lengthInBytes);
+        Future<ByteData> font() async => data;
+        await (FontLoader('Roboto')..addFont(font())).load();
+        await (FontLoader('Ahem')..addFont(font())).load();
+      });
+    }
     await tester.binding.setSurfaceSize(const Size(390, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     SharedPreferences.setMockInitialValues({
@@ -44,12 +56,12 @@ void main() {
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(PairzeeTemplate.preferenceKey), isNull);
-    final light = find.text('Light preview');
-    await tester.ensureVisible(light);
+    // The preview controls can be evicted from the lazy ListView when a
+    // template row is scrolled into view. Scroll back before finding them.
+    final dark = find.text('Dark preview');
+    await tester.scrollUntilVisible(dark, -170, scrollable: find.byType(Scrollable));
     await tester.pumpAndSettle();
     await _capture(tester, captureKey, 'pairzee-templates-light');
-    final dark = find.text('Dark preview');
-    await tester.ensureVisible(dark);
     await tester.tap(dark);
     await tester.pumpAndSettle();
     await _capture(tester, captureKey, 'pairzee-templates-dark');
