@@ -11,7 +11,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -62,7 +61,7 @@ public final class IncomingCallActivity extends Activity {
         TextView brand = new TextView(this);
         brand.setText("Pairzee");
         brand.setTextSize(19);
-        brand.setTextColor(Color.rgb(251, 184, 214));
+        brand.setTextColor(Color.rgb(223, 212, 255));
         brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         brand.setGravity(Gravity.CENTER);
         container.addView(brand);
@@ -73,30 +72,21 @@ public final class IncomingCallActivity extends Activity {
         label.setGravity(Gravity.CENTER);
         label.setPadding(0, dp(20), 0, dp(32));
         container.addView(label);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER);
-        addAction(actions, "Decline", "decline");
-        addAction(actions, "Answer", "answer");
-        container.addView(actions);
+        IncomingCallSwipeView slider = new IncomingCallSwipeView(this,
+            () -> performCallAction("decline"), () -> performCallAction("answer"));
+        container.addView(slider, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(62)));
         setContentView(container);
         handler.removeCallbacks(tick);
         handler.post(tick);
     }
 
-    private void addAction(LinearLayout row, String label, String verb) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setMinHeight(dp(56));
-        button.setTextSize(17);
-        button.setOnClickListener(v -> {
-            if (active()) {
-                Intent launch = PairzeeNativeCallsPlugin.launchAction(this, id, nonce, verb);
-                if (launch != null) startActivity(launch);
-            }
-            finish();
-        });
-        row.addView(button);
+    private void performCallAction(String verb) {
+        if (active()) {
+            Intent launch = PairzeeNativeCallsPlugin.launchAction(this, id, nonce, verb);
+            if (launch != null) startActivity(launch);
+        }
+        finish();
     }
 
     private boolean active() {

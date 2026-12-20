@@ -1061,6 +1061,7 @@ class CallOverlayState extends State<CallOverlay> {
             : () => setState(() => _minimized = true),
         child: _withHoldMessage(PairzeeCallScreen(
           phase: _phase,
+          incomingCallId: _incomingCallId,
           partnerName: name,
           photo: partnerPhoto,
           video: _video,

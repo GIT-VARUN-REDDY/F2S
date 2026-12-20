@@ -136,7 +136,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(
       tester.getTopLeft(find.text('Asha asked to pair with you')).dy,
-      lessThan(tester.getTopLeft(find.text('Kai sent you a heart ❤️')).dy),
+      lessThan(tester.getTopLeft(find.text('Kai sent you a heart 💜')).dy),
     );
     final inviteTitle = find.text('Zoya invited you to Chess');
     await tester.scrollUntilVisible(inviteTitle, 110);

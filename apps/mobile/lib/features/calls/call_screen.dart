@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import '../../theme/pairzee_theme.dart';
+import 'incoming_call_slider.dart';
 import 'remote_voice_ring.dart';
 import 'ringing_avatar_waves.dart';
 
@@ -22,6 +23,7 @@ class PairzeeCallScreen extends StatefulWidget {
     required this.phase,
     required this.partnerName,
     this.photo,
+    this.incomingCallId,
     required this.video,
     required this.elapsed,
     required this.onEnd,
@@ -45,7 +47,7 @@ class PairzeeCallScreen extends StatefulWidget {
 
   final PairzeeCallPhase phase;
   final String partnerName;
-  final String? photo;
+  final String? photo, incomingCallId;
   final bool video;
   final String elapsed;
   final VoidCallback onEnd;
@@ -435,23 +437,14 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                           spacing: 4,
                           runSpacing: 5,
                           children: [
-                            if (phase == PairzeeCallPhase.incoming) ...[
-                              _CallAction(
-                                label: 'Decline',
-                                icon: Icons.call_end_rounded,
-                                color: colors.danger,
-                                onPressed: onEnd,
-                              ),
-                              _CallAction(
-                                label: 'Accept',
-                                icon: video
-                                    ? Icons.videocam_rounded
-                                    : Icons.call_rounded,
-                                color: colors.ok,
-                                foreground: const Color(0xFF112422),
-                                onPressed: onAccept,
-                              ),
-                            ] else ...[
+                            if (phase == PairzeeCallPhase.incoming)
+                              IncomingCallSlider(
+                                key: ValueKey(widget.incomingCallId),
+                                video: video,
+                                onAccept: onAccept,
+                                onDecline: onEnd,
+                              )
+                            else ...[
                               if (live) ...[
                                 _CallAction(
                                   onVideo: showRemote,

@@ -98,7 +98,10 @@ void main() {
     await tester.pump();
     expect(find.text('Incoming voice call'), findsOneWidget);
     expect(app.queued, isNull);
-    await tester.tap(find.byTooltip('Decline'));
+    await tester.drag(
+      find.byKey(const ValueKey('incoming-call-handle')),
+      const Offset(-240, 0),
+    );
     await tester.pump();
     expect(find.text('Incoming voice call'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -177,7 +180,10 @@ void main() {
       if (phase == PairzeeCallPhase.outgoing) {
         await tester.tap(find.byTooltip('Cancel call'));
       } else if (phase == PairzeeCallPhase.incoming) {
-        await tester.tap(find.byTooltip('Accept'));
+        await tester.drag(
+          find.byKey(const ValueKey('incoming-call-handle')),
+          const Offset(240, 0),
+        );
       } else if (phase == PairzeeCallPhase.active) {
         await tester.tap(find.byTooltip('Mute'));
       }

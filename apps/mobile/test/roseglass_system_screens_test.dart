@@ -95,7 +95,19 @@ void main() {
       ));
       expect(find.text('Incoming voice call'), findsOneWidget);
       await capture('incoming-voice');
-      await tester.tap(find.byTooltip('Accept'));
+      final handle = find.byKey(const ValueKey('incoming-call-handle'));
+      final decline = await tester.startGesture(tester.getCenter(handle));
+      await decline.moveBy(const Offset(-100, 0));
+      await capture('incoming-swipe-decline');
+      await decline.cancel();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 250));
+      final accept = await tester.startGesture(tester.getCenter(handle));
+      await accept.moveBy(const Offset(100, 0));
+      await capture('incoming-swipe-accept');
+      expect(answered, 0);
+      await accept.moveBy(const Offset(140, 0));
+      await accept.up();
       expect(answered, 1);
 
       var shareTaps = 0;
@@ -124,7 +136,8 @@ void main() {
         expect(tester.getSize(find.byTooltip(control)).shortestSide,
             greaterThanOrEqualTo(48),
             reason: control);
-        expect(find.byKey(ValueKey('call-action-fill-$control')), findsOneWidget);
+        expect(
+            find.byKey(ValueKey('call-action-fill-$control')), findsOneWidget);
       }
       final row = find.byKey(const ValueKey('call-actions-row'));
       expect(row, findsOneWidget);
@@ -139,7 +152,9 @@ void main() {
           .getSize(find.byKey(const ValueKey('call-action-fill-Mute')))
           .height;
       expect(
-        tester.getSize(find.byKey(const ValueKey('call-action-fill-Share screen')))
+        tester
+            .getSize(
+                find.byKey(const ValueKey('call-action-fill-Share screen')))
             .height,
         mutePillHeight,
       );
