@@ -1,0 +1,19 @@
+name: Cinematic Pair Space verification
+on: [push]
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test test/pair_space_canvas_test.dart test/live_games_connection_test.dart test/watch_navigation_host_test.dart
+      - run: PAIRZEE_CANVAS_VARIANT=large-text flutter test test/pair_space_canvas_test.dart
