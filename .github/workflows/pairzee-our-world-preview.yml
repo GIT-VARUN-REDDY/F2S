@@ -1,0 +1,65 @@
+name: Verify Pairzee Our World preview
+on:
+  push:
+    branches: ['dot/pairzee-our-world-preview']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pairzee-our-world-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1}).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck -w @f2s/api
+      - name: Verify private reveal with disposable Mongo
+        env:
+          PAIRZEE_TEST_MONGO: mongodb://127.0.0.1:27017
+        run: node --import tsx --test apps/api/test/your-turn.test.ts
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "PAIRZEE_SCREENSHOT_FONT_DIR=$RUNNER_TEMP/flutter/bin/cache/artifacts/material_fonts" >> "$GITHUB_ENV"
+      - name: Check Flutter source and render previews
+        working-directory: apps/mobile
+        run: |
+          export PAIRZEE_OUR_WORLD_SHOTS="$RUNNER_TEMP/Our-World"
+          flutter --no-version-check pub get --enforce-lockfile
+          flutter --no-version-check analyze --no-pub lib
+          flutter --no-version-check test --no-pub --reporter expanded \
+            test/our_world_pair_space_test.dart test/your_turn_card_test.dart \
+            test/vibe_together_test.dart test/roseglass_pair_flow_test.dart
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Pairzee-Our-World-light-and-dark
+          path: ${{ runner.temp }}/Our-World
+          if-no-files-found: error
