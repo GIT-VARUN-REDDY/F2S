@@ -15,6 +15,8 @@ import 'package:pairzee/features/pair/whiteboard_tab.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
+import 'fixtures/cinematic_capture_support.dart';
+
 class _LocalSocket extends Fake implements io.Socket {
   final invites = <Object?>[];
 
@@ -130,6 +132,15 @@ void main() {
         expect(tester.takeException(), isNull);
         final path = Platform.environment['PAIRZEE_ROSEGLASS_PAIR_SHOTS'];
         if (path == null) return;
+        if (name == 'pair-home') {
+          await settleCinematicArt(tester, {'assets/art/pair-cinematic-scene.webp'});
+        }
+        if (name == 'arcade') {
+          await settleCinematicArt(tester, {
+            'assets/art/pair-cinematic-tictactoe.webp',
+            'assets/art/pair-cinematic-chess.webp',
+          });
+        }
         await tester.runAsync(() async {
           final boundary =
               key.currentContext!.findRenderObject()! as RenderRepaintBoundary;

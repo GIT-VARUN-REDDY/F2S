@@ -14,8 +14,12 @@ import 'package:pairzee/features/pair/pair_space_screen.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/cinematic_capture_support.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
+    await loadCaptureEmoji();
     final engineArtifacts =
         File(Platform.resolvedExecutable).parent.parent.parent;
     final fonts = Platform.environment['PAIRZEE_SCREENSHOT_FONT_DIR'] ??
@@ -58,6 +62,12 @@ void main() {
       expect(tester.takeException(), isNull, reason: name);
       final output = Platform.environment['PAIRZEE_SCREENSHOT_DIR'];
       if (output == null) return;
+      if (name == '08-pair-space-games') {
+        expect(find.text('Play Together'), findsOneWidget);
+        await settleCinematicArt(tester, {
+          'assets/art/pair-cinematic-scene.webp',
+        });
+      }
       await tester.runAsync(() async {
         final boundary = surface.currentContext!.findRenderObject()!
             as RenderRepaintBoundary;
@@ -132,6 +142,10 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 350));
 
+    if (Platform.environment['PAIRZEE_CINEMATIC_CAPTURE'] == '1') {
+      state.socket = CaptureRoomSocket();
+      state.socketConnected = true;
+    }
     state.pair = PairDto.fromJson({
       'id': 'example-pair',
       'partner': {'id': 'partner', 'name': 'Nila', 'isOnline': true},
@@ -188,6 +202,8 @@ void main() {
     await capture('09-pair-space-draw');
     state.setPairSubTab(3);
     await capture('10-pair-space-watch');
+    state.socket = null;
+    state.socketConnected = false;
     state.pair = null;
     state.user = null;
     state.sessionError =
