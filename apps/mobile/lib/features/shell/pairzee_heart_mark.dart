@@ -21,24 +21,24 @@ class _HeartMarkPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 40, size.height / 40);
     final path = Path()
-      ..moveTo(16.7, 34.7)
-      ..cubicTo(12.8, 29, 7.8, 22.5, 5.8, 18.4)
-      ..cubicTo(1.8, 10.8, 7, 5.5, 13.4, 5.5)
-      ..cubicTo(16.7, 5.5, 19.3, 7.8, 20.2, 11.1)
-      ..cubicTo(21.6, 7.7, 24.3, 6.2, 27.6, 6.6)
-      ..cubicTo(34.4, 7.3, 38.1, 13.8, 35.5, 20.1)
-      ..cubicTo(33.4, 24.7, 26.9, 26.4, 21.4, 27.8);
+      ..moveTo(16.2, 32.8)
+      ..cubicTo(13.4, 29.3, 8.6, 24.1, 6.5, 19.6)
+      ..cubicTo(3.3, 12.8, 7, 6.8, 13, 6.8)
+      ..cubicTo(16.4, 6.8, 18.7, 8.7, 20, 11.5)
+      ..cubicTo(21.3, 8.7, 23.6, 6.8, 27, 6.8)
+      ..cubicTo(33, 6.8, 36.7, 12.8, 33.5, 19.6)
+      ..cubicTo(31.4, 24.1, 27.1, 27, 22.7, 29.4);
     canvas.drawPath(
       path,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFF284C1), Color(0xFFDA7CE8), Color(0xFFA278F6), Color(0xFF7669EE)],
-          stops: [0.08, 0.37, 0.69, 1],
-        ).createShader(const Rect.fromLTWH(0, 0, 40, 38))
+          colors: [Color(0xFFD04CA6), Color(0xFFA34FE7), Color(0xFF6658E8)],
+          stops: [0, 0.48, 1],
+        ).createShader(const Rect.fromLTWH(0, 0, 40, 40))
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.7
+        ..strokeWidth = 4.4
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );

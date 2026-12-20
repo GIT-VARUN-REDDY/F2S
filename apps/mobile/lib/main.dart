@@ -15,6 +15,7 @@ import 'features/pair/partner_activity_notch.dart';
 import 'features/pair/watch_tab.dart';
 import 'features/profile/profile_photo_gate.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/shell/pairzee_opening_screen.dart';
 import 'features/shell/roseglass_navigation.dart';
 import 'theme/pairzee_theme.dart';
 import 'theme/appearance_colors.dart';
@@ -189,20 +190,7 @@ class _RootGateState extends State<_RootGate> {
         final Widget screen;
         if (!widget.appState.booted ||
             (u == null && widget.appState.recoveringSession)) {
-          screen = const Scaffold(
-            key: ValueKey('splash'),
-            backgroundColor: Colors.transparent,
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PairzeeLogo(height: 50, showSub: true),
-                  SizedBox(height: 24),
-                  PairzeeDotLoader(),
-                ],
-              ),
-            ),
-          );
+          screen = const PairzeeOpeningScreen(key: ValueKey('splash'));
         } else if (widget.appState.sessionError case final message?) {
           screen = Scaffold(
             backgroundColor: Colors.transparent,

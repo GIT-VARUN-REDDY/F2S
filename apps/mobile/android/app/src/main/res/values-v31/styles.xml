@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="PairzeeWindowTheme">
+        <item name="android:windowSplashScreenBackground">@color/pairzee_launch_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_pairzee_system_splash</item>
+    </style>
+</resources>

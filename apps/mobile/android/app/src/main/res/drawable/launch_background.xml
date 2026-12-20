@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#F5F6FC" />
-        </shape>
-    </item>
+    <item android:drawable="@color/pairzee_launch_bg" />
+    <item android:drawable="@drawable/ic_pairzee_launch" android:gravity="center" />
 </layer-list>

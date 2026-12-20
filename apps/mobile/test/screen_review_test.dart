@@ -49,6 +49,11 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'pairzee.discover_tutorial.fixture': true,
     });
+    tester.platformDispatcher.platformBrightnessTestValue =
+        Platform.environment['PAIRZEE_CAPTURE_DARK'] == '1'
+            ? Brightness.dark
+            : Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final state = AppState()
       ..themeMode = Platform.environment['PAIRZEE_CAPTURE_DARK'] == '1'
           ? ThemeMode.dark : ThemeMode.light;
