@@ -101,11 +101,13 @@ void main() {
         expect(tester.getBottomLeft(artwork).dy,
             lessThan(tester.getTopLeft(find.text('Games')).dy));
         await tester.tap(pairMenu);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         expect(find.text('Report Nila'), findsOneWidget);
         expect(find.text('Block Nila'), findsOneWidget);
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         expect(find.text('Aria & Nila'), findsOneWidget);
         expect(find.byType(ChatUnreadDot), findsOneWidget);
         expect(find.text('Games'), findsOneWidget);
