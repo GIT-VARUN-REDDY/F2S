@@ -236,19 +236,19 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   Offset? _miniOffset;
   Offset? _miniDragOrigin;
   Offset? _miniDragAnchor;
-  bool _miniControls = false;
   bool _miniDragging = false;
   bool _miniDropReady = false;
   bool _floatingFullscreen = false;
   Route<void>? _floatingFullRoute;
   final _inlineLink = LayerLink();
   final _watchPageBounds = GlobalKey();
+  final _inlineVideoBounds = GlobalKey();
+  bool _trackInlineVideo = false;
+  bool _measureInlineQueued = false;
   final _floatingLink = LayerLink();
   OverlayEntry? _watchEntry;
   WidgetBuilder? _watchLayerBuilder;
   bool _layerUpdateQueued = false;
-  int? _miniPointer;
-  Offset? _miniTapOrigin;
   String? _locallyPausedVideo;
   double? _localPausePosition;
 
@@ -306,9 +306,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       _miniShown = false;
     } else if (!widget.fullControls && oldWidget.fullControls) {
       _miniShown = _video != null && !_dismissed;
-      _miniControls = _miniDragging = _miniDropReady = false;
-      _miniPointer = null;
-      _miniTapOrigin = null;
+      _miniDragging = _miniDropReady = false;
       if (_fullscreen) {
         _fullscreen = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -336,6 +334,28 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       if (!mounted || _viewportVisible == _nextViewportVisible) return;
       _viewportVisible = _nextViewportVisible;
       _syncPlayer();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _measureInlineVideo() {
+    if (!_trackInlineVideo || _measureInlineQueued) return;
+    _measureInlineQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureInlineQueued = false;
+      if (!mounted || !_trackInlineVideo) return;
+      final video = _inlineVideoBounds.currentContext?.findRenderObject();
+      final page = _watchPageBounds.currentContext?.findRenderObject();
+      if (video is! RenderBox || page is! RenderBox ||
+          !video.attached || !page.attached || !video.hasSize || !page.hasSize) {
+        _updateViewportVisibility(false);
+        return;
+      }
+      final videoRect = video.localToGlobal(Offset.zero) & video.size;
+      final pageRect = page.localToGlobal(Offset.zero) & page.size;
+      final visible = videoRect.intersect(pageRect);
+      _updateViewportVisibility(!visible.isEmpty &&
+          visible.width * visible.height >= videoRect.width * videoRect.height / 2);
     });
   }
 
@@ -390,7 +410,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         _locallyPausedVideo = null;
         _localPausePosition = null;
         _miniOffset = _miniDragOrigin = _miniDragAnchor = null;
-        _dismissed = _fullscreen = _miniShown = _miniControls = false;
+        _dismissed = _fullscreen = _miniShown = false;
       }
     });
     if (pairChanged || !connected) _stopLiveActivity();
@@ -1060,40 +1080,49 @@ function syncPlayer(playing,position) {
   void _setFullscreen(bool expanded) {
     setState(() {
       _fullscreen = expanded;
-      if (expanded) _miniShown = _miniControls = false;
+      if (expanded) _miniShown = false;
     });
     widget.onFullscreenChanged?.call(expanded);
   }
 
-  void _toggleMiniControls() {
-    if (!_dismissed && (_miniShown || widget.obscured || widget.appState.chatSheetOpen)) {
-      setState(() => _miniControls = !_miniControls);
-    }
-  }
-
-  void _miniPointerDown(PointerDownEvent event) {
-    if (_miniPointer != null) return;
-    _miniPointer = event.pointer;
-    _miniTapOrigin = event.position;
-  }
-
-  void _miniPointerMove(PointerMoveEvent event) {
-    final origin = _miniTapOrigin;
-    if (_miniPointer == event.pointer && origin != null &&
-        (event.position - origin).distance > 12) {
-      _miniTapOrigin = null;
-    }
-  }
-
-  void _miniPointerEnd(PointerEvent event, {bool cancelled = false}) {
-    if (_miniPointer != event.pointer) return;
-    final origin = _miniTapOrigin;
-    _miniPointer = null;
-    _miniTapOrigin = null;
-    if (!cancelled && origin != null &&
-        (event.position - origin).distance <= 12) {
-      _toggleMiniControls();
-    }
+  Widget _miniPreview(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final video = _video;
+    final canExpand = !widget.obscured && !widget.nativePip;
+    return Semantics(
+      button: true,
+      enabled: canExpand,
+      label: 'Open full player and play',
+      child: GestureDetector(
+        key: const ValueKey('watch-mini-preview'),
+        behavior: HitTestBehavior.opaque,
+        onTap: canExpand ? () => _openFloatingFullscreen(play: true) : null,
+        child: Stack(fit: StackFit.expand, children: [
+          DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [c.glass2, c.glassSolid],
+          ))),
+          if (video != null && widget.playerPlaceholderBuilder == null)
+            Image.network(
+              'https://i.ytimg.com/vi/$video/mqdefault.jpg',
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+            ),
+          Center(child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: .74),
+              shape: BoxShape.circle,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.all(10),
+              child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28),
+            ),
+          )),
+        ]),
+      ),
+    );
   }
 
   String _dockLabel() {
@@ -1131,7 +1160,7 @@ function syncPlayer(playing,position) {
     });
   }
 
-  Future<void> _openFloatingFullscreen() async {
+  Future<void> _openFloatingFullscreen({bool play = false}) async {
     if (_floatingFullscreen || widget.obscured || widget.nativePip) return;
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = PageRouteBuilder<void>(
@@ -1144,8 +1173,12 @@ function syncPlayer(playing,position) {
     _floatingFullRoute = route;
     setState(() {
       _floatingFullscreen = true;
-      _miniControls = false;
+      if (play && _playing) {
+        _locallyPausedVideo = null;
+        _localPausePosition = null;
+      }
     });
+    if (play && !_playing) _toggle();
     try {
       await navigator.push(route);
     } finally {
@@ -1153,7 +1186,6 @@ function syncPlayer(playing,position) {
       if (mounted) {
         setState(() {
           _floatingFullscreen = false;
-          _miniControls = true;
         });
       }
     }
@@ -1196,7 +1228,7 @@ function syncPlayer(playing,position) {
           if (dismiss) {
             _locallyPausedVideo = _video;
             _localPausePosition = _now;
-            _miniShown = _miniControls = false;
+            _miniShown = false;
             _dismissed = true;
             _miniOffset = null;
           } else if (allowDrop && !MediaQuery.disableAnimationsOf(context)) {
@@ -1218,7 +1250,6 @@ function syncPlayer(playing,position) {
             child: GestureDetector(
               key: const ValueKey('watch-mini-handle'),
               behavior: HitTestBehavior.opaque,
-              onTap: _toggleMiniControls,
               onPanStart: (details) => setState(() {
                 _miniDragOrigin = position;
                 _miniDragAnchor = details.globalPosition;
@@ -1244,8 +1275,7 @@ function syncPlayer(playing,position) {
               onPanEnd: (details) => finishDrag(true, details.velocity.pixelsPerSecond),
               onPanCancel: () => finishDrag(false),
               child: Semantics(
-                button: true,
-                label: _miniControls ? 'Hide video controls' : 'Show video controls',
+                label: 'Drag video preview',
                 child: Center(
                   child: widget.obscured
                       ? Text(
@@ -1277,7 +1307,7 @@ function syncPlayer(playing,position) {
               ),
             ),
           ),
-        if (!mini || _miniControls) ...[
+        if (!mini) ...[
           if (!mini && loading && _video != null)
             IconButton(tooltip: 'Retry player', onPressed: () => _open(_video!),
                 icon: const Icon(Icons.refresh_rounded))
@@ -1293,10 +1323,15 @@ function syncPlayer(playing,position) {
             tooltip: expanded || floatingFull ? 'Exit full screen' : 'Full screen',
             onPressed: widget.obscured ? null : floatingFull
                 ? _closeFloatingFullscreen
-                : mini ? _openFloatingFullscreen : () => _setFullscreen(!expanded),
+                : () => _setFullscreen(!expanded),
             icon: Icon(expanded || floatingFull ? Icons.fullscreen_exit : Icons.fullscreen),
           ),
-        ],
+        ] else
+          IconButton(
+            tooltip: 'Expand preview',
+            onPressed: widget.obscured ? null : () => _openFloatingFullscreen(),
+            icon: const Icon(Icons.fullscreen_rounded),
+          ),
       ]);
     }
 
@@ -1317,9 +1352,9 @@ function syncPlayer(playing,position) {
             .clamp(0.0, double.infinity).toDouble();
         final localH = expanded
             ? (localHeight - bar - 16).clamp(0.0, double.infinity).toDouble()
-            : localW * 9 / 16;
-        final localVisible = inline && wantPlayer && localW >= 160 &&
-            localH >= 90;
+            : (localW * 9 / 16).clamp(minSize, double.infinity).toDouble();
+        final localVisible = inline && wantPlayer && localW >= minSize &&
+            localH >= minSize;
         final controlsInPage = inWatch ? Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1329,6 +1364,10 @@ function syncPlayer(playing,position) {
                 child: SizedBox(
                   key: const ValueKey('watch-inline-scroll-slot'),
                   height: localH + bar,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(key: _inlineVideoBounds, width: localW, height: localH),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1354,7 +1393,12 @@ function syncPlayer(playing,position) {
             final globalFull = floatingFull && screen.maxWidth >= minSize + 16 &&
                 screen.maxHeight - safe - bar - media.padding.bottom >= minSize;
             final visible = wantPlayer && (localVisible || globalMini || globalFull);
-            _updateViewportVisibility(visible);
+            _trackInlineVideo = localVisible && !expanded;
+            if (_trackInlineVideo) {
+              _measureInlineVideo();
+            } else {
+              _updateViewportVisibility(globalFull || (localVisible && expanded));
+            }
             final w = mini
                 ? miniWidth
                 : floatingFull ? (screen.maxWidth - 16).clamp(minSize, double.infinity).toDouble()
@@ -1424,16 +1468,12 @@ function syncPlayer(playing,position) {
                               key: const ValueKey('watch-rounded-player'),
                               borderRadius: BorderRadius.circular(mini ? 22 : 24),
                               clipBehavior: Clip.antiAlias,
-                              child: Listener(
-                                behavior: HitTestBehavior.translucent,
-                                onPointerDown: mini ? _miniPointerDown : null,
-                                onPointerMove: mini ? _miniPointerMove : null,
-                                onPointerUp: mini ? _miniPointerEnd : null,
-                                onPointerCancel: mini ? (e) => _miniPointerEnd(e, cancelled: true) : null,
-                                child: SizedBox(
-                                  key: const ValueKey('docked-youtube-viewport'),
-                                  width: w, height: h, child: _playerFrame(context),
-                                ),
+                              child: SizedBox(
+                                width: w,
+                                height: h,
+                                child: mini
+                                    ? _miniPreview(context)
+                                    : visible ? _playerFrame(context) : null,
                               ),
                             ),
                             if (showTimeline)
@@ -1486,7 +1526,13 @@ function syncPlayer(playing,position) {
               offstage: expanded,
               child: SizedBox.expand(
                 key: _watchPageBounds,
-                child: _WatchControlsScope(controls: controlsInPage, child: page),
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (_) {
+                    _measureInlineVideo();
+                    return false;
+                  },
+                  child: _WatchControlsScope(controls: controlsInPage, child: page),
+                ),
               ),
             ),
           ),
