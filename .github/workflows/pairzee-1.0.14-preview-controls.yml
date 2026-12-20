@@ -1,7 +1,7 @@
-name: Verify and package Pairzee 1.0.14 with Watch preview
+name: Verify and package Pairzee 1.0.14 cinematic redesign
 on:
   push:
-    branches: ['dot/pairzee-1.0.14-preview-controls']
+    branches: ['dot/pairzee-1.0.14-cinematic-release']
 permissions:
   contents: read
 jobs:
@@ -23,8 +23,8 @@ jobs:
           fetch-depth: 0
       - name: Verify the release source
         run: |
-          git merge-base --is-ancestor a2fbf08bc1366f8f1105a3e89474770fee7b6257 HEAD
-          test "$(git diff --name-only a2fbf08bc1366f8f1105a3e89474770fee7b6257 HEAD)" = .github/workflows/pairzee-1.0.14-preview-controls.yml
+          git merge-base --is-ancestor b1e62659a7c57bdf1c022de0b4846ebeeb482ed8 HEAD
+          test "$(git diff --name-only b1e62659a7c57bdf1c022de0b4846ebeeb482ed8 HEAD)" = .github/workflows/pairzee-1.0.14-preview-controls.yml
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -127,11 +127,11 @@ jobs:
                   assert b'https://pairzee-api.onrender.com' in data, arch
                   assert os.environ['PAIRZEE_NEXT_CERT_SHA256'].encode() in data, arch
           PY
-          git rev-parse a2fbf08bc1366f8f1105a3e89474770fee7b6257 > cloud-output/SOURCE_COMMIT
+          git rev-parse b1e62659a7c57bdf1c022de0b4846ebeeb482ed8 > cloud-output/SOURCE_COMMIT
           (cd cloud-output; sha256sum Pairzee-1.0.14-UNSIGNED.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.14-preview-controls-unsigned-not-for-install
+          name: Pairzee-1.0.14-cinematic-unsigned-not-for-install
           path: apps/mobile/cloud-output/
           if-no-files-found: error
           retention-days: 7
