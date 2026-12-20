@@ -141,7 +141,7 @@ export default function Landing() {
                 className="btn btn--primary btn--lg"
               >
                 <Icon name="download" />
-                Download Android 1.0.15 (.apk)
+                Download Android 1.0.16 (.apk)
               </a>
             </div>
             <p className="hero__note">On 1.0.12 or 1.0.13? Install this update without uninstalling. On 1.0.10? It installs separately.</p>
@@ -227,7 +227,7 @@ export default function Landing() {
             <div className="cta__actions">
               <a href={APK_URL} download={APK_FILENAME} className="btn btn--primary btn--lg">
                 <Icon name="download" />
-                Download Android 1.0.15 (.apk)
+                Download Android 1.0.16 (.apk)
               </a>
             </div>
           </div>
