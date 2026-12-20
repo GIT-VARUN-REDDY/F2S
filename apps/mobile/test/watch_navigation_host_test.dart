@@ -168,7 +168,7 @@ void main() {
       final original = tester.state(player);
       expect(tester.getSize(player).width, greaterThanOrEqualTo(200));
       final inlineSize = tester.getSize(player);
-      expect(inlineSize.width / inlineSize.height, closeTo(16 / 9, .02));
+      expect(inlineSize.height, greaterThanOrEqualTo(200));
       final slot = find.byKey(const ValueKey('watch-inline-scroll-slot'));
       expect(slot, findsOneWidget);
       final status = tester.widget<Text>(
@@ -201,79 +201,78 @@ void main() {
       expect(find.byKey(const ValueKey('watch-mini-seek')), findsNothing);
       expect(find.byTooltip('Full screen'), findsOneWidget);
 
+      final preview = find.byKey(const ValueKey('watch-mini-preview'));
+      final slider = find.byKey(const ValueKey('watch-mini-seek'));
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       expect(find.text('Current: Profile'), findsOneWidget);
       expect(find.text('Paste a YouTube link'), findsNothing);
-      expect(find.byKey(const ValueKey('watch-mini-seek')), findsOneWidget);
+      expect(slider, findsOneWidget);
       expect(find.byTooltip('Full screen'), findsNothing);
+      expect(find.byTooltip('Pause for both'), findsNothing);
+      expect(find.byType(_PlayerProbe, skipOffstage: false), findsNothing);
+      expect(original.mounted, isFalse);
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
           BorderRadius.circular(22));
-      expect(tester.state(player), same(original));
-
-      final miniSize = tester.getSize(player);
+      final miniSize = tester.getSize(preview);
       expect(miniSize.width / miniSize.height, closeTo(16 / 9, .02));
       expect(find.byKey(const ValueKey('watch-inline-scroll-slot')), findsNothing);
-      await tester.tap(player);
+
+      await tester.tap(preview);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('watch-mini-seek')), findsOneWidget);
-      expect(find.byTooltip('Pause for both'), findsOneWidget);
-      await tester.tap(find.byTooltip('Pause for both'));
-      await tester.pumpAndSettle();
-      app.syncVideo(playing: true, stamp: 1500);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Play for both'), findsOneWidget);
-      app.syncVideo(playing: false, stamp: 2000);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Full screen'));
-      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      expect(slider, findsNothing);
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      expect(tester.getSize(player).width, greaterThanOrEqualTo(200));
+      expect(tester.getSize(player).height, greaterThanOrEqualTo(200));
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
           BorderRadius.circular(24));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Current: Profile'), findsOneWidget);
-      expect(tester.widget<ClipRRect>(rounded).borderRadius,
-          BorderRadius.circular(22));
+      expect(preview, findsOneWidget);
+      expect(player, findsNothing);
 
       tester.widget<TextButton>(find.widgetWithText(TextButton, 'Show chat')).onPressed!();
       await tester.pumpAndSettle();
       expect(find.text('Chat screen'), findsOneWidget);
-      expect(tester.state(player), same(original));
-      expect(find.byTooltip('Full screen'), findsOneWidget);
-      await tester.tap(find.byTooltip('Full screen'));
+      expect(preview, findsOneWidget);
+      expect(player, findsNothing);
+      await tester.tap(find.byTooltip('Expand preview'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Chat screen'), findsOneWidget);
-      expect(tester.state(player), same(original));
+      expect(preview, findsOneWidget);
+      expect(player, findsNothing);
       await tester.tap(find.text('Close chat'));
       await tester.pumpAndSettle();
 
       obscured.value = true;
       await tester.pumpAndSettle();
-      expect(tester.state(player), same(original));
+      expect(preview, findsOneWidget);
+      expect(player, findsNothing);
       expect(find.text('Call in progress'), findsOneWidget);
-      expect(tester.widget<IconButton>(find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Full screen')).onPressed, isNull);
+      expect(tester.widget<IconButton>(find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Expand preview')).onPressed, isNull);
       nativePip.value = true;
       await tester.pumpAndSettle();
-      expect(player, findsNothing);
+      expect(preview, findsNothing);
       nativePip.value = false;
       obscured.value = false;
       await tester.pumpAndSettle();
-      expect(tester.state(player), same(original));
+      expect(preview, findsOneWidget);
 
       final handle = find.byKey(const ValueKey('watch-mini-handle'));
-      final beforeDrag = tester.getTopLeft(player);
+      final beforeDrag = tester.getTopLeft(preview);
       await tester.drag(handle, const Offset(-35, -60));
       await tester.pumpAndSettle();
-      expect(tester.getTopLeft(player).dy, lessThan(beforeDrag.dy));
-      expect(player, findsOneWidget);
+      expect(tester.getTopLeft(preview).dy, lessThan(beforeDrag.dy));
+      expect(preview, findsOneWidget);
 
       app.syncVideo(playing: true, stamp: 2500);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Pause for both'), findsOneWidget);
+      expect(player, findsNothing);
       final gesture = await tester.startGesture(tester.getCenter(handle));
       await gesture.moveBy(const Offset(0, 20));
       await tester.pumpAndSettle();
@@ -283,18 +282,19 @@ void main() {
       await tester.pumpAndSettle();
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(player, findsNothing);
+      expect(preview, findsNothing);
 
       app.setPairSubTab(3);
       app.setTab(1);
       await tester.pumpAndSettle();
-      expect(tester.state(player), same(original));
+      expect(player, findsOneWidget);
       expect(find.text('Paste a YouTube link'), findsOneWidget);
       expect(find.byTooltip('Play for both'), findsOneWidget);
+      final reopened = tester.state(player);
       app.leavePair();
       await tester.pumpAndSettle();
       expect(find.byType(_PlayerProbe, skipOffstage: false), findsNothing);
-      expect(original.mounted, false);
+      expect(reopened.mounted, false);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
