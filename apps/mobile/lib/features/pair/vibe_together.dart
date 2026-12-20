@@ -26,26 +26,22 @@ List<VibeActivity> vibeSuggestions(String? myMood, String? partnerMood) {
   };
   for (final mood in moods) {
     final picks = switch (mood) {
-      'happy' || 'excited' || 'play' || 'adventure' => [
-          VibeActivity.games,
-          VibeActivity.draw,
-          VibeActivity.call
-        ],
-      'sad' || 'worried' => [
-          VibeActivity.chat,
-          VibeActivity.draw,
-          VibeActivity.watch
-        ],
-      'tired' || 'sleepy' || 'calm' || 'chilling' || 'watch' => [
-          VibeActivity.watch,
-          VibeActivity.draw,
-          VibeActivity.chat
-        ],
+      'happy' ||
+      'excited' ||
+      'play' ||
+      'adventure' => [VibeActivity.games, VibeActivity.draw, VibeActivity.call],
+      'sad' ||
+      'worried' => [VibeActivity.chat, VibeActivity.draw, VibeActivity.watch],
+      'tired' ||
+      'sleepy' ||
+      'calm' ||
+      'chilling' ||
+      'watch' => [VibeActivity.watch, VibeActivity.draw, VibeActivity.chat],
       'affectionate' => [
-          VibeActivity.call,
-          VibeActivity.chat,
-          VibeActivity.watch,
-        ],
+        VibeActivity.call,
+        VibeActivity.chat,
+        VibeActivity.watch,
+      ],
       'chat' => [VibeActivity.chat, VibeActivity.call, VibeActivity.draw],
       'focus' => [VibeActivity.chat, VibeActivity.draw, VibeActivity.watch],
       _ => _starterOrder,
@@ -58,13 +54,12 @@ List<VibeActivity> vibeSuggestions(String? myMood, String? partnerMood) {
       scores[VibeActivity.call] = scores[VibeActivity.call]! - 6;
     }
   }
-  return List.of(_starterOrder)
-    ..sort((left, right) {
-      final score = scores[right]!.compareTo(scores[left]!);
-      return score != 0
-          ? score
-          : _starterOrder.indexOf(left).compareTo(_starterOrder.indexOf(right));
-    });
+  return List.of(_starterOrder)..sort((left, right) {
+    final score = scores[right]!.compareTo(scores[left]!);
+    return score != 0
+        ? score
+        : _starterOrder.indexOf(left).compareTo(_starterOrder.indexOf(right));
+  });
 }
 
 class VibeTogetherButton extends StatefulWidget {
@@ -94,10 +89,8 @@ class _VibeTogetherButtonState extends State<VibeTogetherButton> {
         isScrollControlled: true,
         useSafeArea: true,
         backgroundColor: Colors.transparent,
-        builder: (context) => _VibeSheet(
-          myMood: widget.myMood,
-          partnerMood: widget.partnerMood,
-        ),
+        builder: (context) =>
+            _VibeSheet(myMood: widget.myMood, partnerMood: widget.partnerMood),
       );
       if (mounted && selected != null) widget.onSelected(selected);
     } finally {
@@ -107,17 +100,10 @@ class _VibeTogetherButtonState extends State<VibeTogetherButton> {
 
   @override
   Widget build(BuildContext context) => FilledButton(
-        onPressed: _open,
-        style: FilledButton.styleFrom(minimumSize: const Size(48, 50)),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.auto_awesome_rounded, size: 18),
-            SizedBox(width: 8),
-            Flexible(child: Text('Vibe Together', textAlign: TextAlign.center)),
-          ],
-        ),
-      );
+    onPressed: _open,
+    style: FilledButton.styleFrom(minimumSize: const Size(48, 50)),
+    child: const Text('Vibe Together', textAlign: TextAlign.center),
+  );
 }
 
 class _VibeSheet extends StatefulWidget {
@@ -140,7 +126,7 @@ class _VibeSheetState extends State<_VibeSheet> {
     final activity = suggestions[_index];
     final explanation = switch ((
       moodForId(myMood) != null,
-      moodForId(widget.partnerMood) != null
+      moodForId(widget.partnerMood) != null,
     )) {
       (true, true) => 'An idea based on both current moods.',
       (true, false) => 'An idea based on your current mood.',
@@ -151,35 +137,35 @@ class _VibeSheetState extends State<_VibeSheet> {
     final theme = Theme.of(context).textTheme;
     final (icon, title, note, action) = switch (activity) {
       VibeActivity.games => (
-          Icons.sports_esports_rounded,
-          'Play a quick round',
-          'Start with Tic-Tac-Toe or pick another game you both like.',
-          'Open Games',
-        ),
+        Icons.sports_esports_rounded,
+        'Play a quick round',
+        'Start with Tic-Tac-Toe or pick another game you both like.',
+        'Open Games',
+      ),
       VibeActivity.draw => (
-          Icons.brush_rounded,
-          'Make a little doodle',
-          'Draw the first shape, then take turns adding to it.',
-          'Open Draw',
-        ),
+        Icons.brush_rounded,
+        'Make a little doodle',
+        'Draw the first shape, then take turns adding to it.',
+        'Open Draw',
+      ),
       VibeActivity.watch => (
-          Icons.play_circle_outline_rounded,
-          'Watch something together',
-          'Pick a short video or a song you could both use right now.',
-          'Open Watch',
-        ),
+        Icons.play_circle_outline_rounded,
+        'Watch something together',
+        'Pick a short video or a song you could both use right now.',
+        'Open Watch',
+      ),
       VibeActivity.call => (
-          Icons.call_outlined,
-          'Make time for a quick call',
-          'Ask each other for one good thing from today.',
-          'Go to Calls',
-        ),
+        Icons.call_outlined,
+        'Make time for a quick call',
+        'Ask each other for one good thing from today.',
+        'Go to Calls',
+      ),
       VibeActivity.chat => (
-          Icons.chat_bubble_outline_rounded,
-          'Start a gentle conversation',
-          'Try: “What’s one small thing that would make today better?”',
-          'Open Chat',
-        ),
+        Icons.chat_bubble_outline_rounded,
+        'Start a gentle conversation',
+        'Try: “What’s one small thing that would make today better?”',
+        'Open Chat',
+      ),
     };
     return SafeArea(
       top: false,
@@ -217,14 +203,18 @@ class _VibeSheetState extends State<_VibeSheet> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
                   onPressed: () => setState(() => _picking = !_picking),
-                  child: Text(_temporaryMood == null
-                      ? 'Pick my mood'
-                      : 'My mood: ${moodForId(_temporaryMood)!.label}'),
+                  child: Text(
+                    _temporaryMood == null
+                        ? 'Pick my mood'
+                        : 'My mood: ${moodForId(_temporaryMood)!.label}',
+                  ),
                 ),
               ),
               if (_picking) ...[
-                Text('Only for this suggestion. Your saved mood won’t change.',
-                    style: theme.bodySmall?.copyWith(color: c.ink2)),
+                Text(
+                  'Only for this suggestion. Your saved mood won’t change.',
+                  style: theme.bodySmall?.copyWith(color: c.ink2),
+                ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
@@ -235,8 +225,9 @@ class _VibeSheetState extends State<_VibeSheet> {
                         selected: myMood == mood.id,
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                myMood == mood.id ? c.glass3 : null,
+                            backgroundColor: myMood == mood.id
+                                ? c.glass3
+                                : null,
                           ),
                           onPressed: () => setState(() {
                             _temporaryMood = mood.id;
@@ -276,9 +267,8 @@ class _VibeSheetState extends State<_VibeSheet> {
                 child: Text(action, textAlign: TextAlign.center),
               ),
               TextButton(
-                onPressed: () => setState(
-                  () => _index = (_index + 1) % suggestions.length,
-                ),
+                onPressed: () =>
+                    setState(() => _index = (_index + 1) % suggestions.length),
                 child: const Text('Try another idea'),
               ),
             ],

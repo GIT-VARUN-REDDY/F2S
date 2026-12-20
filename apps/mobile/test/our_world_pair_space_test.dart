@@ -18,7 +18,7 @@ import 'fixtures/cinematic_capture_support.dart';
 
 const _pairId = 'pair-preview';
 const _day = '2026-12-20';
-const _prompt = 'Draw half of a little house in the clouds.';
+const _prompt = 'Draw a house.';
 
 class _TwoPeople {
   final drawings = <String, YourTurnDrawing>{};
@@ -49,187 +49,220 @@ void main() {
     if (fonts == null) return;
     final roboto = FontLoader('Roboto');
     for (final weight in ['Regular', 'Medium', 'Bold', 'Black']) {
-      roboto.addFont(File('$fonts/Roboto-$weight.ttf')
-          .readAsBytes()
-          .then(ByteData.sublistView));
+      roboto.addFont(
+        File(
+          '$fonts/Roboto-$weight.ttf',
+        ).readAsBytes().then(ByteData.sublistView),
+      );
     }
     await roboto.load();
     final icons = FontLoader('MaterialIcons')
-      ..addFont(File('$fonts/MaterialIcons-Regular.otf')
-          .readAsBytes()
-          .then(ByteData.sublistView));
+      ..addFont(
+        File(
+          '$fonts/MaterialIcons-Regular.otf',
+        ).readAsBytes().then(ByteData.sublistView),
+      );
     await icons.load();
   });
 
   for (final brightness in Brightness.values) {
     testWidgets(
-        'Pair Space drawing reveal and mood route in ${brightness.name}',
-        (tester) async {
-      tester.view.physicalSize = const Size(320, 760);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      SharedPreferences.setMockInitialValues({});
-      final fixture = _TwoPeople();
-      final boundary = GlobalKey();
-      final states = <AppState>[];
+      'Pair Space drawing reveal and mood route in ${brightness.name}',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        SharedPreferences.setMockInitialValues({});
+        final fixture = _TwoPeople();
+        final boundary = GlobalKey();
+        final states = <AppState>[];
 
-      Future<void> mount(String id, {bool enabled = true}) async {
-        final peer = _TwoPeople.partner(id);
-        final state = AppState()
-          ..socket = CaptureRoomSocket()
-          ..socketConnected = true
-          ..user = UserMe.fromJson({
-            'id': id,
-            'pairId': _pairId,
-            'name': id == 'ari' ? 'Ari' : 'Nila',
-            'mood': 'calm',
-            'onboarded': true,
-          })
-          ..pair = PairDto.fromJson({
-            'id': _pairId,
-            'partner': {
-              'id': peer,
-              'name': peer == 'ari' ? 'Ari' : 'Nila',
+        Future<void> mount(String id, {bool enabled = true}) async {
+          final peer = _TwoPeople.partner(id);
+          final state = AppState()
+            ..socket = CaptureRoomSocket()
+            ..socketConnected = true
+            ..user = UserMe.fromJson({
+              'id': id,
+              'pairId': _pairId,
+              'name': id == 'ari' ? 'Ari' : 'Nila',
               'mood': 'calm',
-            },
-          }, id);
-        states.add(state);
-        await tester.pumpWidget(RepaintBoundary(
-          key: boundary,
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            key: ValueKey((id, enabled)),
-            theme: buildPairzeeTheme(brightness),
-            home: Scaffold(
-              body: ListenableBuilder(
-                listenable: state,
-                builder: (context, child) => PairSpaceScreen(
-                  appState: state,
-                  onStartCall: (_) =>
-                      fail('A Vibe suggestion must not dial by itself'),
-                  ourWorldEnabled: enabled,
-                  watchDocked: true,
-                  loadGrowth: () async => const GrowthStatus(enabled: false),
-                  yourTurnBuilder: (context, app) => YourTurnCard(
-                    appState: app,
-                    load: (pairId) async {
-                      expect(pairId, _pairId);
-                      return fixture.round(id);
-                    },
-                    submit: (pairId, day, drawing) async {
-                      expect((pairId, day), (_pairId, _day));
-                      expect(drawing.strokes, isNotEmpty);
-                      fixture.drawings.putIfAbsent(id, () => drawing);
-                      return fixture.round(id);
-                    },
+              'onboarded': true,
+            })
+            ..pair = PairDto.fromJson({
+              'id': _pairId,
+              'partner': {
+                'id': peer,
+                'name': peer == 'ari' ? 'Ari' : 'Nila',
+                'mood': 'calm',
+              },
+            }, id);
+          states.add(state);
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: boundary,
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                key: ValueKey((id, enabled)),
+                theme: buildPairzeeTheme(brightness),
+                home: Scaffold(
+                  body: ListenableBuilder(
+                    listenable: state,
+                    builder: (context, child) => PairSpaceScreen(
+                      appState: state,
+                      onStartCall: (_) =>
+                          fail('A Vibe suggestion must not dial by itself'),
+                      ourWorldEnabled: enabled,
+                      watchDocked: true,
+                      loadGrowth: () async =>
+                          const GrowthStatus(enabled: false),
+                      yourTurnBuilder: (context, app) => YourTurnCard(
+                        appState: app,
+                        load: (pairId) async {
+                          expect(pairId, _pairId);
+                          return fixture.round(id);
+                        },
+                        submit: (pairId, day, drawing) async {
+                          expect((pairId, day), (_pairId, _day));
+                          expect(drawing.strokes, isNotEmpty);
+                          fixture.drawings.putIfAbsent(id, () => drawing);
+                          return fixture.round(id);
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ));
-        await tester.pumpAndSettle();
-      }
+          );
+          await tester.pumpAndSettle();
+        }
 
-      Future<void> capture(String title) async {
-        expect(tester.takeException(), isNull);
-        final target = Platform.environment['PAIRZEE_OUR_WORLD_SHOTS'];
-        if (target == null) return;
-        await tester.runAsync(() async {
-          final repaint = boundary.currentContext!.findRenderObject()!
-              as RenderRepaintBoundary;
-          final frame = await repaint.toImage(pixelRatio: 2);
-          try {
-            final png = await frame.toByteData(format: ui.ImageByteFormat.png);
-            await Directory(target).create(recursive: true);
-            await File('$target/${brightness.name}-$title.png')
-                .writeAsBytes(png!.buffer.asUint8List());
-          } finally {
-            frame.dispose();
+        Future<void> capture(String title) async {
+          expect(tester.takeException(), isNull);
+          final target = Platform.environment['PAIRZEE_OUR_WORLD_SHOTS'];
+          if (target == null) return;
+          await tester.runAsync(() async {
+            final repaint =
+                boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final frame = await repaint.toImage(pixelRatio: 2);
+            try {
+              final png = await frame.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              await Directory(target).create(recursive: true);
+              await File(
+                '$target/${brightness.name}-$title.png',
+              ).writeAsBytes(png!.buffer.asUint8List());
+            } finally {
+              frame.dispose();
+            }
+          });
+        }
+
+        Future<void> act({required bool rightHalf}) async {
+          final draw = find.text('Draw my half');
+          await tester.ensureVisible(draw);
+          await tester.tap(draw);
+          await tester.pumpAndSettle();
+          final canvas = find.byKey(const ValueKey('your-turn-canvas'));
+          expect(
+            find.text(
+              rightHalf
+                  ? 'You’re drawing the right half.'
+                  : 'You’re drawing the left half.',
+            ),
+            findsOneWidget,
+          );
+          await tester.ensureVisible(canvas);
+          final rect = tester.getRect(canvas);
+          Offset point(double x, double y) =>
+              rect.topLeft +
+              Offset(rect.width * (rightHalf ? 1 - x : x), rect.height * y);
+          final gesture = await tester.startGesture(point(.96, .76));
+          for (final (x, y) in [(.32, .76), (.32, .46), (.96, .24)]) {
+            await gesture.moveTo(point(x, y));
           }
-        });
-      }
+          await gesture.up();
+          await tester.pump();
+          final send = find.text('Send my half');
+          await tester.ensureVisible(send);
+          await tester.tap(send);
+          await tester.pumpAndSettle();
+        }
 
-      Future<void> act({required bool rightHalf}) async {
-        final draw = find.text('Draw my half');
-        await tester.ensureVisible(draw);
-        await tester.tap(draw);
-        await tester.pumpAndSettle();
-        final canvas = find.byKey(const ValueKey('your-turn-canvas'));
+        await mount('ari', enabled: false);
+        expect(find.text('Your Turn'), findsNothing);
+        expect(find.text('Vibe Together'), findsNothing);
+
+        await mount('ari');
+        expect(find.text(_prompt), findsOneWidget);
         expect(
-          find.text(rightHalf
-              ? 'You’re drawing the right half.'
-              : 'You’re drawing the left half.'),
+          find.text('Draw the left half. Your pair draws the right half.'),
           findsOneWidget,
         );
-        await tester.ensureVisible(canvas);
-        final rect = tester.getRect(canvas);
-        Offset point(double x, double y) =>
-            rect.topLeft +
-            Offset(rect.width * (rightHalf ? 1 - x : x), rect.height * y);
-        final gesture = await tester.startGesture(point(.96, .76));
-        for (final (x, y) in [
-          (.32, .76),
-          (.32, .46),
-          (.96, .24),
-        ]) {
-          await gesture.moveTo(point(x, y));
-        }
-        await gesture.up();
-        await tester.pump();
-        final send = find.text('Send my half');
-        await tester.ensureVisible(send);
-        await tester.tap(send);
+        expect(
+          find.text('See the whole picture after you both send your halves.'),
+          findsOneWidget,
+        );
+        final vibeButton = find.ancestor(
+        of: find.text('Vibe Together'),
+        matching: find.byType(FilledButton),
+      );
+      expect(vibeButton, findsOneWidget);
+      expect(find.descendant(of: vibeButton, matching: find.byType(Icon)),
+          findsNothing);
+        await settleCinematicArt(tester, {
+          'assets/art/pair-cinematic-scene.webp',
+        });
         await tester.pumpAndSettle();
-      }
+        await capture('pair-space');
+        await act(rightHalf: false);
+        expect(find.text('Check again'), findsOneWidget);
+        expect(find.text('Their half'), findsNothing);
+        expect(fixture.round('nila').partnerDrawing, isNull);
 
-      await mount('ari', enabled: false);
-      expect(find.text('Your Turn'), findsNothing);
-      expect(find.text('Vibe Together'), findsNothing);
+        await mount('nila');
+        expect(
+          find.text('Draw the right half. Your pair draws the left half.'),
+          findsOneWidget,
+        );
+        expect(find.text('Their half'), findsNothing);
+        await act(rightHalf: true);
+        expect(fixture.drawings.keys, containsAll(['ari', 'nila']));
+        expect(fixture.round('nila').canReveal, isTrue);
+        expect(find.text('Both halves are ready'), findsOneWidget);
+        expect(find.text('Their half'), findsOneWidget);
+        expect(
+          tester.getCenter(find.text('Their half')).dx,
+          lessThan(tester.getCenter(find.text('Your half')).dx),
+        );
+        await Scrollable.ensureVisible(
+          tester.element(find.text('Your Turn')),
+          alignment: .12,
+        );
+        await tester.pumpAndSettle();
+        await capture('both-halves');
 
-      await mount('ari');
-      expect(find.text(_prompt), findsOneWidget);
-      await settleCinematicArt(
-          tester, {'assets/art/pair-cinematic-scene.webp'});
-      await tester.pumpAndSettle();
-      await capture('pair-space');
-      await act(rightHalf: false);
-      expect(find.text('Check again'), findsOneWidget);
-      expect(find.text('Their half'), findsNothing);
-      expect(fixture.round('nila').partnerDrawing, isNull);
-
-      await mount('nila');
-      expect(find.text('Their half'), findsNothing);
-      await act(rightHalf: true);
-      expect(fixture.drawings.keys, containsAll(['ari', 'nila']));
-      expect(fixture.round('nila').canReveal, isTrue);
-      expect(find.text('Both halves are ready'), findsOneWidget);
-      expect(find.text('Their half'), findsOneWidget);
-      expect(
-        tester.getCenter(find.text('Their half')).dx,
-        lessThan(tester.getCenter(find.text('Your half')).dx),
-      );
-      await Scrollable.ensureVisible(
-        tester.element(find.text('Your Turn')),
-        alignment: .12,
-      );
-      await tester.pumpAndSettle();
-      await capture('both-halves');
-
-      await tester.ensureVisible(find.text('Vibe Together'));
-      await tester.tap(find.text('Vibe Together'));
-      await tester.pumpAndSettle();
-      expect(find.text('An idea based on both current moods.'), findsOneWidget);
-      expect(find.text('Open Watch'), findsOneWidget);
-      await capture('vibe-together');
-      await tester.tap(find.text('Open Watch'));
-      await tester.pumpAndSettle();
-      expect(states.last.pairSubTab, 3);
-      await tester.pumpWidget(const SizedBox.shrink());
-      for (final state in states) {
-        state.dispose();
-      }
-    });
+        await tester.ensureVisible(find.text('Vibe Together'));
+        await tester.tap(find.text('Vibe Together'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('An idea based on both current moods.'),
+          findsOneWidget,
+        );
+        expect(find.text('Open Watch'), findsOneWidget);
+        await capture('vibe-together');
+        await tester.tap(find.text('Open Watch'));
+        await tester.pumpAndSettle();
+        expect(states.last.pairSubTab, 3);
+        await tester.pumpWidget(const SizedBox.shrink());
+        for (final state in states) {
+          state.dispose();
+        }
+      },
+    );
   }
 }

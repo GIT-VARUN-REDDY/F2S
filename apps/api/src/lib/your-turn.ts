@@ -24,13 +24,13 @@ export type YourTurnScope = { pairId: string; memberId: string; partnerId: strin
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const prompts = [
-  'Draw half a picture of your dream little hideaway.',
-  'Draw half a creature you would adopt together.',
-  'Draw half a poster for a movie about the two of you.',
-  'Draw half a window looking onto an imaginary place.',
-  'Draw half a snack you would invent together.',
-  'Draw half a map to a ridiculous hidden treasure.',
-  'Draw half a souvenir from a trip you would take together.',
+  'Draw a house.',
+  'Draw a cat.',
+  'Draw a flower.',
+  'Draw a robot.',
+  'Draw a butterfly.',
+  'Draw an ice cream cone.',
+  'Draw a birthday cake.',
 ] as const;
 
 export function yourTurnRound(now: Date) {

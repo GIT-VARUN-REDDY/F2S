@@ -24,27 +24,27 @@ class YourTurnCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: appState,
-        builder: (context, child) {
-          final account = appState.user;
-          final pair = appState.pair;
-          final pairId = pair?.id;
-          if (account == null || pairId == null || account.pairId != pairId) {
-            return const SizedBox.shrink();
-          }
-          return _TurnContent(
-            key: ValueKey((account.id, pairId)),
-            stillCurrent: () =>
-                appState.user?.id == account.id &&
-                appState.user?.pairId == pairId &&
-                appState.pair?.id == pairId,
-            pairId: pairId,
-            drawsLeft: account.id.compareTo(pair!.partner.id) < 0,
-            load: load,
-            submit: submit,
-          );
-        },
+    listenable: appState,
+    builder: (context, child) {
+      final account = appState.user;
+      final pair = appState.pair;
+      final pairId = pair?.id;
+      if (account == null || pairId == null || account.pairId != pairId) {
+        return const SizedBox.shrink();
+      }
+      return _TurnContent(
+        key: ValueKey((account.id, pairId)),
+        stillCurrent: () =>
+            appState.user?.id == account.id &&
+            appState.user?.pairId == pairId &&
+            appState.pair?.id == pairId,
+        pairId: pairId,
+        drawsLeft: account.id.compareTo(pair!.partner.id) < 0,
+        load: load,
+        submit: submit,
       );
+    },
+  );
 }
 
 class _TurnContent extends StatefulWidget {
@@ -161,14 +161,16 @@ class _TurnContentState extends State<_TurnContent>
             context.findRenderObject()?.attached != true) {
           return;
         }
-        unawaited(Scrollable.ensureVisible(
-          context,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          alignment: .16,
-          curve: Curves.easeOutCubic,
-        ));
+        unawaited(
+          Scrollable.ensureVisible(
+            context,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            alignment: .16,
+            curve: Curves.easeOutCubic,
+          ),
+        );
       });
     } on ApiError catch (e) {
       if (!_current) return;
@@ -187,9 +189,9 @@ class _TurnContentState extends State<_TurnContent>
   }
 
   Offset _normalized(Offset point, Size size) => Offset(
-        (point.dx / size.width).clamp(0.0, 1.0),
-        (point.dy / size.height).clamp(0.0, 1.0),
-      );
+    (point.dx / size.width).clamp(0.0, 1.0),
+    (point.dy / size.height).clamp(0.0, 1.0),
+  );
 
   Widget _drawingPad(BuildContext context) {
     final colors = PairzeeColors.of(context);
@@ -263,9 +265,9 @@ class _TurnContentState extends State<_TurnContent>
               onPressed: _saving
                   ? null
                   : () => setState(() {
-                        _drawOpen = false;
-                        _pointer = null;
-                      }),
+                      _drawOpen = false;
+                      _pointer = null;
+                    }),
               child: const Text('Put away'),
             ),
           ],
@@ -382,6 +384,17 @@ class _TurnContentState extends State<_TurnContent>
                 const SizedBox(height: 8),
                 _drawingPad(context),
               ] else ...[
+                Text(
+                  widget.drawsLeft
+                      ? 'Draw the left half. Your pair draws the right half.'
+                      : 'Draw the right half. Your pair draws the left half.',
+                  style: body,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'See the whole picture after you both send your halves.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 if (round.partnerSubmitted)
                   Text(
                     'Your pair sent their half. Add yours to reveal both.',
@@ -391,8 +404,9 @@ class _TurnContentState extends State<_TurnContent>
                 PairzeeGradientButton(
                   label: _strokes.isEmpty ? 'Draw my half' : 'Resume drawing',
                   icon: Icons.brush_outlined,
-                  onPressed:
-                      _loading ? null : () => setState(() => _drawOpen = true),
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() => _drawOpen = true),
                 ),
                 if (_error != null)
                   TextButton(
@@ -445,9 +459,9 @@ class _DrawingSurface extends StatelessWidget {
       gestures: {
         EagerGestureRecognizer:
             GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-          EagerGestureRecognizer.new,
-          (_) {},
-        ),
+              EagerGestureRecognizer.new,
+              (_) {},
+            ),
       },
       child: Listener(
         key: const ValueKey('your-turn-canvas'),
