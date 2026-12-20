@@ -33,6 +33,10 @@ void main() {
         ),
       );
       final neutral = trackFill(tester);
+      final decoration =
+          tester.widget<AnimatedContainer>(find.byKey(track)).decoration!
+              as BoxDecoration;
+      expect(decoration.border, isNull);
       final center = tester.getCenter(find.byKey(handle));
 
       await tester.tap(find.text('Decline'));
@@ -75,17 +79,22 @@ void main() {
   ) async {
     final results = <String>[];
     Future<void> showSlider(int call, {required bool canAccept}) =>
-        tester.pumpWidget(MaterialApp(
-          home: Scaffold(
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
               body: Center(
-            child: IncomingCallSlider(
-              key: ValueKey(call),
-              video: false,
-              onDecline: () => results.add('declined call $call'),
-              onAccept: canAccept ? () => results.add('accepted $call') : null,
+                child: IncomingCallSlider(
+                  key: ValueKey(call),
+                  video: false,
+                  onDecline: () => results.add('declined call $call'),
+                  onAccept: canAccept
+                      ? () => results.add('accepted $call')
+                      : null,
+                ),
+              ),
             ),
-          )),
-        ));
+          ),
+        );
     await showSlider(1, canAccept: true);
     await tester.drag(find.byKey(handle), const Offset(-240, 0));
     expect(results, ['declined call 1']);

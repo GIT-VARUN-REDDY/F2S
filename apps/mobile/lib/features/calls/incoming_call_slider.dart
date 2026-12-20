@@ -101,10 +101,7 @@ class _IncomingCallSliderState extends State<IncomingCallSlider> {
               decoration: BoxDecoration(
                 color: fill,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: _focused ? c.cross : c.edgeStrong,
-                  width: _focused ? 2 : 1,
-                ),
+                border: _focused ? Border.all(color: c.cross, width: 2) : null,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -120,7 +117,9 @@ class _IncomingCallSliderState extends State<IncomingCallSlider> {
                             child: Text(
                               _progress < 0 ? 'Decline' : 'Accept',
                               style: TextStyle(
-                                  color: textInk, fontWeight: FontWeight.w700),
+                                color: textInk,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           )
                         else
@@ -142,7 +141,8 @@ class _IncomingCallSliderState extends State<IncomingCallSlider> {
                                     text: 'Accept',
                                     left: false,
                                     color: textInk,
-                                    visible: widget.onAccept != null &&
+                                    visible:
+                                        widget.onAccept != null &&
                                         _progress < .35,
                                   ),
                                 ),
@@ -174,12 +174,15 @@ class _IncomingCallSliderState extends State<IncomingCallSlider> {
                                   : (event) {
                                       if (travel <= 0) return;
                                       setState(
-                                        () => _progress = (_progress +
-                                                event.delta.dx / travel)
-                                            .clamp(
-                                          -1.0,
-                                          widget.onAccept == null ? 0.0 : 1.0,
-                                        ),
+                                        () => _progress =
+                                            (_progress +
+                                                    event.delta.dx / travel)
+                                                .clamp(
+                                                  -1.0,
+                                                  widget.onAccept == null
+                                                      ? 0.0
+                                                      : 1.0,
+                                                ),
                                       );
                                     },
                               onHorizontalDragCancel: _reset,
@@ -207,8 +210,8 @@ class _IncomingCallSliderState extends State<IncomingCallSlider> {
                                   _progress < -.35
                                       ? Icons.call_end_rounded
                                       : widget.video
-                                          ? Icons.videocam_rounded
-                                          : Icons.call_rounded,
+                                      ? Icons.videocam_rounded
+                                      : Icons.call_rounded,
                                   color: c.onAccent,
                                   size: 22,
                                 ),

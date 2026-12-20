@@ -111,7 +111,7 @@ final class IncomingCallSwipeView extends FrameLayout {
             channel(Color.red(IDLE), Color.red(tint), strength),
             channel(Color.green(IDLE), Color.green(tint), strength),
             channel(Color.blue(IDLE), Color.blue(tint), strength)));
-        track.setStroke(dp(isFocused() ? 2 : 1), isFocused() ? THUMB : 0xff514564);
+        track.setStroke(isFocused() ? dp(2) : 0, isFocused() ? THUMB : Color.TRANSPARENT);
         thumb.setTranslationX(progress * travel());
         boolean choosing = Math.abs(progress) >= .35f;
         left.setVisibility(choosing ? INVISIBLE : VISIBLE);
