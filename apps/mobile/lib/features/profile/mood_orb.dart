@@ -52,16 +52,16 @@ const _moodOrbs = <String, _OrbTheme>{
   ),
   'excited': _OrbTheme(
     face: 'surprised',
-    light: Color(0xFFFFE3BC),
-    base: Color(0xFFF5A475),
-    dark: Color(0xFFA74930),
+    light: Color(0xFFE8DCFF),
+    base: Color(0xFFAA8BE9),
+    dark: Color(0xFF583996),
     caption: 'Something’s got me smiling!',
   ),
   'affectionate': _OrbTheme(
     face: 'love',
-    light: Color(0xFFFFDFEF),
-    base: Color(0xFFED92BB),
-    dark: Color(0xFFAA3F73),
+    light: Color(0xFFF2E1FF),
+    base: Color(0xFFCB9DF0),
+    dark: Color(0xFF7847AD),
     caption: 'Feeling a little extra warmth.',
   ),
   'worried': _OrbTheme(
@@ -435,12 +435,12 @@ class _MochiPainter extends CustomPainter {
         canvas.drawCircle(
           leftEye + const Offset(2.0, 2.0),
           1.3,
-          Paint()..color = const Color(0xFFFF88B5),
+          Paint()..color = const Color(0xFFD2ACFF),
         );
         canvas.drawCircle(
           rightEye + const Offset(2.0, 2.0),
           1.3,
-          Paint()..color = const Color(0xFFFF88B5),
+          Paint()..color = const Color(0xFFD2ACFF),
         );
       } else if (theme.face == 'sad' || theme.face == 'worried') {
         canvas.drawLine(
@@ -458,7 +458,7 @@ class _MochiPainter extends CustomPainter {
 
     // Cheek blush
     final blushColor = theme.face == 'love'
-        ? const Color(0xFFFF4D8D).withValues(alpha: 0.48)
+        ? const Color(0xFFB476F2).withValues(alpha: 0.48)
         : Colors.white.withValues(alpha: 0.28);
     canvas.drawOval(
       Rect.fromCenter(

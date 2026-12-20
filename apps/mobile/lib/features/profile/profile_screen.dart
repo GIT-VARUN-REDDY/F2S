@@ -388,7 +388,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: c.danger,
-                          foregroundColor: Colors.white,
+                          foregroundColor: c.onDanger,
                           minimumSize: const Size.fromHeight(48),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),

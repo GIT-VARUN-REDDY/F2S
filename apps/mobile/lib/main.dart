@@ -349,8 +349,8 @@ class _MainShellState extends State<_MainShell> {
                             showNotificationsSheet(context, appState),
                         icon: Badge(
                           isLabelVisible: appState.unreadNotifs > 0,
-                          backgroundColor: c.danger,
-                          textColor: c.isDark ? c.bg : Colors.white,
+                          backgroundColor: c.ember,
+                          textColor: c.foregroundOn(c.ember),
                           label: Text(
                             appState.unreadNotifs > 99
                                 ? '99+'

@@ -309,7 +309,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       await ApiClient.swipe(p.id, 'heart');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('You sent ${p.name} a heart ❤️')));
+            SnackBar(content: Text('You sent ${p.name} a heart 💜')));
       }
     } catch (e) {
       if (mounted) {
@@ -796,8 +796,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                         tooltip: 'Report or block',
                         onPressed: _openReport,
                         style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xE12B1727),
-                          foregroundColor: const Color(0xFFFFB0BE),
+                          backgroundColor: const Color(0xF0231939),
+                          foregroundColor: const Color(0xFFDFCBFF),
                         ),
                         icon: const Icon(Icons.flag_outlined, size: 20),
                       ),

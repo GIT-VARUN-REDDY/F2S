@@ -109,6 +109,15 @@ class PairzeeColors {
   Color get activePillInk => customAccent != null
       ? onAccent : isDark ? ink : const Color(0xFF43264F);
 
+  // Destructive UI remains distinct through its stronger violet, icon,
+  // explicit action labels and existing confirmation dialogs.
+  Color get onDanger => isDark ? const Color(0xFF24143B) : Colors.white;
+  Color get dangerContainer =>
+      isDark ? const Color(0xFF3B2459) : const Color(0xFFEFE4FD);
+  Color get onDangerContainer =>
+      isDark ? const Color(0xFFF1E4FF) : const Color(0xFF3D215E);
+  Color foregroundOn(Color background) => _readableInk(background, onAccent);
+
   static const dark = PairzeeColors(
     isDark: true,
     bg: Color(0xFF080809),
@@ -118,7 +127,7 @@ class PairzeeColors {
     ink3: Color(0xAFF6F5FF),
     ink4: Color(0x57F6F5FF),
     tide: Color(0xFF75DEC9),
-    ember: Color(0xFFFF7E95),
+    ember: Color(0xFFC2AFFF),
     cross: Color(0xFFB19BFF),
     onAccent: Color(0xFF06141C),
     glass: Color(0x11FFFFFF),
@@ -129,7 +138,7 @@ class PairzeeColors {
     edgeStrong: Color(0x57FFFFFF),
     ok: Color(0xFF5FE3A1),
     warn: Color(0xFFFFC866),
-    danger: Color(0xFFFF6B86),
+    danger: Color(0xFFDFCBFF),
   );
 
   static const light = PairzeeColors(
@@ -141,7 +150,7 @@ class PairzeeColors {
     ink3: Color(0xFF555A70),
     ink4: Color(0x6615133A),
     tide: Color(0xFF0BB3A3),
-    ember: Color(0xFFEE4A73),
+    ember: Color(0xFF6444B8),
     cross: Color(0xFF6A55F5),
     onAccent: Color(0xFF43264F),
     glass: Color(0x8AFFFFFF),
@@ -152,7 +161,7 @@ class PairzeeColors {
     edgeStrong: Color(0xFFC9CFDF),
     ok: Color(0xFF12A06A),
     warn: Color(0xFFB97700),
-    danger: Color(0xFFD6264F),
+    danger: Color(0xFF57347F),
   );
 
   static PairzeeColors forAppearance(Brightness brightness, AppearancePalette appearance) {
@@ -170,7 +179,7 @@ class PairzeeColors {
     final secondary = Color.lerp(
       neutral,
       customSurface ?? (appearance.background != null
-          ? Color.lerp(color, isDark ? Colors.white : const Color(0xFFBB707F), .08)!
+          ? Color.lerp(color, isDark ? Colors.white : const Color(0xFF8877BC), .08)!
           : base.bg2),
       tint,
     )!;
@@ -267,13 +276,15 @@ ThemeData buildPairzeeTheme(
     colorScheme: ColorScheme(
       brightness: brightness,
       primary: c.ember,
-      onPrimary: c.onAccent,
+      onPrimary: c.foregroundOn(c.ember),
       secondary: c.cross,
-      onSecondary: c.onAccent,
+      onSecondary: c.foregroundOn(c.cross),
       tertiary: c.tide,
-      onTertiary: c.onAccent,
+      onTertiary: c.foregroundOn(c.tide),
       error: c.danger,
-      onError: Colors.white,
+      onError: c.onDanger,
+      errorContainer: c.dangerContainer,
+      onErrorContainer: c.onDangerContainer,
       surface: c.bg2,
       onSurface: c.ink,
       shadow: c.isDark ? Colors.transparent : base.colorScheme.shadow,
@@ -388,7 +399,7 @@ ThemeData buildPairzeeTheme(
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       thumbColor: WidgetStateProperty.resolveWith(
         (states) =>
-            states.contains(WidgetState.selected) ? Colors.white : c.ink3,
+            states.contains(WidgetState.selected) ? c.foregroundOn(c.ember) : c.ink3,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? c.ember : c.glass3,

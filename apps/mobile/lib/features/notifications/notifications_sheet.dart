@@ -300,7 +300,7 @@ Future<void> showNotificationsSheet(
                                       '$actorName invited you to ${pairzeeGameMeta(n.data['game'])?.label ?? 'a game'}';
                                 } else if (n.type == 'reaction') {
                                   title = n.data['reaction'] == 'heart'
-                                      ? '$actorName sent you a heart ❤️'
+                                      ? '$actorName sent you a heart 💜'
                                       : '$actorName waved at you 👋';
                                 } else if (n.type == 'invite_joined') {
                                   title =

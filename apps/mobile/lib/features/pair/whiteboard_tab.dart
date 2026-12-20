@@ -47,7 +47,8 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
   final GlobalKey _boardKey = GlobalKey();
   bool _exporting = false;
   final List<_Stroke> _strokes = [];
-  String _colorHex = '#ee4a73';
+  static const _defaultInk = '#6846a6';
+  String _colorHex = _defaultInk;
   double _size = 5;
   String _brush = 'pen';
   String _mode = 'stroke'; // 'stroke' | 'fill'
@@ -73,8 +74,8 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
     ('Porcelain', '#f6f5ff'),
     ('Mint', '#46e3d2'),
     ('Lavender', '#9a86ff'),
-    ('Petal', '#ff7e95'),
-    ('Rose', '#ee4a73'),
+    ('Lilac', '#caadf6'),
+    ('Violet', _defaultInk),
     ('Honey', '#ffc866'),
     ('Leaf', '#5fe3a1'),
     ('Ink', '#15133a'),

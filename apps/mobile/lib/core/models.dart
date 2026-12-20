@@ -138,7 +138,7 @@ const kReportReasons = [
 
 const kGames = <GameMeta>[
   GameMeta(id: 'tictactoe', label: 'Tic-Tac-Toe', emoji: '⭕', blurb: 'Get three in a row.'),
-  GameMeta(id: 'connect4', label: 'Connect Four', emoji: '🔴', blurb: 'Drop discs and line up four.'),
+  GameMeta(id: 'connect4', label: 'Connect Four', emoji: '🟣', blurb: 'Drop discs and line up four.'),
   GameMeta(id: 'chess', label: 'Chess', emoji: '♞', blurb: 'Outthink your pair and checkmate.'),
   GameMeta(id: 'reversi', label: 'Reversi', emoji: '🌗', blurb: 'Trap and flip your opponent’s discs.'),
   GameMeta(id: 'checkers', label: 'Checkers', emoji: '⛀', blurb: 'Jump pieces and crown your kings.'),

@@ -1199,7 +1199,7 @@ class _CallAction extends StatelessWidget {
         (onVideo ? const Color(0xDE24182F) : c.glassSolid);
     final effectiveInk = foreground ??
         (isDanger
-            ? const Color(0xFF330815)
+            ? c.onDanger
             : c.isDark || onVideo
                 ? Colors.white
                 : c.ink);
@@ -1218,7 +1218,10 @@ class _CallAction extends StatelessWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Color.alphaBlend(const Color(0x42FFFFFF), background),
+                      Color.alphaBlend(
+                        isDanger ? const Color(0x14FFFFFF) : const Color(0x42FFFFFF),
+                        background,
+                      ),
                       background,
                       Color.alphaBlend(const Color(0x242D194F), background),
                     ],

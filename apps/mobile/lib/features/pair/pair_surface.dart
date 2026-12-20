@@ -269,7 +269,7 @@ class PairFocalGlass extends StatelessWidget {
     final c = PairzeeColors.of(context);
     final (navel, bloom) = switch (scene) {
       PairGlassScene.identity => (
-          const Color(0xFFEB8FB9),
+          const Color(0xFFC3AAEE),
           const Color(0xFF9464E2),
         ),
       PairGlassScene.arcade => (
@@ -277,15 +277,15 @@ class PairFocalGlass extends StatelessWidget {
           const Color(0xFF886AF2),
         ),
       PairGlassScene.cinema => (
-          const Color(0xFFEA8DB4),
+          const Color(0xFFB9ABEF),
           const Color(0xFFA36CF3),
         ),
       PairGlassScene.studio => (
-          const Color(0xFFF5A98F),
+          const Color(0xFFBBB7FA),
           const Color(0xFFBF79E9),
         ),
       PairGlassScene.conversation => (
-          const Color(0xFFF3A2D2),
+          const Color(0xFFD2B2EC),
           const Color(0xFFB387ED),
         ),
     };

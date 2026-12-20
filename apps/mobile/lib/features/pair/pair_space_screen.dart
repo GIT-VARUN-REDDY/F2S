@@ -106,7 +106,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: PairzeeColors.of(ctx).danger, foregroundColor: PairzeeColors.of(ctx).isDark ? PairzeeColors.dark.onAccent : Colors.white, backgroundBuilder: (_, __, child) => child!),
+            style: FilledButton.styleFrom(backgroundColor: PairzeeColors.of(ctx).danger, foregroundColor: PairzeeColors.of(ctx).onDanger, backgroundBuilder: (_, __, child) => child!),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Block & end pair'),
           ),
