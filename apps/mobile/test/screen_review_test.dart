@@ -139,7 +139,7 @@ void main() {
     state.setTab(1);
     state.user = state.user!.withPairId('example-pair');
     await capture('08-pair-space-games');
-    if (Platform.environment['PAIRZEE_CINEMATIC_CAPTURE'] != '1') {
+    {
       final navBrand = find.byKey(const ValueKey('navbar-brand'));
       final navHeader =
           find.ancestor(of: navBrand, matching: find.byType(PreferredSize));
@@ -149,10 +149,10 @@ void main() {
               .01));
       expect(tester.widget<PreferredSize>(navHeader).preferredSize.height,
           closeTo(64 * 1.05 * 1.05, .01));
-      expect(tester.getRect(find.byKey(const ValueKey('navbar-brand'))).height,
-          closeTo(24 * 1.05 * 1.05, .01));
+      expect(tester.widget<PairzeeLogo>(navBrand).height,
+          closeTo(29 * 1.05 * 1.05, .01));
     }
-    expect(find.byIcon(Icons.chat_bubble_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsOneWidget);
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     state.receiveChatMessage(ChatMessageDto.fromJson({
       'id': 'm1',
