@@ -72,6 +72,8 @@ void main() {
         expect(find.text('Play Together'), findsOneWidget);
         await settleCinematicArt(tester, {
           'assets/art/pair-cinematic-scene.webp',
+          'assets/art/pair-cinematic-tictactoe.webp',
+          'assets/art/pair-cinematic-chess.webp',
         });
       }
       await tester.runAsync(() async {
