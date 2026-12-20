@@ -27,7 +27,8 @@ class YourTurnCard extends StatelessWidget {
         listenable: appState,
         builder: (context, child) {
           final account = appState.user;
-          final pairId = appState.pair?.id;
+          final pair = appState.pair;
+          final pairId = pair?.id;
           if (account == null || pairId == null || account.pairId != pairId) {
             return const SizedBox.shrink();
           }
@@ -38,6 +39,7 @@ class YourTurnCard extends StatelessWidget {
                 appState.user?.pairId == pairId &&
                 appState.pair?.id == pairId,
             pairId: pairId,
+            drawsLeft: account.id.compareTo(pair!.partner.id) < 0,
             load: load,
             submit: submit,
           );
@@ -50,12 +52,14 @@ class _TurnContent extends StatefulWidget {
     super.key,
     required this.stillCurrent,
     required this.pairId,
+    required this.drawsLeft,
     required this.load,
     required this.submit,
   });
 
   final bool Function() stillCurrent;
   final String pairId;
+  final bool drawsLeft;
   final YourTurnLoader load;
   final YourTurnSubmitter submit;
 
@@ -329,17 +333,19 @@ class _TurnContentState extends State<_TurnContent>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: _preview(context, 'Your half', round.ownDrawing!),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _preview(
-                        context,
-                        'Their half',
-                        round.partnerDrawing!,
+                    for (final (index, isMine) in [
+                      widget.drawsLeft,
+                      !widget.drawsLeft,
+                    ].indexed) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: _preview(
+                          context,
+                          isMine ? 'Your half' : 'Their half',
+                          isMine ? round.ownDrawing! : round.partnerDrawing!,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ] else if (round.submitted) ...[
@@ -362,6 +368,13 @@ class _TurnContentState extends State<_TurnContent>
                   child: Text(_loading ? 'Checking…' : 'Check again'),
                 ),
               ] else if (_drawOpen) ...[
+                Text(
+                  widget.drawsLeft
+                      ? 'You’re drawing the left half.'
+                      : 'You’re drawing the right half.',
+                  style: title,
+                ),
+                const SizedBox(height: 4),
                 Text(
                   'Your pair won’t see your half until both of you send one.',
                   style: body,

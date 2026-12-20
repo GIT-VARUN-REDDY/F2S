@@ -157,6 +157,12 @@ void main() {
         await tester.tap(draw);
         await tester.pumpAndSettle();
         final canvas = find.byKey(const ValueKey('your-turn-canvas'));
+        expect(
+          find.text(rightHalf
+              ? 'You’re drawing the right half.'
+              : 'You’re drawing the left half.'),
+          findsOneWidget,
+        );
         await tester.ensureVisible(canvas);
         final rect = tester.getRect(canvas);
         Offset point(double x, double y) =>
@@ -200,7 +206,14 @@ void main() {
       expect(fixture.round('nila').canReveal, isTrue);
       expect(find.text('Both halves are ready'), findsOneWidget);
       expect(find.text('Their half'), findsOneWidget);
-      await tester.ensureVisible(find.text('Both halves are ready'));
+      expect(
+        tester.getCenter(find.text('Their half')).dx,
+        lessThan(tester.getCenter(find.text('Your half')).dx),
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Your Turn')),
+        alignment: .12,
+      );
       await tester.pumpAndSettle();
       await capture('both-halves');
 
