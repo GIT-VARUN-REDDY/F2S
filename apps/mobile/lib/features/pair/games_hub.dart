@@ -343,6 +343,11 @@ class _GamesHubState extends State<GamesHub> {
       );
     }
 
+    final games = [
+      ...kGames.where((g) => g.id == 'tictactoe'),
+      ...kGames.where((g) => g.id == 'chess'),
+      ...kGames.where((g) => g.id != 'tictactoe' && g.id != 'chess'),
+    ];
     final invitedGame =
         pairzeeGameMeta(_invite?['game'])?.label ?? 'a game';
     return Column(
@@ -401,7 +406,7 @@ class _GamesHubState extends State<GamesHub> {
             padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: kGames.length,
+            itemCount: games.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               mainAxisSpacing: 10,
@@ -410,7 +415,7 @@ class _GamesHubState extends State<GamesHub> {
                   (scale - 1).clamp(0.0, 2.0) * 132,
             ),
             itemBuilder: (_, i) {
-              final g = kGames[i];
+              final g = games[i];
               return DecoratedBox(
                 decoration: pairCinematicGlass(c, radius: 21),
                 child: Padding(
