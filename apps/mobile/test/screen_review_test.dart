@@ -192,6 +192,15 @@ void main() {
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     semantics.dispose();
     state.receivePartnerMood({'userId': 'partner', 'mood': 'adventure'});
+    final capturing = Platform.environment['PAIRZEE_CINEMATIC_CAPTURE'] == '1';
+    final pairScroll = find.descendant(
+      of: find.byType(PairSpaceScreen), matching: find.byType(Scrollable),
+    ).first;
+    if (capturing) {
+      await tester.pump();
+      await tester.scrollUntilVisible(find.text('Nila: Feeling adventurous'),
+          220, scrollable: pairScroll, maxScrolls: 32);
+    }
     await capture('08c-pair-space-legacy-mood');
     expect(find.text('Nila: Feeling adventurous'), findsOneWidget);
     expect(find.textContaining('feeling feeling'), findsNothing);
@@ -204,6 +213,10 @@ void main() {
     state.receivePartnerMood({'userId': 'partner', 'mood': null});
     await tester.pump();
     expect(find.text('Nila is feeling sad'), findsNothing);
+    if (capturing) {
+      tester.state<ScrollableState>(pairScroll).position.jumpTo(0);
+      await tester.pump();
+    }
     state.setPairSubTab(2);
     await capture('09-pair-space-draw');
     state.setPairSubTab(3);
