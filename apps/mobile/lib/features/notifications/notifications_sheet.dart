@@ -341,34 +341,22 @@ Future<void> showNotificationsSheet(
                                   clipBehavior: Clip.antiAlias,
                                   child: Ink(
                                     decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: c.isDark
-                                            ? (focused || n.isUnread
-                                                ? const [
-                                                    Color(0xFF513855),
-                                                    Color(0xFF352647),
-                                                    Color(0xFF42315D)
-                                                  ]
-                                                : const [
-                                                    Color(0xFF392943),
-                                                    Color(0xFF261E35),
-                                                    Color(0xFF332543)
-                                                  ])
-                                            : (focused || n.isUnread
-                                                ? const [
-                                                    Color(0xFFFFF8FD),
-                                                    Color(0xFFFBE5F3),
-                                                    Color(0xFFEEDDFB)
-                                                  ]
-                                                : const [
-                                                    Color(0xFFFFFEFF),
-                                                    Color(0xFFFAF2F8),
-                                                    Color(0xFFF3EBFA)
-                                                  ]),
-                                        stops: const [0, .58, 1],
-                                      ),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(color: focused || n.isUnread
+                                          ? c.edgeStrong : c.edge),
+                                      gradient: focused || n.isUnread
+                                          ? LinearGradient(
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                              colors: [
+                                                c.glassSolid,
+                                                Color.alphaBlend(
+                                                  c.cross.withValues(alpha: c.isDark ? .20 : .16),
+                                                  c.bg2,
+                                                ),
+                                              ],
+                                            )
+                                          : c.quietGlassGrad,
                                     ),
                                     child: InkWell(
                                       onTap: gameUnavailable ||

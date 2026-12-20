@@ -343,18 +343,23 @@ class _GamesHubState extends State<GamesHub> {
       );
     }
 
+    final games = [
+      ...kGames.where((g) => g.id == 'tictactoe'),
+      ...kGames.where((g) => g.id == 'chess'),
+      ...kGames.where((g) => g.id != 'tictactoe' && g.id != 'chess'),
+    ];
     final invitedGame =
         pairzeeGameMeta(_invite?['game'])?.label ?? 'a game';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PairActivityHeading(
-          icon: Icons.sports_esports_outlined,
-          title: 'Play Together',
-          scene: PairGlassScene.arcade,
-          subtitle: 'Pick a game and invite your pair.',
+        Semantics(
+          header: true,
+          child: Text('Play Together', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          )),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 7),
         if (_invite != null)
           LiquidGlassCard(
             strong: true,
@@ -401,46 +406,54 @@ class _GamesHubState extends State<GamesHub> {
             padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: kGames.length,
+            itemCount: games.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              mainAxisExtent: artworkHeight + 138 +
+              mainAxisExtent: artworkHeight + 96 +
                   (scale - 1).clamp(0.0, 2.0) * 132,
             ),
             itemBuilder: (_, i) {
-              final g = kGames[i];
-              return LiquidGlassCard(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-                radius: 21,
-                showShadow: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              final g = games[i];
+              return DecoratedBox(
+                decoration: pairCinematicGlass(c, radius: 21),
+                child: Padding(
+                 padding: const EdgeInsets.fromLTRB(3, 3, 3, 7),
+                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     PairzeeArtwork(
                       key: ValueKey('game-cover-${g.id}'),
-                      asset: g.coverAsset,
+                      asset: switch (g.id) {
+                        'tictactoe' => 'assets/art/pair-cinematic-tictactoe.webp',
+                        'chess' => 'assets/art/pair-cinematic-chess.webp',
+                        _ => g.coverAsset,
+                      },
                       height: artworkHeight,
-                      radius: 14,
+                      radius: 17,
                       fallback: _arcadeIcon(g.id),
                     ),
                     const SizedBox(height: 8),
-                    Text(g.label, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Expanded(child: Text(g.blurb, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall)),
-                    const SizedBox(height: 4),
-                    OutlinedButton(
+                    Text(g.label, maxLines: 2, textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    const Spacer(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 42),
+                        backgroundColor: c.isDark ? c.glass3 : const Color(0xffffd5c2),
+                        foregroundColor: c.ink,
+                        minimumSize: const Size(double.infinity, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                       onPressed: _invite != null || _busy ? null : () => _sendInvite(g.id),
                       child: Text('Invite', semanticsLabel: 'Invite to ${g.label}'),
+                      ),
                     ),
                   ],
+                 ),
                 ),
               );
             },

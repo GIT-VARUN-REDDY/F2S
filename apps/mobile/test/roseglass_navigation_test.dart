@@ -70,6 +70,20 @@ void main() {
     });
   }
 
+  for (final brightness in Brightness.values) {
+    testWidgets('paired capsule aligns icons beside labels in ${brightness.name}',
+        (tester) async {
+      await tester.pumpWidget(navigation(
+        index: 1, paired: true, brightness: brightness,
+      ));
+      final label = tester.getCenter(find.text('Pair Space'));
+      final icon = tester.getCenter(find.byIcon(Icons.link_rounded));
+      expect(icon.dx, lessThan(label.dx));
+      expect(icon.dy, closeTo(label.dy, 1.5));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('indicator follows logical slots in RTL', (tester) async {
     await tester.pumpWidget(navigation(index: 0, direction: TextDirection.rtl));
     final right = tester.getCenter(pill).dx;

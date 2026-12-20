@@ -9,6 +9,7 @@ import 'package:pairzee/core/app_state.dart';
 import 'package:pairzee/core/growth.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/features/pair/pair_space_screen.dart';
+import 'package:pairzee/features/pair/pair_pill_preferences.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -89,26 +90,32 @@ void main() {
 
       expect(tester.takeException(), isNull);
       if (variant != 'before') {
-        final eyebrow = find.text('JUST THE TWO OF YOU');
-        final artwork = find.byKey(const ValueKey('pair-space-two-links-art'));
+        final title = find.byKey(const ValueKey('pair-cinematic-title'));
+        final artwork = find.byKey(const ValueKey('pair-cinematic-art'));
         final pairMenu = find.byTooltip('Pair safety and options');
-        expect(eyebrow, findsOneWidget);
+        expect(title, findsOneWidget);
         expect(artwork, findsOneWidget);
-        await tester.runAsync(() async {
-          await precacheImage(
-            const AssetImage('assets/art/pair-two-links.png'),
-            tester.element(artwork),
-          ).timeout(const Duration(seconds: 5));
-        });
+        expect(pairMenu, findsOneWidget);
+        expect(tester.getBottomLeft(title).dy, lessThan(tester.getTopLeft(artwork).dy));
+        expect(tester.getSize(artwork).aspectRatio, closeTo(1.73, .02));
+        expect(tester.getBottomLeft(artwork).dy,
+            lessThan(tester.getTopLeft(find.text('Games')).dy));
+        await tester.tap(pairMenu);
         await tester.pump();
-        final decodedArtwork = find.descendant(of: artwork, matching: find.byType(RawImage));
-        expect(tester.widget<RawImage>(decodedArtwork).image, isNotNull);
-        expect(tester.getRect(eyebrow).right, lessThan(tester.getRect(artwork).left));
-        expect(tester.getRect(artwork).right, lessThanOrEqualTo(tester.getRect(pairMenu).left));
-        expect(tester.widget<Image>(artwork).fit, BoxFit.contain);
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('Report Nila'), findsOneWidget);
+        expect(find.text('Block Nila'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         expect(find.text('Aria & Nila'), findsOneWidget);
         expect(find.byType(ChatUnreadDot), findsOneWidget);
         expect(find.text('Games'), findsOneWidget);
+        final actionWidth = tester.getSize(find.byKey(const ValueKey(PairPill.voice))).width;
+        expect(tester.getSize(find.byKey(const ValueKey(PairPill.video))).width,
+            closeTo(actionWidth, 1));
+        expect(tester.getSize(find.byKey(const ValueKey(PairPill.chat))).width,
+            closeTo(actionWidth, 1));
         await tester.tap(find.text('Voice call'));
         await tester.tap(find.text('Video call'));
         expect(calls, ['audio', 'video']);

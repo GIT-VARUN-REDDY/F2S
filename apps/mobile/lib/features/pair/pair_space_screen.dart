@@ -290,153 +290,101 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(30),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: c.isDark
-                              ? const [Color(0xFF3F244C), Color(0xFF1B142C), Color(0xFF38223A)]
-                              : const [Color(0xFFFFDDEB), Color(0xFFFFF4F9), Color(0xFFF2DFFA)],
-                        ),
+            DecoratedBox(
+              decoration: pairCinematicGlass(c, radius: 24),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 11, 1, 11),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 2),
+                    SizedBox(
+                      width: 120,
+                      height: 70,
+                      child: Stack(
+                        children: [
+                          PositionedDirectional(
+                            start: 49,
+                            child: _CinematicAvatar(
+                              name: partner.name,
+                              photo: partner.photos.firstOrNull?.thumb,
+                            ),
+                          ),
+                          PositionedDirectional(
+                            start: 0,
+                            child: _CinematicAvatar(
+                              name: me.name,
+                              photo: me.photos.firstOrNull?.thumb,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    const SizedBox(width: 11),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text('JUST THE TWO OF YOU',
-                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                  color: c.ink2, letterSpacing: 1.5, fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            ExcludeSemantics(
-                              child: SizedBox(
-                                width: (MediaQuery.sizeOf(context).width * .23)
-                                    .clamp(70.0, 100.0).toDouble(),
-                                height: 58,
-                                child: Image.asset(
-                                  'assets/art/pair-two-links.png',
-                                  key: const ValueKey('pair-space-two-links-art'),
-                                  fit: BoxFit.contain,
-                                  alignment: Alignment.center,
-                                  filterQuality: FilterQuality.medium,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            PopupMenuButton<String>(
-                              tooltip: 'Pair safety and options',
-                              onSelected: (v) async {
-                                if (v == 'report') await _openReportPartner(partner.id, partner.name);
-                                if (v == 'block') await _confirmBlock(partner.id, partner.name);
-                                if (v == 'unpair') await _confirmUnpair();
-                              },
-                              itemBuilder: (_) => [
-                                PopupMenuItem(value: 'report', child: Text('Report $partnerFirst')),
-                                PopupMenuItem(value: 'block', child: Text('Block $partnerFirst', style: TextStyle(color: c.danger))),
-                                const PopupMenuDivider(),
-                                const PopupMenuItem(value: 'unpair', child: Text('End pair')),
-                              ],
-                            ),
-                          ],
-                        ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 83,
-                              height: 53,
-                              child: Stack(
-                                children: [
-                                  PositionedDirectional(start: 0, child: AvatarBadge(
-                                    name: me.name, photoUrl: me.photos.firstOrNull?.thumb, size: 50)),
-                                  PositionedDirectional(start: 31, child: AvatarBadge(
-                                    name: partner.name, photoUrl: partner.photos.firstOrNull?.thumb,
-                                    size: 50, isOnline: partner.isOnline, showPresence: true)),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Semantics(
-                                    header: true,
-                                    child: Text(
-                                      '${me.name.split(' ').first} & $partnerFirst',
-                                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                        color: c.ink, fontWeight: FontWeight.w800, height: 1.08),
-                                      maxLines: 2, overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${partner.isOnline ? 'Online now' : 'Offline'} · Day $daysTogether',
-                                    style: Theme.of(context).textTheme.labelMedium?.copyWith(color: c.ink2),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Column(
-                          children: [
-                            Row(
-                              children: [
-                                for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
-                                  if (index > 0) const SizedBox(width: 6),
-                                  Expanded(
-                                    key: ValueKey(pill),
-                                    child: PairCanvasAction(
-                                      icon: pill.icon,
-                                      label: pill.label,
-                                      primary: pill == PairPill.chat,
-                                      unread: pill == PairPill.chat &&
-                                          widget.appState.unreadChat > 0,
-                                      onTap: switch (pill) {
-                                        PairPill.voice => () => widget.onStartCall('audio'),
-                                        PairPill.video => () => widget.onStartCall('video'),
-                                        _ => _openChat,
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            PairActivityTabs(
-                              selected: tabIdx,
-                              onSelected: widget.appState.setPairSubTab,
-                            ),
-                          ],
-                        ),
+                        Semantics(header: true, child: Text(
+                          '${me.name.split(' ').first} & $partnerFirst',
+                          key: const ValueKey('pair-cinematic-title'),
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            color: c.ink, fontSize: 21, height: 1.1,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                        )),
+                        const SizedBox(height: 4),
+                        Text('${partner.isOnline ? 'Online now' : 'Offline'} · Day $daysTogether',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.ink2)),
+                      ],
+                    )),
+                    PopupMenuButton<String>(
+                      tooltip: 'Pair safety and options',
+                      icon: Icon(Icons.more_horiz_rounded, color: c.ink2),
+                      onSelected: (v) async {
+                        if (v == 'report') await _openReportPartner(partner.id, partner.name);
+                        if (v == 'block') await _confirmBlock(partner.id, partner.name);
+                        if (v == 'unpair') await _confirmUnpair();
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(value: 'report', child: Text('Report $partnerFirst')),
+                        PopupMenuItem(value: 'block', child: Text('Block $partnerFirst', style: TextStyle(color: c.danger))),
+                        const PopupMenuDivider(),
+                        const PopupMenuItem(value: 'unpair', child: Text('End pair')),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            SameBrainCard(
-              key: ValueKey((me.id, pair.id)),
-              load: widget.loadGrowth,
-              submit: widget.submitGrowth,
+            const SizedBox(height: 7),
+            Row(children: [
+              for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
+                if (index > 0) const SizedBox(width: 6),
+                Expanded(key: ValueKey(pill), child: PairCanvasAction(
+                  icon: switch (pill) {
+                    PairPill.voice => Icons.call_outlined,
+                    PairPill.video => Icons.videocam_outlined,
+                    _ => Icons.chat_bubble_outline_rounded,
+                  },
+                  label: pill.label,
+                  unread: pill == PairPill.chat && widget.appState.unreadChat > 0,
+                  onTap: switch (pill) {
+                    PairPill.voice => () => widget.onStartCall('audio'),
+                    PairPill.video => () => widget.onStartCall('video'),
+                    _ => _openChat,
+                  },
+                )),
+              ],
+            ]),
+            const SizedBox(height: 9),
+            const _CinematicPairArt(),
+            const SizedBox(height: 9),
+            PairActivityTabs(
+              selected: tabIdx,
+              onSelected: widget.appState.setPairSubTab,
+              cinematic: true,
             ),
+            const SizedBox(height: 9),
             ResumeChessCard(
               key: ValueKey((me.id, pair.id, partner.id)),
               appState: widget.appState,
@@ -471,6 +419,11 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ),
             ),
             const SizedBox(height: 14),
+            SameBrainCard(
+              key: ValueKey((me.id, pair.id)),
+              load: widget.loadGrowth,
+              submit: widget.submitGrowth,
+            ),
             if (moodLine != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -567,6 +520,63 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
 }
 
 /// A single visual indicator, announced without relying on its color.
+class _CinematicAvatar extends StatelessWidget {
+  const _CinematicAvatar({required this.name, this.photo});
+
+  final String name;
+  final String? photo;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: c.isDark ? const Color(0xffe1d7ee) : Colors.white, width: 2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: AvatarBadge(name: name, photoUrl: photo, size: 65),
+      ),
+    );
+  }
+}
+
+class _CinematicPairArt extends StatelessWidget {
+  const _CinematicPairArt();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    return ExcludeSemantics(
+      child: AspectRatio(
+        key: const ValueKey('pair-cinematic-art'),
+        aspectRatio: 1.73,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(25),
+          child: Stack(fit: StackFit.expand, children: [
+            Image.asset(
+              'assets/art/pair-cinematic-scene.webp',
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => DecoratedBox(
+                decoration: BoxDecoration(gradient: c.brandGrad),
+                child: Center(child: Image.asset(
+                  'assets/art/pair-two-links.png',
+                  fit: BoxFit.contain,
+                )),
+              ),
+            ),
+            DecoratedBox(decoration: BoxDecoration(
+              border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? .37 : .80)),
+              borderRadius: BorderRadius.circular(25),
+            )),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class PairCanvasAction extends StatelessWidget {
   const PairCanvasAction({
     super.key,
@@ -587,22 +597,23 @@ class PairCanvasAction extends StatelessWidget {
     final edited = tint.background != null || tint.label != null;
     final fill = tint.background ?? (primary ? c.brandGrad.colors.first : c.glass2)
         .withValues(alpha: 1);
-    final defaultInk = primary ? c.onAccent : c.ink;
+    final defaultInk = c.ink;
     final color = edited ? tint.readableLabel(defaultInk, defaultBackground: fill)
         : defaultInk;
     return Material(
       color: Colors.transparent,
       child: Ink(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(15),
-          color: edited ? fill : (primary ? null : c.glass2),
-          gradient: !edited && primary ? c.brandGrad : null,
+          borderRadius: BorderRadius.circular(22),
+          color: edited ? fill : null,
+          gradient: !edited ? pairCinematicGlass(c).gradient : null,
+          border: pairCinematicGlass(c).border,
         ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(22),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
+            constraints: const BoxConstraints(minHeight: 52),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
               child: Column(
@@ -611,7 +622,7 @@ class PairCanvasAction extends StatelessWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Icon(icon, size: 20, color: color),
+                      Icon(icon, size: 23, color: color),
                       if (unread) const PositionedDirectional(
                         end: -5, top: -2, child: ChatUnreadDot(),
                       ),

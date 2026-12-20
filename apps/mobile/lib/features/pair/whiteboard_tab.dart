@@ -407,7 +407,7 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
               borderRadius: BorderRadius.circular(20),
               child: Container(
                 decoration: BoxDecoration(
-                  color: c.isDark ? const Color(0xCC0D0B22) : Colors.white.withValues(alpha: 0.9),
+                  color: c.isDark ? c.glassSolid : Colors.white,
                   border: Border.all(color: c.edge),
                   borderRadius: BorderRadius.circular(20),
                 ),
@@ -480,7 +480,7 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                           child: RepaintBoundary(
                             key: _boardKey,
                             child: CustomPaint(
-                              painter: _BoardPainter(strokes: List.of(_strokes), bg: c.isDark ? const Color(0xFF0D0B22) : Colors.white),
+                              painter: _BoardPainter(strokes: List.of(_strokes), bg: c.isDark ? c.glassSolid : Colors.white),
                               child: const SizedBox.expand(),
                             ),
                           ),

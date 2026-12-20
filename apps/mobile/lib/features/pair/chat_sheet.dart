@@ -52,8 +52,7 @@ class ChatBubbleAppearance {
     final override = mine ? palette?.sentBubble : palette?.receivedBubble;
     final requestedText = mine ? palette?.sentText : palette?.receivedText;
     final defaultText = mine ? colors.onAccent : colors.ink;
-    final fill = override ??
-        (mine ? null : colors.isDark ? const Color(0xFF372441) : const Color(0xFFF6E1EF));
+    final fill = override ?? (mine ? null : colors.glassSolid);
     final text = requestedText ??
         (override == null ? defaultText : _readableText(defaultText, override));
     return ChatBubbleAppearance._(

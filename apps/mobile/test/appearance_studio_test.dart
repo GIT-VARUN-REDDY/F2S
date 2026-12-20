@@ -36,6 +36,7 @@ void main() {
       ..user = UserMe.fromJson({'id': 'fixture', 'name': 'Ari', 'onboarded': true});
     const captureKey = ValueKey('template-capture');
     await tester.pumpWidget(RepaintBoundary(key: captureKey, child: MaterialApp(
+      debugShowCheckedModeBanner: false,
       theme: buildPairzeeTheme(Brightness.light),
       home: Scaffold(body: ProfileScreen(appState: state)),
     )));

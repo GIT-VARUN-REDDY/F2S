@@ -454,13 +454,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               key: const ValueKey('profile-editorial-hero'),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(27),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: c.isDark
-                      ? const [Color(0xFF3B2546), Color(0xFF1D192D)]
-                      : const [Color(0xFFFFE5F3), Color(0xFFEDE3FF)],
-                ),
+                gradient: c.quietGlassGrad,
+                border: Border.all(color: c.edgeStrong),
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(17, 19, 16, 20),

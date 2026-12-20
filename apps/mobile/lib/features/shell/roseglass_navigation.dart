@@ -4,7 +4,7 @@ import '../../theme/pairzee_theme.dart';
 import '../pair/pair_space_screen.dart' show ChatUnreadDot;
 
 const _navScale = 1.05 * 1.05;
-const _glideDuration = Duration(milliseconds: 290);
+const _glideDuration = Duration(milliseconds: 320);
 const _glideCurve = Cubic(0.23, 0.72, 0.30, 1);
 
 class RoseglassNavigation extends StatelessWidget {
@@ -49,13 +49,16 @@ class RoseglassNavigation extends StatelessWidget {
         builder: (context, constraints) {
           final slotWidth = constraints.maxWidth / visible.length;
           final inset = (slotWidth * 0.035).clamp(2.0, 4.0).toDouble();
-          final fill = c.isDark && c.customAccent == null
-              ? const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF795172), Color(0xFF51416D)],
-                )
-              : c.activePillGrad;
+          final inline = slotWidth >= 132 && scale <= 1.20;
+          final custom = c.customAccent != null;
+          final fill = custom ? c.activePillGrad : LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomRight,
+            colors: c.isDark
+                ? const [Color(0xFF64517D), Color(0xFF433754), Color(0xFF55416D)]
+                : const [Color(0xFFF9F1FF), Color(0xFFE5CDF8), Color(0xFFF7ECFC)],
+            stops: const [0, 0.56, 1],
+          );
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -71,8 +74,8 @@ class RoseglassNavigation extends StatelessWidget {
                     gradient: fill,
                     border: Border.all(
                       color: c.isDark
-                          ? const Color(0xFF906D8D)
-                          : const Color(0x62FFFFFF),
+                          ? const Color(0x888C75AD)
+                          : const Color(0xDAFFFFFF),
                     ),
                   ),
                 ),
@@ -91,7 +94,11 @@ class RoseglassNavigation extends StatelessWidget {
                 children: List.generate(visible.length, (slot) {
                   final i = visible[slot];
                   final selected = slot == selectedIndex;
-                  final fg = selected ? c.activePillInk : c.ink2;
+                  final fg = selected
+                      ? (custom ? c.activePillInk : c.isDark
+                          ? const Color(0xFFF9F0FF)
+                          : const Color(0xFF332640))
+                      : c.ink2;
                   final unread = i == 1 && hasUnreadChat;
                   void select() => onSelect(i);
                   return Expanded(
@@ -103,7 +110,8 @@ class RoseglassNavigation extends StatelessWidget {
                       excludeSemantics: true,
                       child: SpringTap(
                         onTap: select,
-                        child: Column(
+                        child: Flex(
+                          direction: inline ? Axis.horizontal : Axis.vertical,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Stack(
@@ -122,8 +130,9 @@ class RoseglassNavigation extends StatelessWidget {
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 2),
-                            Padding(
+                            SizedBox(width: inline ? 5 : 0, height: inline ? 0 : 2),
+                            Flexible(
+                              child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 4),
                               child: Text(
                                 _labels[i],
@@ -133,10 +142,11 @@ class RoseglassNavigation extends StatelessWidget {
                                 style: TextStyle(
                                   color: fg,
                                   height: 1.13,
-                                  fontSize: 11.5,
+                                  fontSize: inline ? 14 : 11.5,
                                   fontWeight:
                                       selected ? FontWeight.w800 : FontWeight.w600,
                                 ),
+                              ),
                               ),
                             ),
                           ],

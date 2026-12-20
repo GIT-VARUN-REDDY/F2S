@@ -16,9 +16,9 @@ class RoseglassArt extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final scale = focused ? math.min(w, h * 2.8) : math.max(w, h);
-    final rose = dark ? const Color(0xFFB43B80) : const Color(0xFFF393BD);
-    final violet = dark ? const Color(0xFF674ED7) : const Color(0xFFA58AFF);
-    final pearl = dark ? const Color(0xFF885BA9) : const Color(0xFFFFFFFF);
+    final rose = dark ? const Color(0xFFB279A1) : const Color(0xFFE8D5F0);
+    final violet = dark ? const Color(0xFF77738D) : const Color(0xFFC1C8DE);
+    final pearl = dark ? const Color(0xFF818497) : const Color(0xFFFFFFFF);
 
     void glow(Offset at, double radius, Color color, double alpha) {
       final bounds = Rect.fromCircle(center: at, radius: radius);
@@ -105,10 +105,10 @@ class RoseglassRim extends CustomPainter {
     final low = Offset(size.width * .91, size.height * 1.12);
     // Raw gradient stops interpolate RGB as well as alpha. A light glint
     // must fade to clear white, not clear black, to avoid a smoky halo.
-    // Dark surfaces get a restrained plum edge, not an opaque-looking white
+    // Dark surfaces get a restrained silver edge, not an opaque-looking white
     // halo. Keep both ends of each gradient in the same hue.
-    final upperTint = dark ? const Color(0xFF8D5AAC) : Colors.white;
-    final lowerTint = dark ? const Color(0xFF916397) : Colors.white;
+    final upperTint = dark ? const Color(0xFFB7BACD) : Colors.white;
+    final lowerTint = dark ? const Color(0xFFA8A4BB) : Colors.white;
     final upperStrength = dark ? (bright ? .10 : .07) : (bright ? .36 : .27);
     final lowerStrength = dark ? .065 : .18;
     canvas.save();
@@ -139,6 +139,26 @@ class RoseglassRim extends CustomPainter {
           const [0, 1],
         ),
     );
+    // A subpixel specular line stays on the surface; there is no halo outside.
+    final rimRect = rect.deflate(.5);
+    if (!rimRect.isEmpty) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rimRect, Radius.circular(math.max(0.0, radius - .5))),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .8
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              upperTint.withValues(alpha: dark ? .12 : .88),
+              upperTint.withValues(alpha: dark ? .035 : .27),
+              lowerTint.withValues(alpha: dark ? .11 : .77),
+            ],
+            stops: const [0, .62, 1],
+          ).createShader(rect),
+      );
+    }
     canvas.restore();
   }
 

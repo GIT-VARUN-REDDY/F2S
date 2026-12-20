@@ -102,6 +102,10 @@ void main() {
       int peakLift(List<int> bytes) {
         var maxLift = 0;
         for (var index = 0; index < bytes.length; index += 4) {
+          final x = (index ~/ 4) % _width;
+          final y = (index ~/ 4) ~/ _width;
+          // The thin specular stroke is intentional; check the interior body.
+          if (x < 2 || y < 2 || x >= _width - 2 || y >= _height - 2) continue;
           final lift = bytes[index] + bytes[index + 1] + bytes[index + 2] -
               (0x35 + 0x28 + 0x3D);
           if (lift > maxLift) maxLift = lift;
@@ -109,6 +113,9 @@ void main() {
         return maxLift;
       }
 
+      for (final corner in [0, (_width - 1) * 4, (_height - 1) * _width * 4]) {
+        expect(actual.sublist(corner, corner + 4), [0x35, 0x28, 0x3D, 0xFF]);
+      }
       final oldLift = peakLift(expected);
       final newLift = peakLift(actual);
       expect(newLift, greaterThan(3), reason: 'Keep a small tinted rim');

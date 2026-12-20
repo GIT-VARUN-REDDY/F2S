@@ -245,7 +245,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
       ),
     );
     return Material(
-      color: colors.isDark ? const Color(0xFF100D21) : colors.bg,
+      color: colors.bg,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -255,17 +255,7 @@ class _PairzeeCallScreenState extends State<PairzeeCallScreen> {
                 gradient: RadialGradient(
                   center: const Alignment(0, -.25),
                   radius: .95,
-                  colors: colors.isDark
-                      ? const [
-                          Color(0xFF573057),
-                          Color(0xFF2C1D42),
-                          Color(0xFF110D1D),
-                        ]
-                      : [
-                          const Color(0xFFF5CFEA),
-                          const Color(0xFFF0E6FA),
-                          colors.bg,
-                        ],
+                  colors: [colors.glassSolid, colors.bg2, colors.bg],
                 ),
               ),
             ),

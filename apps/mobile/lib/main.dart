@@ -329,7 +329,10 @@ class _MainShellState extends State<_MainShell> {
                   4 * _navSize,
                 ),
                 child: LiquidGlassCard(
-                  radius: 20 * _navSize,
+                  radius: 999,
+                  blur: 13,
+                  showShadow: false,
+                  strong: true,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12 * _navSize,
                     vertical: 3 * _navSize,
@@ -344,25 +347,10 @@ class _MainShellState extends State<_MainShell> {
                             alignment: AlignmentDirectional.centerStart,
                             child: PairzeeLogo(
                               key: ValueKey('navbar-brand'),
-                              height: 24 * _navSize,
-                              markOffset: Offset(2.5, 0),
-                              wordGap: 0,
+                              height: 29 * _navSize,
+                              wordGap: 5,
                             ),
                           ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip:
-                            c.isDark ? 'Use light theme' : 'Use dark theme',
-                        onPressed: () => appState.setThemeMode(
-                          c.isDark ? ThemeMode.light : ThemeMode.dark,
-                        ),
-                        icon: Icon(
-                          c.isDark
-                              ? Icons.light_mode_rounded
-                              : Icons.dark_mode_rounded,
-                          size: 21,
-                          color: c.ink2,
                         ),
                       ),
                       IconButton(
@@ -397,7 +385,11 @@ class _MainShellState extends State<_MainShell> {
                           borderRadius: BorderRadius.circular(22),
                         ),
                         onSelected: (v) async {
-                          if (v == 'dnd') {
+                          if (v == 'appearance') {
+                            appState.setThemeMode(
+                              c.isDark ? ThemeMode.light : ThemeMode.dark,
+                            );
+                          } else if (v == 'dnd') {
                             try {
                               final next = await ApiClient.setSettings(
                                 dnd: !u.dnd,
@@ -417,6 +409,10 @@ class _MainShellState extends State<_MainShell> {
                           }
                         },
                         itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'appearance',
+                            child: Text(c.isDark ? 'Use light theme' : 'Use dark theme'),
+                          ),
                           PopupMenuItem(
                             value: 'dnd',
                             child: Row(
@@ -496,16 +492,16 @@ class _MainShellState extends State<_MainShell> {
                   page: AnimatedSwitcher(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
-                        : const Duration(milliseconds: 250),
+                        : const Duration(milliseconds: 320),
                     reverseDuration: Duration.zero,
                     layoutBuilder: (active, _) =>
                         active ?? const SizedBox.shrink(),
                     switchInCurve: const Cubic(0.22, 1, 0.36, 1),
                     transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: Tween<double>(begin: 0.76, end: 1).animate(anim),
+                      opacity: Tween<double>(begin: 0.90, end: 1).animate(anim),
                       child: SlideTransition(
                         position: Tween<Offset>(
-                          begin: const Offset(0, 0.009),
+                          begin: const Offset(0, 0.014),
                           end: Offset.zero,
                         ).animate(anim),
                         child: child,
@@ -554,12 +550,12 @@ class _MainShellState extends State<_MainShell> {
           bottomNavigationBar: _watchFullscreen ? null : SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              padding: const EdgeInsets.fromLTRB(paired ? 25 : 12, 0, paired ? 25 : 12, 12),
               child: LiquidGlassCard(
                 strong: true,
-                blur: 9,
+                blur: 15,
                 showShadow: false,
-                radius: 34 * _navSize,
+                radius: 999,
                 padding: const EdgeInsets.all(6 * _navSize),
                 child: RoseglassNavigation(
                   index: tab,

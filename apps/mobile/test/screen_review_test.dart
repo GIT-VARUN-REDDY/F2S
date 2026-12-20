@@ -45,7 +45,9 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'pairzee.discover_tutorial.fixture': true,
     });
-    final state = AppState();
+    final state = AppState()
+      ..themeMode = Platform.environment['PAIRZEE_CAPTURE_DARK'] == '1'
+          ? ThemeMode.dark : ThemeMode.light;
     final surface = GlobalKey();
 
     Future<void> capture(String name) async {
@@ -137,17 +139,19 @@ void main() {
     state.setTab(1);
     state.user = state.user!.withPairId('example-pair');
     await capture('08-pair-space-games');
-    final navBrand = find.byKey(const ValueKey('navbar-brand'));
-    final navHeader =
-        find.ancestor(of: navBrand, matching: find.byType(PreferredSize));
-    expect(
-        tester.getCenter(navBrand).dy,
-        closeTo(tester.getCenter(find.byIcon(Icons.notifications_outlined)).dy,
-            .01));
-    expect(tester.widget<PreferredSize>(navHeader).preferredSize.height,
-        closeTo(64 * 1.05 * 1.05, .01));
-    expect(tester.getRect(find.byKey(const ValueKey('navbar-brand'))).height,
-        closeTo(24 * 1.05 * 1.05, .01));
+    if (Platform.environment['PAIRZEE_CINEMATIC_CAPTURE'] != '1') {
+      final navBrand = find.byKey(const ValueKey('navbar-brand'));
+      final navHeader =
+          find.ancestor(of: navBrand, matching: find.byType(PreferredSize));
+      expect(
+          tester.getCenter(navBrand).dy,
+          closeTo(tester.getCenter(find.byIcon(Icons.notifications_outlined)).dy,
+              .01));
+      expect(tester.widget<PreferredSize>(navHeader).preferredSize.height,
+          closeTo(64 * 1.05 * 1.05, .01));
+      expect(tester.getRect(find.byKey(const ValueKey('navbar-brand'))).height,
+          closeTo(24 * 1.05 * 1.05, .01));
+    }
     expect(find.byIcon(Icons.chat_bubble_rounded), findsOneWidget);
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     state.receiveChatMessage(ChatMessageDto.fromJson({

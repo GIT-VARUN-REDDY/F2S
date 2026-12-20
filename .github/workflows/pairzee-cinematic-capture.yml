@@ -1,0 +1,42 @@
+name: Pairzee cinematic Flutter captures
+on:
+  push:
+    branches: ['dot/pairzee-cinematic-capture', 'dot/pairzee-cinematic-review']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "PAIRZEE_SCREENSHOT_FONT_DIR=$RUNNER_TEMP/flutter/bin/cache/artifacts/material_fonts" >> "$GITHUB_ENV"
+      - name: Resolve Flutter dependencies
+        working-directory: apps/mobile
+        run: |
+          flutter --no-version-check precache
+          flutter --no-version-check pub get --enforce-lockfile
+      - name: Analyze the redesign
+        working-directory: apps/mobile
+        run: flutter --no-version-check analyze --no-pub lib
+      - name: Render real Flutter screens
+        run: bash scripts/pairzee-cinematic-capture.sh "$RUNNER_TEMP/Pairzee-cinematic-captures"
+      - name: Check app regressions
+        working-directory: apps/mobile
+        if: always()
+        run: flutter --no-version-check test --no-pub --reporter expanded
+      - name: Upload capture artifacts and test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-cinematic-captures
+          path: ${{ runner.temp }}/Pairzee-cinematic-captures
+          if-no-files-found: error
