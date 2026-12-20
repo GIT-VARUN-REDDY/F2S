@@ -62,6 +62,12 @@ void main() {
       expect(tester.takeException(), isNull, reason: name);
       final output = Platform.environment['PAIRZEE_SCREENSHOT_DIR'];
       if (output == null) return;
+      if (name == '02-sign-in' || name == '12-compact-dark-sign-in') {
+        await settleCinematicArt(tester, {
+          'assets/art/welcome.webp',
+          'assets/google-sign-in-logo.png',
+        });
+      }
       if (name == '08-pair-space-games') {
         expect(find.text('Play Together'), findsOneWidget);
         await settleCinematicArt(tester, {

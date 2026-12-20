@@ -23,6 +23,11 @@ void main() {
         Future<ByteData> font() async => data;
         await (FontLoader('Roboto')..addFont(font())).load();
         await (FontLoader('Ahem')..addFont(font())).load();
+        final material = File('${File(fontFile).parent.path}/MaterialIcons-Regular.otf');
+        if (await material.exists()) {
+          await (FontLoader('MaterialIcons')
+            ..addFont(material.readAsBytes().then(ByteData.sublistView))).load();
+        }
       });
     }
     await tester.binding.setSurfaceSize(const Size(390, 780));
