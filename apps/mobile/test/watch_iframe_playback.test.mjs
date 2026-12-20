@@ -66,7 +66,7 @@ test('an unexpected pause is reported locally and heartbeats do not restart it',
   f.event('PLAYING');
   f.event('PAUSED');
   f.sync(true, 17);
-  assert.equal(f.messages.at(-1), 'autoplayBlocked');
+  assert.equal(f.messages.at(-1), 'idle');
   assert.equal(f.plays, 1);
   f.sync(false, 17);
   f.sync(true, 17);

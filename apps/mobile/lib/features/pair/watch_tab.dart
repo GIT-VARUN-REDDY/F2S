@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -253,7 +254,12 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   String? _locallyPausedVideo;
   double? _localPausePosition;
 
-  bool get _playingHere => _playing && _video != _locallyPausedVideo;
+  bool? _pendingTransport;
+  bool _playedBeforePreview = false;
+
+  bool get _playingHere =>
+      _video != null && _video != _locallyPausedVideo &&
+      (_pendingTransport ?? _playing);
   bool _actuallyPlaying = false;
   (String, String)? _reportedActivity;
   double _position = 0;
@@ -268,7 +274,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _url.text = widget.sharedLinkDraft ?? '';
     widget.appState.addListener(_connectionChanged);
-    _sub = widget.appState.onWatchState.listen(_apply);
+    _sub = widget.appState.onWatchState.listen(_receiveWatchState);
     _connectionChanged();
     _tick = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_connected && !_blocked && _foreground && _viewportVisible) {
@@ -376,7 +382,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   }
 
   void _resetPlayer() {
-    _actuallyPlaying = false;
+    _playedBeforePreview = _actuallyPlaying = false;
+    _pendingTransport = null;
     _playerEpoch++;
     _timeout?.cancel();
     _ready = _blocked = false;
@@ -403,6 +410,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       _socket = app.socket;
       _connected = connected;
       _sending = false;
+      _pendingTransport = null;
       _error = null;
       if (pairChanged) {
         _resetPlayer();
@@ -434,6 +442,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     bool background = false,
   }) async {
     final socket = widget.appState.socket;
+    final transport = event == 'watch:play' || event == 'watch:pause';
     if (socket == null || !_connected || (!background && _sending)) return;
     final epoch = _roomEpoch;
     final lifecycleEpoch = _lifecycleEpoch;
@@ -452,7 +461,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         return;
       }
       if (raw is Map && raw['ok'] == true && raw['data'] is Map) {
-        _apply(Map<String, dynamic>.from(raw['data'] as Map));
+        _apply(Map<String, dynamic>.from(raw['data'] as Map), transportAck: transport);
       } else {
         setState(
           () => _error = raw is Map && raw['error'] is String
@@ -468,7 +477,11 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       }
     } finally {
       if (mounted && epoch == _roomEpoch && !background) {
-        setState(() => _sending = false);
+        setState(() {
+          _sending = false;
+          if (transport) _pendingTransport = null;
+        });
+        if (transport) _syncPlayer();
       }
     }
   }
@@ -480,7 +493,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     return (_position + elapsed).clamp(0, _duration ?? 86400.0).toDouble();
   }
 
-  void _apply(Map<String, dynamic> state) {
+  void _receiveWatchState(Map<String, dynamic> state) => _apply(state);
+
+  void _apply(Map<String, dynamic> state, {bool transportAck = false}) {
     if (!mounted || !_connected) return;
     final rawId = state['videoId'];
     if (rawId != null && (rawId is! String || !_idPattern.hasMatch(rawId))) {
@@ -489,6 +504,19 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final id = rawId as String?;
     final stamp = (state['updatedAt'] as num?)?.toInt();
     if (stamp == null || (_updated != null && stamp < _updated!)) return;
+    // A broadcast and its acknowledgment carry the same monotonic room stamp.
+    // Neither duplicates nor old snapshot replies should rewind position or
+    // unset a newer local intent.
+    if (stamp == _updated) {
+      if (_awaitingSnapshot || transportAck) {
+        setState(() {
+          _awaitingSnapshot = false;
+          if (transportAck) _pendingTransport = null;
+        });
+        _syncPlayer();
+      }
+      return;
+    }
     final changed = _video != id;
     if (changed) _miniControlsVisible = false;
     final lag = ((state['serverTime'] as num? ?? stamp) - stamp).clamp(
@@ -501,9 +529,12 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       if (changed) _resetPlayer();
       _video = id;
       _playing = id != null && state['playing'] == true;
-      if (changed || !_playing) {
+      if (transportAck) _pendingTransport = null;
+      if (changed || (!_playing && _pendingTransport != true)) {
         _locallyPausedVideo = null;
         _localPausePosition = null;
+        _playedBeforePreview = false;
+        _miniControlsVisible = false;
       }
       _position =
           ((state['position'] as num?) ?? 0).toDouble() +
@@ -592,6 +623,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     _stopLiveActivity();
     setState(() {
       _ready = _blocked = false;
+      _playedBeforePreview = false;
       _playerError = error;
     });
   }
@@ -614,16 +646,20 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
           });
           _syncPlayer();
         case 'autoplayBlocked':
+          if (!_shouldPlayLocally) break;
           _actuallyPlaying = false;
           _stopLiveActivity();
-          setState(() => _blocked = true);
+          setState(() {
+            _playedBeforePreview = false;
+            _blocked = true;
+          });
         case 'playing':
           if (!_shouldPlayLocally) {
             _syncPlayer();
             break;
           }
           setState(() {
-            _actuallyPlaying = true;
+            _playedBeforePreview = _actuallyPlaying = true;
             _blocked = false;
           });
           _updateLiveActivity();
@@ -631,17 +667,21 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
           // Do not refresh while buffering; a short seek needn't flash the notch.
           setState(() => _actuallyPlaying = false);
         case 'idle':
-          setState(() => _actuallyPlaying = false);
+          setState(() {
+            _actuallyPlaying = false;
+            // The preview has no WebView and is not background playback.
+            if (_shouldPlayLocally) _playedBeforePreview = false;
+          });
           _stopLiveActivity();
         case 'ended':
-          setState(() => _actuallyPlaying = false);
+          setState(() => _playedBeforePreview = _actuallyPlaying = false);
           _stopLiveActivity();
           if (_connected &&
               _playingHere &&
               _foreground &&
               _viewportVisible &&
               _duration != null) {
-            _send('watch:pause', {'videoId': _video, 'position': _duration});
+            _setRoomPlayback(false, _duration!);
           }
         case 'error':
           _failed(epoch, switch (data['code']) {
@@ -738,22 +778,26 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     _send('watch:load', {'videoId': link});
   }
 
-  void _toggle() {
+  void _toggle() => _setRoomPlayback(!_playingHere, _localPausePosition ?? _now);
+
+  void _setRoomPlayback(bool play, double position) {
     final id = _video;
     if (id == null || !_connected || _sending) return;
-    final pause = _playingHere;
-    final positionAtTap = _now;
-    // Stop local playback at the tap, not at the network response. A stale
-    // playing snapshot while the pause is pending must not restart the video.
+    if (widget.appState.socket == null) return;
     setState(() {
-      _locallyPausedVideo = pause ? id : null;
-      _localPausePosition = pause ? positionAtTap : null;
+      _pendingTransport = play;
+      _locallyPausedVideo = play ? null : id;
+      _localPausePosition = play ? null : position;
+      if (!play) {
+        _playedBeforePreview = false;
+        _miniControlsVisible = false;
+      }
     });
     _syncPlayer();
-    _send(pause ? 'watch:pause' : 'watch:play', {
+    _send(play ? 'watch:play' : 'watch:pause', {
       'videoId': id,
-      if (pause) 'position': positionAtTap,
-      if (!pause && _duration != null && _now >= _duration! - 0.25)
+      if (!play) 'position': position,
+      if (play && _duration != null && position >= _duration! - 0.25)
         'position': 0,
     });
   }
@@ -789,10 +833,13 @@ function onYouTubeIframeAPIReady() {
     playerVars: {origin: ${jsonEncode(origin)}, playsinline:1, controls:0, disablekb:1, rel:0},
     events: {
       onReady() { ready=true; send('ready'); },
-      onAutoplayBlocked() { send('autoplayBlocked'); },
+      onAutoplayBlocked() {
+        if (wantsPlay && player.getPlayerState()!==YT.PlayerState.PLAYING) send('autoplayBlocked');
+      },
       onError(event) { send('error',event.data); },
       onStateChange(event) {
         if (event.data===YT.PlayerState.PLAYING) {
+          if (player.getPlayerState()!==YT.PlayerState.PLAYING) return;
           if (!wantsPlay) { player.pauseVideo(); return; }
           attemptedPlay=true;
           send('playing');
@@ -801,9 +848,10 @@ function onYouTubeIframeAPIReady() {
         else if (event.data===YT.PlayerState.BUFFERING) send('buffering');
         else if (event.data===YT.PlayerState.PAUSED || event.data===YT.PlayerState.UNSTARTED ||
                  event.data===YT.PlayerState.CUED) {
-          // A browser- or OS-driven pause is local, not a room pause.
-          send(wantsPlay && attemptedPlay && event.data===YT.PlayerState.PAUSED
-            ? 'autoplayBlocked' : 'idle');
+          // Some YouTube transitions deliver the old PAUSED event after a
+          // newer play request. Only publish an idle event still true in the
+          // player. Explicit onAutoplayBlocked handles real browser denial.
+          if (event.data===player.getPlayerState()) send('idle');
         }
       }
     }
@@ -1087,15 +1135,18 @@ function syncPlayer(playing,position) {
     widget.onFullscreenChanged?.call(expanded);
   }
 
-  Widget _miniPreview(BuildContext context, {required bool seekEnabled}) {
-    final c = PairzeeColors.of(context);
+  Widget _miniPreview(
+    BuildContext context, {
+    required bool seekEnabled,
+    required Widget dragSurface,
+  }) {
     final video = _video;
     final canExpand = !widget.obscured && !widget.nativePip;
     return Stack(fit: StackFit.expand, children: [
       DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [c.glass2, c.glassSolid],
+        colors: const [Color(0xff262032), Color(0xff101017)],
       ))),
       if (video != null && widget.playerPlaceholderBuilder == null)
         Image.network(
@@ -1104,15 +1155,15 @@ function syncPlayer(playing,position) {
           excludeFromSemantics: true,
           errorBuilder: (_, error, stack) => const SizedBox.shrink(),
         ),
-      Semantics(
-        button: true,
-        label: _miniControlsVisible ? 'Hide video controls' : 'Show video controls',
-        child: GestureDetector(
-          key: const ValueKey('watch-mini-preview'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _miniControlsVisible = !_miniControlsVisible),
+      dragSurface,
+      if (widget.obscured)
+        const PositionedDirectional(
+          top: 8, start: 10,
+          child: IgnorePointer(child: Text('Call in progress',
+            style: TextStyle(color: Colors.white, fontSize: 11, shadows: [
+              Shadow(color: Colors.black, blurRadius: 4),
+            ]))),
         ),
-      ),
       AnimatedSwitcher(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero : const Duration(milliseconds: 170),
@@ -1245,25 +1296,28 @@ function syncPlayer(playing,position) {
     final actionSurface = chatOpen || widget.obscured;
     final floatingFull = _floatingFullscreen && !widget.obscured;
     final expanded = inWatch && _fullscreen && !actionSurface && !floatingFull;
-    final mini = !floatingFull && !expanded &&
+    final mini = !floatingFull && !expanded && _playingHere &&
+        (_playedBeforePreview || widget.playerPlaceholderBuilder != null) &&
         ((!inWatch && _miniShown) || actionSurface);
     final inline = !mini && !floatingFull && inWatch;
     final wantPlayer = _foreground && !widget.nativePip && !_dismissed && _video != null &&
         (mini || floatingFull || inline && routeCurrent);
     const controlHeight = 48.0;
-    const bar = controlHeight;
+    final bar = mini ? 0.0 : controlHeight;
     const minSize = 200.0;
     final loading = _playerError != null;
     final enabled = _connected && !_sending && !widget.obscured;
 
-    Widget controls(BuildContext context, {
-      required Rect dragBounds,
+    Widget dragSurface(BuildContext context, {
+      required Rect bounds,
       required Offset position,
       required Offset dropCenter,
+      required Size tile,
+      required Offset Function(Offset) toOverlay,
     }) {
-      final c = PairzeeColors.of(context);
-      void finishDrag(bool allowDrop, [Offset velocity = Offset.zero]) {
-        final dismiss = allowDrop && _miniDropReady;
+      void finishDrag(Offset? globalPoint, [Offset velocity = Offset.zero]) {
+        final dismiss = globalPoint != null &&
+            (_miniDropReady || (toOverlay(globalPoint) - dropCenter).distance <= 65);
         setState(() {
           _miniDragging = _miniDropReady = false;
           _miniDragOrigin = _miniDragAnchor = null;
@@ -1273,66 +1327,63 @@ function syncPlayer(playing,position) {
             _miniShown = _miniControlsVisible = false;
             _dismissed = true;
             _miniOffset = null;
-          } else if (allowDrop && !MediaQuery.disableAnimationsOf(context)) {
+            _playedBeforePreview = false;
+          } else if (globalPoint != null && !MediaQuery.disableAnimationsOf(context)) {
             final projected = (_miniOffset ?? position) + Offset(
               (velocity.dx * .085).clamp(-64.0, 64.0).toDouble(),
               (velocity.dy * .085).clamp(-64.0, 64.0).toDouble(),
             );
             _miniOffset = Offset(
-              projected.dx.clamp(dragBounds.left, dragBounds.right).toDouble(),
-              projected.dy.clamp(dragBounds.top, dragBounds.bottom).toDouble(),
+              projected.dx.clamp(bounds.left, bounds.right).toDouble(),
+              projected.dy.clamp(bounds.top, bounds.bottom).toDouble(),
             );
           }
         });
         if (dismiss) _syncPlayer();
       }
+      return GestureDetector(
+        key: const ValueKey('watch-mini-handle'),
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onTap: () => setState(() => _miniControlsVisible = !_miniControlsVisible),
+        onPanStart: (details) => setState(() {
+          _miniDragOrigin = position;
+          _miniDragAnchor = toOverlay(details.globalPosition);
+          _miniDragging = true;
+          _miniDropReady = false;
+        }),
+        onPanUpdate: (details) {
+          final origin = _miniDragOrigin;
+          final anchor = _miniDragAnchor;
+          if (origin == null || anchor == null) return;
+          final point = toOverlay(details.globalPosition);
+          final target = origin + point - anchor;
+          final tileBottom = target + Offset(tile.width / 2, tile.height);
+          setState(() {
+            _miniOffset = Offset(
+              target.dx.clamp(bounds.left, bounds.right).toDouble(),
+              target.dy.clamp(bounds.top, bounds.bottom).toDouble(),
+            );
+            final pointerOnDrop = (point - dropCenter).distance <= 62;
+            final tileOnDrop = (tileBottom.dx - dropCenter.dx).abs() <= 60 &&
+                tileBottom.dy >= dropCenter.dy - 12 && point.dy > anchor.dy + 30;
+            _miniDropReady = pointerOnDrop || tileOnDrop;
+          });
+        },
+        onPanEnd: (details) => finishDrag(details.globalPosition, details.velocity.pixelsPerSecond),
+        onPanCancel: () => finishDrag(null),
+        child: Semantics(
+          button: true,
+          label: _miniControlsVisible ? 'Hide video controls' : 'Show video controls',
+          hint: 'Drag to move. Drag to bottom center to dismiss.',
+          child: const SizedBox.expand(key: ValueKey('watch-mini-preview')),
+        ),
+      );
+    }
+
+    Widget controls(BuildContext context) {
+      final c = PairzeeColors.of(context);
       return Row(children: [
-        if (mini)
-          Expanded(
-            child: GestureDetector(
-              key: const ValueKey('watch-mini-handle'),
-              behavior: HitTestBehavior.opaque,
-              onPanStart: (details) => setState(() {
-                _miniDragOrigin = position;
-                _miniDragAnchor = details.globalPosition;
-                _miniDragging = true;
-                _miniDropReady = false;
-              }),
-              onPanUpdate: (details) {
-                final origin = _miniDragOrigin;
-                final anchor = _miniDragAnchor;
-                if (origin == null || anchor == null) return;
-                final target = origin + details.globalPosition - anchor;
-                setState(() {
-                  _miniOffset = Offset(
-                    target.dx.clamp(dragBounds.left, dragBounds.right).toDouble(),
-                    target.dy.clamp(dragBounds.top, dragBounds.bottom).toDouble(),
-                  );
-                  final point = details.globalPosition;
-                  _miniDropReady =
-                      (point.dx - dropCenter.dx).abs() <= 62 &&
-                      (point.dy - dropCenter.dy).abs() <= 54;
-                });
-              },
-              onPanEnd: (details) => finishDrag(true, details.velocity.pixelsPerSecond),
-              onPanCancel: () => finishDrag(false),
-              child: Semantics(
-                label: 'Drag video preview',
-                child: Center(
-                  child: widget.obscured
-                      ? Text(
-                          'Call in progress',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: c.ink2),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        )
-                      : Icon(Icons.drag_handle_rounded, size: 20, color: c.ink2),
-                ),
-              ),
-            ),
-          )
-        else
           Expanded(
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 12),
@@ -1495,7 +1546,8 @@ function syncPlayer(playing,position) {
                       child: SizedBox(
                         width: w,
                         child: Material(
-                          color: colors.glassSolid,
+                          color: mini ? Colors.black : colors.glassSolid,
+                          clipBehavior: mini ? Clip.antiAlias : Clip.none,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(24),
                             side: BorderSide(color: colors.edge),
@@ -1509,15 +1561,26 @@ function syncPlayer(playing,position) {
                                 width: w,
                                 height: h,
                                 child: mini
-                                    ? _miniPreview(context, seekEnabled: enabled)
+                                    ? _miniPreview(
+                                        context,
+                                        seekEnabled: enabled,
+                                        dragSurface: dragSurface(
+                                          context,
+                                          bounds: Rect.fromLTRB(minX, safe, maxX, maxY),
+                                          position: position,
+                                          dropCenter: dropCenter,
+                                          tile: Size(w, h),
+                                          toOverlay: (point) => overlayBox is RenderBox &&
+                                              overlayBox.hasSize
+                                              ? overlayBox.globalToLocal(point)
+                                              : point,
+                                        ),
+                                      )
                                     : visible ? _playerFrame(context) : null,
                               ),
                             ),
-                            SizedBox(height: controlHeight, child: controls(context,
-                              dragBounds: Rect.fromLTRB(minX, safe, maxX, maxY),
-                              position: position,
-                              dropCenter: dropCenter,
-                            )),
+                            if (!mini)
+                              SizedBox(height: controlHeight, child: controls(context)),
                           ]),
                         ),
                       ),

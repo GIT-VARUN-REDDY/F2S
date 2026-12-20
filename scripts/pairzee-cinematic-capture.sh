@@ -24,6 +24,8 @@ for mode in light dark; do
   run "games-$mode" env PAIRZEE_GAME_DARK="$dark" PAIRZEE_GAME_SCREENSHOTS="$output/$mode/game-boards" \
     flutter test --no-pub --reporter expanded test/game_board_screens_test.dart
 done
+run mini env PAIRZEE_WATCH_MINI_SCREENSHOTS="$output/both/watch-mini" \
+  flutter test --no-pub --reporter expanded test/watch_navigation_host_test.dart
 run pair env PAIRZEE_ROSEGLASS_PAIR_SHOTS="$output/both/pair-space" \
   flutter test --no-pub --reporter expanded test/roseglass_pair_flow_test.dart
 run system env PAIRZEE_SYSTEM_SCREENSHOTS="$output/both/system" \

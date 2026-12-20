@@ -1,11 +1,46 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/features/pair/watch_tab.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
+class _WatchSocket implements io.Socket {
+  final commands = <String, Completer<dynamic>>{};
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #timeout) return this;
+    if (invocation.memberName == #emitWithAckAsync) {
+      final event = invocation.positionalArguments.first as String;
+      if (event == 'watch:sync') {
+        return Future<dynamic>.value({'ok': true, 'data': {'updatedAt': 0}});
+      }
+      return (commands[event] = Completer<dynamic>()).future;
+    }
+    return null;
+  }
+
+  void reply(String event, {required bool playing, required int stamp}) {
+    commands.remove(event)!.complete({
+      'ok': true,
+      'data': {
+        'videoId': 'M7lc1UVf-VE',
+        'playing': playing,
+        'position': 15,
+        'updatedAt': stamp,
+        'serverTime': stamp,
+      },
+    });
+  }
+}
 
 class _TestApp extends AppState {
   final watch = StreamController<Map<String, dynamic>>.broadcast();
@@ -38,18 +73,41 @@ class _PlayerProbeState extends State<_PlayerProbe> {
 }
 
 void main() {
-  for (final initial in ['Find Pair', 'Profile']) {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    final fonts = Platform.environment['PAIRZEE_SCREENSHOT_FONT_DIR'];
+    if (Platform.environment['PAIRZEE_WATCH_MINI_SCREENSHOTS'] == null ||
+        fonts == null) {
+      return;
+    }
+    final regular = File('$fonts/Roboto-Regular.ttf');
+    final icons = File('$fonts/MaterialIcons-Regular.otf');
+    if (regular.existsSync()) {
+      for (final family in ['Ahem', 'Roboto']) {
+        await (FontLoader(family)
+          ..addFont(regular.readAsBytes().then(ByteData.sublistView))).load();
+      }
+    }
+    if (icons.existsSync()) {
+      await (FontLoader('MaterialIcons')
+        ..addFont(icons.readAsBytes().then(ByteData.sublistView))).load();
+    }
+  });
+
+  for (final initial in ['Find Pair', 'Settings']) {
     testWidgets('rounded Watch modes follow app screens and dismiss ($initial layout)', (
       tester,
     ) async {
       tester.view
-        ..physicalSize = initial == 'Profile'
+        ..physicalSize = initial == 'Settings'
             ? const Size(360, 640)
             : const Size(390, 720)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final socket = _WatchSocket();
       final app = _TestApp()
+        ..socket = socket
         ..pair = PairDto.fromJson({
           'id': 'local-pair',
           'partner': {'id': 'b', 'name': 'QA Two'},
@@ -57,10 +115,28 @@ void main() {
         ..socketConnected = true;
       final obscured = ValueNotifier(false);
       final nativePip = ValueNotifier(false);
+      final captureKey = GlobalKey();
+      Future<void> capturePreview(String suffix) async {
+        final output = Platform.environment['PAIRZEE_WATCH_MINI_SCREENSHOTS'];
+        if (output == null) return;
+        await tester.runAsync(() async {
+          final boundary = captureKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+            await Directory(output).create(recursive: true);
+            await File('$output/mini-${initial.toLowerCase().replaceAll(' ', '-')}-$suffix.png')
+                .writeAsBytes(bytes!.buffer.asUint8List());
+          } finally {
+            image.dispose();
+          }
+        });
+      }
       await tester.pumpWidget(
-        MaterialApp(
+        RepaintBoundary(key: captureKey, child: MaterialApp(
           builder: (_, child) => PairzeeWatchLayer(child: child!),
-          theme: buildPairzeeTheme(Brightness.light),
+          theme: buildPairzeeTheme(initial == 'Settings' ? Brightness.dark : Brightness.light),
           home: Builder(
             builder: (context) => Scaffold(
               appBar: AppBar(toolbarHeight: 70, title: const Text('Pairzee')),
@@ -72,7 +148,7 @@ void main() {
                 page: ListenableBuilder(
                   listenable: app,
                   builder: (context, _) {
-                    final tabs = ['Find Pair', 'Pair Space', 'Profile'];
+                    final tabs = ['Find Pair', 'Pair Space', 'Settings'];
                     return Center(
                       child: SingleChildScrollView(
                         child: Column(
@@ -116,7 +192,7 @@ void main() {
                     for (final pair in [
                       (0, 'Find Pair'),
                       (1, 'Pair Space'),
-                      (2, 'Profile'),
+                      (2, 'Settings'),
                     ])
                       Expanded(
                         child: GestureDetector(
@@ -135,7 +211,7 @@ void main() {
               ),
             ),
           ),
-        ),
+        )),
       );
 
       // Receiving a shared event does not surprise a partner who has
@@ -188,6 +264,25 @@ void main() {
       scroll.position.jumpTo(0);
       await tester.pump();
 
+      await tester.tap(find.byTooltip('Pause for both'));
+      await tester.pump();
+      expect(find.byTooltip('Play for both'), findsOneWidget);
+      app.syncVideo(playing: true, stamp: 1000);
+      app.syncVideo(playing: true, stamp: 1100);
+      await tester.pump();
+      expect(find.byTooltip('Play for both'), findsOneWidget);
+      socket.reply('watch:pause', playing: false, stamp: 1200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Play for both'));
+      await tester.pump();
+      app.syncVideo(playing: false, stamp: 1300);
+      await tester.pump();
+      expect(find.byTooltip('Pause for both'), findsOneWidget);
+      socket.reply('watch:play', playing: true, stamp: 1500);
+      app.syncVideo(playing: true, stamp: 1500);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Pause for both'), findsOneWidget);
+
       final rounded = find.byKey(const ValueKey('watch-rounded-player'));
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
           BorderRadius.circular(24));
@@ -203,9 +298,9 @@ void main() {
 
       final preview = find.byKey(const ValueKey('watch-mini-preview'));
       final slider = find.byKey(const ValueKey('watch-mini-seek'));
-      await tester.tap(find.text('Profile'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('Current: Profile'), findsOneWidget);
+      expect(find.text('Current: Settings'), findsOneWidget);
       expect(find.text('Paste a YouTube link'), findsNothing);
       expect(slider, findsNothing);
       expect(find.byTooltip('Play video'), findsNothing);
@@ -218,11 +313,23 @@ void main() {
       final miniSize = tester.getSize(preview);
       expect(miniSize.width / miniSize.height, closeTo(16 / 9, .02));
       expect(find.byKey(const ValueKey('watch-inline-scroll-slot')), findsNothing);
+      expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+      app.syncVideo(playing: false, stamp: 2000);
+      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      app.syncVideo(playing: true, stamp: 1999);
+      await tester.pumpAndSettle();
+      expect(preview, findsNothing);
+      app.syncVideo(playing: true, stamp: 2100);
+      await tester.pumpAndSettle();
+      expect(preview, findsOneWidget);
+      await capturePreview('controls-hidden');
 
       await tester.tap(preview);
       await tester.pumpAndSettle();
       final controls = find.byKey(const ValueKey('watch-mini-controls'));
       expect(controls, findsOneWidget);
+      await capturePreview('visible-controls');
       expect(slider, findsOneWidget);
       expect(player, findsNothing);
       final scrim = find.descendant(of: controls, matching: find.byType(ColoredBox));
@@ -246,7 +353,7 @@ void main() {
           BorderRadius.circular(24));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Current: Profile'), findsOneWidget);
+      expect(find.text('Current: Settings'), findsOneWidget);
       expect(preview, findsOneWidget);
       expect(player, findsNothing);
 
@@ -301,6 +408,7 @@ void main() {
       expect(target, findsOneWidget);
       await gesture.moveTo(tester.getCenter(target));
       await tester.pumpAndSettle();
+      await capturePreview('drag-to-dismiss');
       await gesture.up();
       await tester.pumpAndSettle();
       expect(preview, findsNothing);
