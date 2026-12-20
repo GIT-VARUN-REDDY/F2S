@@ -211,7 +211,13 @@ void main() {
           scale: 1.35);
       await tester.tap(find.text('Open inbox'));
       await tester.pumpAndSettle();
-      expect(find.text('2 unread'), findsOneWidget);
+      final summary = find.byKey(const ValueKey('notification-inbox-summary'));
+      final expiry = find.text('Notifications expire after 24 hours.');
+      final unread = find.text('2 unread');
+      expect(summary, findsOneWidget);
+      expect(expiry, findsOneWidget);
+      expect(unread, findsOneWidget);
+      expect(tester.getRect(expiry).overlaps(tester.getRect(unread)), isFalse);
       expect(find.text('Invite expired or unavailable'), findsOneWidget);
       await capture('notification-inbox');
       await tester.tap(find.text('Alert settings'));

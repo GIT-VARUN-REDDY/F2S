@@ -120,6 +120,8 @@ void main() {
           tester.state<ScrollableState>(scroller).position.jumpTo(0);
           await tester.pump(const Duration(milliseconds: 300));
           expect(heroAsset(name), findsOneWidget);
+          expect(tester.getSize(artwork).aspectRatio,
+              closeTo(name == 'scene' ? 1.73 : 2.10, .02));
           for (final other in ['scene', 'draw', 'watch'].where((x) => x != name)) {
             expect(heroAsset(other), findsNothing);
           }

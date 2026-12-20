@@ -211,27 +211,34 @@ Future<void> showNotificationsSheet(
                   ),
                   Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(2, 2, 2, 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Wrap(
+                      key: const ValueKey('notification-inbox-summary'),
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Expanded(
-                          child: Text(
-                            'Notifications expire after 24 hours.',
-                            style: Theme.of(ctx).textTheme.bodySmall,
-                          ),
+                        Text(
+                          'Notifications expire after 24 hours.',
+                          style: Theme.of(ctx).textTheme.bodySmall,
                         ),
-                        if (appState.unreadNotifs > 0) ...[
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              '${appState.unreadNotifs} unread',
-                              style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                                    color: c.ink,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        if (appState.unreadNotifs > 0)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(color: c.edge),
+                              gradient: c.quietGlassGrad,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              child: Text(
+                                '${appState.unreadNotifs} unread',
+                                style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                  color: c.ink,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
                           ),
-                        ],
                       ],
                     ),
                   ),

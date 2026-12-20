@@ -558,7 +558,8 @@ class _CinematicPairArt extends StatelessWidget {
     return ExcludeSemantics(
       child: AspectRatio(
         key: const ValueKey('pair-cinematic-art'),
-        aspectRatio: 1.73,
+        // Games is a gallery; utility tabs leave more of the viewport for controls.
+        aspectRatio: tab == 2 || tab == 3 ? 2.10 : 1.73,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(25),
           child: Stack(fit: StackFit.expand, children: [
