@@ -447,6 +447,17 @@ class _GamesHubState extends State<GamesHub> {
                         foregroundColor: c.ink,
                         minimumSize: const Size(double.infinity, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: const StadiumBorder(),
+                      ).copyWith(
+                        backgroundBuilder: (context, states, child) => Ink(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: c.isDark ? c.edgeStrong : Colors.white70),
+                            gradient: c.isDark || states.contains(WidgetState.disabled)
+                                ? c.quietGlassGrad : c.brandGrad,
+                          ),
+                          child: child,
+                        ),
                       ),
                       onPressed: _invite != null || _busy ? null : () => _sendInvite(g.id),
                       child: Text('Invite', semanticsLabel: 'Invite to ${g.label}'),

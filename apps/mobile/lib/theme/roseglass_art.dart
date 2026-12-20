@@ -109,8 +109,8 @@ class RoseglassRim extends CustomPainter {
     // halo. Keep both ends of each gradient in the same hue.
     final upperTint = dark ? const Color(0xFFB7BACD) : Colors.white;
     final lowerTint = dark ? const Color(0xFFA8A4BB) : Colors.white;
-    final upperStrength = dark ? (bright ? .10 : .07) : (bright ? .36 : .27);
-    final lowerStrength = dark ? .065 : .18;
+    final upperStrength = dark ? (bright ? .10 : .043) : (bright ? .36 : .27);
+    final lowerStrength = dark ? (bright ? .065 : .041) : .18;
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
     canvas.drawRect(
@@ -151,9 +151,9 @@ class RoseglassRim extends CustomPainter {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              upperTint.withValues(alpha: dark ? .12 : .88),
+              upperTint.withValues(alpha: dark ? (bright ? .12 : .079) : .88),
               upperTint.withValues(alpha: dark ? .035 : .27),
-              lowerTint.withValues(alpha: dark ? .11 : .77),
+              lowerTint.withValues(alpha: dark ? (bright ? .11 : .071) : .77),
             ],
             stops: const [0, .62, 1],
           ).createShader(rect),

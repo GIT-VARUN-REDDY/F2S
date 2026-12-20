@@ -145,6 +145,18 @@ class PairActivityTabs extends StatelessWidget {
               ]),
             ),
           ),
+          if (cinematic)
+            Positioned.fill(
+              child: IgnorePointer(child: Row(
+                children: [
+                  const Spacer(),
+                  Container(width: 1, height: 18, color: c.edgeStrong),
+                  const Spacer(),
+                  Container(width: 1, height: 18, color: c.edgeStrong),
+                  const Spacer(),
+                ],
+              )),
+            ),
           if (index >= 0)
             Positioned.fill(
               child: IgnorePointer(
