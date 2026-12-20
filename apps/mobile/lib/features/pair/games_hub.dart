@@ -350,7 +350,7 @@ class _GamesHubState extends State<GamesHub> {
       children: [
         Semantics(
           header: true,
-          child: Text('Play together', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          child: Text('Play Together', style: Theme.of(context).textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w800,
           )),
         ),
