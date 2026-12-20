@@ -14,10 +14,11 @@ enum PairzeeTemplate {
       light: AppearancePalette(background: Color(0xffeffaf7), surface: Color(0xffe4f4ef), accent: Color(0xff277567), text: Color(0xff183330), sentBubble: Color(0xff1d6559), receivedBubble: Color(0xffdaf0e9)),
       dark: AppearancePalette(background: Color(0xff071b19), surface: Color(0xff102c28), accent: Color(0xff8bd9c1), text: Color(0xffe2faf4), sentBubble: Color(0xff8bd9c1), receivedBubble: Color(0xff23453f)),
     )),
-  sunset('sunset', 'Peach Nocturne', 'Warm peach and espresso',
+  // Keep the stored ID so existing users keep the same template slot.
+  blueHour('sunset', 'Blue Hour', 'Icy periwinkle and midnight blue',
     PairzeeAppearance(
-      light: AppearancePalette(background: Color(0xfffff5ee), surface: Color(0xfffaeadf), accent: Color(0xffa45138), text: Color(0xff42271d), sentBubble: Color(0xff98432d), receivedBubble: Color(0xfffbe2d0)),
-      dark: AppearancePalette(background: Color(0xff1b110e), surface: Color(0xff302019), accent: Color(0xfff1ad8b), text: Color(0xfffff1e4), sentBubble: Color(0xfff1ad8b), receivedBubble: Color(0xff4c3025)),
+      light: AppearancePalette(background: Color(0xfff2f5ff), surface: Color(0xffe6ecfc), accent: Color(0xff4b56a1), text: Color(0xff222a49), sentBubble: Color(0xff495498), receivedBubble: Color(0xffdce5fd)),
+      dark: AppearancePalette(background: Color(0xff101424), surface: Color(0xff1e2740), accent: Color(0xffacbaff), text: Color(0xffedf0ff), sentBubble: Color(0xffacbaff), receivedBubble: Color(0xff303b63)),
     ));
 
   const PairzeeTemplate(this.id, this.title, this.description, this.appearance);

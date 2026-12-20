@@ -27,7 +27,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  int _tab = 0; // 0 = Edit profile, 1 = Settings
+  int _tab = 1; // 0 = Profile settings, 1 = General settings
   bool _busy = false;
   late TextEditingController _nameCtrl;
   late TextEditingController _bioCtrl;
@@ -466,7 +466,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'THE PROFILE',
+                          'SETTINGS',
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
                                     color: c.ink2,
@@ -581,9 +581,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ? Duration.zero
                           : const Duration(milliseconds: 240),
                       curve: const Cubic(.22, 1, .36, 1),
-                      alignment: _tab == 0
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
+                      alignment: _tab == 1
+                          ? AlignmentDirectional.centerStart
+                          : AlignmentDirectional.centerEnd,
                       child: FractionallySizedBox(
                         widthFactor: .5,
                         heightFactor: 1,
@@ -602,8 +602,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Row(
                     children: [
                       for (final entry in [
-                        (0, Icons.person_outline_rounded, 'Edit profile'),
-                        (1, Icons.settings_outlined, 'Settings'),
+                        (1, Icons.settings_outlined, 'General'),
+                        (0, Icons.person_outline_rounded, 'Profile settings'),
                       ])
                         Expanded(
                           child: Semantics(
@@ -666,9 +666,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       key: const ValueKey('edit'),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        MoodCard(appState: widget.appState),
-                        const SizedBox(height: 12),
-
                         // Verification
                         if (u.verificationStatus != 'verified')
                           Padding(
@@ -965,13 +962,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       key: const ValueKey('settings'),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        MoodCard(appState: widget.appState),
+                        const SizedBox(height: 12),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'Appearance & alerts',
+                                'Appearance',
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 6),
@@ -1002,6 +1001,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                   ),
                                 ),
+                              ),
+                              const SizedBox(height: 18),
+                              Text(
+                                'Notifications',
+                                style: Theme.of(context).textTheme.titleLarge,
                               ),
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,

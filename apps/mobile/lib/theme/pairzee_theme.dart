@@ -60,15 +60,15 @@ class PairzeeColors {
     this.customSurface,
   });
 
-  /// Warm primary actions are separate from lavender selection states.
+  /// Cool periwinkle actions stay distinct from lilac selection states.
   LinearGradient get brandGrad => customAccent != null
       ? _personalAccentGradient
       : LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? const [Color(0xFFFFD1B6), Color(0xFFF4AF9C)]
-              : const [Color(0xFFFFE9D9), Color(0xFFFFCEB3)],
+              ? const [Color(0xFFE3DBFF), Color(0xFFB8AEF2)]
+              : const [Color(0xFFF0EEFF), Color(0xFFD6D4FC)],
         );
 
   /// Lavender identifies selected destinations in both modes.

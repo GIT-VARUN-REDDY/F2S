@@ -443,8 +443,8 @@ class _GamesHubState extends State<GamesHub> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: c.isDark ? c.glass3 : const Color(0xffffd5c2),
-                        foregroundColor: c.ink,
+                        backgroundColor: c.isDark ? c.glass3 : c.brandGrad.colors.first,
+                        foregroundColor: c.isDark ? c.ink : c.onAccent,
                         minimumSize: const Size(double.infinity, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         shape: const StadiumBorder(),

@@ -5,7 +5,7 @@ import '../pair/pair_space_screen.dart' show ChatUnreadDot;
 
 const _navScale = 1.05 * 1.05;
 const _glideDuration = Duration(milliseconds: 320);
-const _glideCurve = Cubic(0.23, 0.72, 0.30, 1);
+const _glideCurve = Cubic(0.28, 0.44, 0.28, 1);
 
 class RoseglassNavigation extends StatelessWidget {
   const RoseglassNavigation({
@@ -20,16 +20,16 @@ class RoseglassNavigation extends StatelessWidget {
   final bool hasUnreadChat;
   final bool showDiscover;
   final ValueChanged<int> onSelect;
-  static const _labels = ['Discover', 'Pair Space', 'Profile'];
+  static const _labels = ['Discover', 'Pair Space', 'Settings'];
   static const _icons = [
     Icons.explore_outlined,
     Icons.link_rounded,
-    Icons.person_outline_rounded,
+    Icons.settings_outlined,
   ];
   static const _selectedIcons = [
     Icons.explore_rounded,
     Icons.link_rounded,
-    Icons.person_rounded,
+    Icons.settings_rounded,
   ];
 
   @override

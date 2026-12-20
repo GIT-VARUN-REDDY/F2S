@@ -1,0 +1,50 @@
+name: Pairzee refinement checks and screenshots
+on:
+  push:
+    branches: ['dot/pairzee-dec20-refinements']
+  workflow_dispatch:
+concurrency:
+  group: pairzee-dec20-refinements-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "PAIRZEE_SCREENSHOT_FONT_DIR=$RUNNER_TEMP/flutter/bin/cache/artifacts/material_fonts" >> "$GITHUB_ENV"
+      - name: Resolve Flutter dependencies
+        working-directory: apps/mobile
+        run: |
+          flutter --no-version-check precache
+          flutter --no-version-check pub get --enforce-lockfile
+      - name: Analyze the redesign
+        working-directory: apps/mobile
+        run: flutter --no-version-check analyze --no-pub lib
+      - name: Verify player bridge regressions
+        working-directory: apps/mobile
+        run: node --test test/watch_iframe_playback.test.mjs
+      - name: Install emoji font for Linux render fallback
+        run: sudo apt-get install -y fonts-noto-color-emoji
+      - name: Render real Flutter screens
+        run: bash scripts/pairzee-cinematic-capture.sh "$RUNNER_TEMP/Pairzee-dec20-refinement-captures"
+      - name: Check app regressions
+        working-directory: apps/mobile
+        if: always()
+        run: flutter --no-version-check test --no-pub --reporter expanded
+      - name: Upload capture artifacts and test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-dec20-refinement-captures
+          path: ${{ runner.temp }}/Pairzee-dec20-refinement-captures
+          if-no-files-found: error

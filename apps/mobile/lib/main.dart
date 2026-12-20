@@ -549,19 +549,26 @@ class _MainShellState extends State<_MainShell> {
           ),
           bottomNavigationBar: _watchFullscreen ? null : SafeArea(
             top: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(paired ? 25 : 12, 0, paired ? 25 : 12, 12),
-              child: LiquidGlassCard(
-                strong: true,
-                blur: 15,
-                showShadow: false,
-                radius: 999,
-                padding: const EdgeInsets.all(6 * _navSize),
-                child: RoseglassNavigation(
-                  index: tab,
-                  showDiscover: !paired,
-                  hasUnreadChat: appState.unreadChat > 0,
-                  onSelect: appState.setTab,
+            child: Align(
+              heightFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: paired ? 322 : 475),
+                  child: LiquidGlassCard(
+                    key: const ValueKey('roseglass-nav-backplate'),
+                    strong: true,
+                    blur: 15,
+                    showShadow: false,
+                    radius: 999,
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: RoseglassNavigation(
+                      index: tab,
+                      showDiscover: !paired,
+                      hasUnreadChat: appState.unreadChat > 0,
+                      onSelect: appState.setTab,
+                    ),
+                  ),
                 ),
               ),
             ),

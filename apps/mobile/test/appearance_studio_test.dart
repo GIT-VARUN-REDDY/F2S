@@ -45,8 +45,7 @@ void main() {
       theme: buildPairzeeTheme(Brightness.light),
       home: Scaffold(body: ProfileScreen(appState: state)),
     )));
-    await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
+    expect(find.text('General'), findsOneWidget);
     expect(find.text('Customize appearance'), findsNothing);
     expect(find.text('Customize PairSpace pills'), findsNothing);
     final entry = find.text('Theme templates');

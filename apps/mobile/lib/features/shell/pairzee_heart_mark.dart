@@ -34,7 +34,7 @@ class _HeartMarkPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFFFB586), Color(0xFFFF948B), Color(0xFFB66EF0), Color(0xFF9860ED)],
+          colors: [Color(0xFFF284C1), Color(0xFFDA7CE8), Color(0xFFA278F6), Color(0xFF7669EE)],
           stops: [0.08, 0.37, 0.69, 1],
         ).createShader(const Rect.fromLTWH(0, 0, 40, 38))
         ..style = PaintingStyle.stroke

@@ -40,10 +40,10 @@ void main() {
       final start = tester.getCenter(indicator).dx;
       expect(start, closeTo(160, 1));
 
-      await tester.tap(find.bySemanticsLabel('Profile'));
+      await tester.tap(find.bySemanticsLabel('Settings'));
       await tester.pump();
       expect(state.activeTab, 2);
-      final target = tester.getCenter(find.bySemanticsLabel('Profile')).dx;
+      final target = tester.getCenter(find.bySemanticsLabel('Settings')).dx;
       if (reduce) {
         expect(tester.getCenter(indicator).dx, closeTo(target, 1));
       } else {
@@ -51,10 +51,23 @@ void main() {
         final moving = tester.getCenter(indicator).dx;
         expect(moving, greaterThan(start));
         expect(moving, lessThan(target));
-        await tester.pump(const Duration(milliseconds: 240));
+        await tester.pump(const Duration(milliseconds: 275));
         expect(tester.getCenter(indicator).dx, closeTo(target, 1));
       }
       expect(indicator, findsOneWidget);
+      expect(find.text('Profile settings'), findsOneWidget);
+      expect(find.text('Appearance'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Pair Space'));
+      await tester.pump();
+      expect(state.activeTab, 1);
+      if (!reduce) {
+        await tester.pump(const Duration(milliseconds: 80));
+        final reverse = tester.getCenter(indicator).dx;
+        expect(reverse, greaterThan(start));
+        expect(reverse, lessThan(target));
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(tester.getCenter(indicator).dx, closeTo(start, 1));
       // Allow the existing fire-and-forget activity event to finish in FakeAsync.
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();

@@ -112,7 +112,7 @@ void main() {
     final first = tester.getCenter(pill).dx;
     expect(find.text('Discover'), findsNothing);
     expect(find.text('Pair Space'), findsOneWidget);
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('Settings'));
     expect(selected, 2);
     await tester.pumpWidget(navigation(index: 2, paired: true, reduced: true));
     await tester.pump();

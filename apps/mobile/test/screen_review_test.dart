@@ -76,6 +76,12 @@ void main() {
           'assets/art/pair-cinematic-chess.webp',
         });
       }
+      if (name == '08f-games-invite-colors') {
+        await settleCinematicArt(tester, {
+          'assets/art/game-mancala.webp',
+          'assets/art/game-battleship.webp',
+        });
+      }
       if (name == '09-pair-space-draw') {
         await settleCinematicArt(tester, {'assets/art/pair-cinematic-draw.webp'});
       }
@@ -138,15 +144,16 @@ void main() {
     await capture('04-pair-space-locked');
     expect(find.text('Your Pair Space is locked'), findsOneWidget);
     state.setTab(2);
-    await capture('05-profile');
+    await capture('05-settings-general');
+    expect(find.text('General'), findsOneWidget);
+    await tester.tap(find.text('Profile settings'));
+    await capture('05b-profile-settings');
     final editPhoto =
         find.byKey(const ValueKey('change-primary-profile-photo'));
     final profilePhoto =
         find.descendant(of: editPhoto, matching: find.byType(AvatarBadge));
     expect(tester.widget<AvatarBadge>(profilePhoto).showPresence, isFalse);
     expect(tester.widget<InkWell>(editPhoto).onTap, isNotNull);
-    await tester.tap(find.text('Settings'));
-    await capture('05b-profile-settings');
     state.setTab(0);
     await capture('06-discover');
     expect(find.text('Filters'), findsOneWidget);
@@ -222,6 +229,9 @@ void main() {
     await tester.pump();
     expect(find.text('Nila is feeling sad'), findsNothing);
     if (capturing) {
+      await tester.scrollUntilVisible(find.text('Fleet Hunt'), -160,
+          scrollable: pairScroll, maxScrolls: 18);
+      await capture('08f-games-invite-colors');
       tester.state<ScrollableState>(pairScroll).position.jumpTo(0);
       await tester.pump();
     }

@@ -2,22 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/features/calls/call_screen.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
+import 'package:pairzee/theme/pairzee_templates.dart';
 
 void main() {
-  test('warm light actions and lavender navigation remain distinct and readable', () {
+  test('cool actions and lavender navigation remain distinct and readable', () {
     const light = PairzeeColors.light;
     expect(light.brandGrad, isNot(light.activePillGrad));
     expect(light.onAccent, light.activePillInk);
     for (final end in light.brandGrad.colors) {
+      expect(end.b, greaterThan(end.r));
       final ratio = (end.computeLuminance() + 0.05) /
           (light.onAccent.computeLuminance() + 0.05);
       expect(ratio, greaterThan(4.5));
     }
     const dark = PairzeeColors.dark;
     for (final color in dark.brandGrad.colors) {
+      expect(color.b, greaterThan(color.r));
       final ratio = (color.computeLuminance() + 0.05) /
           (dark.onAccent.computeLuminance() + 0.05);
       expect(ratio, greaterThan(4.5));
+    }
+  });
+
+  test('the former warm template preference keeps its slot as Blue Hour', () {
+    final template = PairzeeTemplate.fromId('sunset');
+    expect(template, PairzeeTemplate.blueHour);
+    for (final accent in [template.appearance.light.accent!,
+      template.appearance.dark.accent!]) {
+      expect(accent.b, greaterThan(accent.r));
     }
   });
 
