@@ -1,5 +1,7 @@
 package app.pairzee.pairzee
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PictureInPictureParams
 import android.app.PictureInPictureUiState
 import android.app.RemoteAction
@@ -24,6 +26,10 @@ import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     private val channelName = "app.pairzee/security"
+    private val foregroundClearChannels = setOf(
+        "messages", "pair_requests", "reactions", "games", "general",
+        "fcm_fallback_notification_channel",
+    )
     private var pipCallId: Int? = null
     private val appUpdates by lazy { PairzeeUpdateDownload(applicationContext) }
     private var preparingUpdateInstaller = false
@@ -295,10 +301,33 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!isInPictureInPictureMode) clearRegularTrayNotifications()
         // An OEM or user setting can decline the leave gesture. Restore the
         // foreground view once that normal activity is resumed.
         if (supportsCallPictureInPicture() && !isInPictureInPictureMode) {
             ActiveCallHost.pictureInPictureChanged(this, false)
+        }
+    }
+
+    private fun clearRegularTrayNotifications() {
+        // The Android tray and the unread inbox are separate. Cancel only our
+        // ordinary push channels, including Android-rendered FCM pushes.
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val persistentFlags = Notification.FLAG_ONGOING_EVENT or
+            Notification.FLAG_NO_CLEAR or Notification.FLAG_FOREGROUND_SERVICE
+        for (entry in manager.activeNotifications) {
+            val notice = entry.notification
+            val regularChannel = if (Build.VERSION.SDK_INT >= 26) {
+                notice.channelId in foregroundClearChannels
+            } else {
+                // Channels do not exist on Android 7. Native call notices use
+                // CATEGORY_CALL; retain anything persistent as an extra guard.
+                true
+            }
+            if (regularChannel && notice.category != Notification.CATEGORY_CALL &&
+                (notice.flags and persistentFlags) == 0) {
+                manager.cancel(entry.tag, entry.id)
+            }
         }
     }
 
