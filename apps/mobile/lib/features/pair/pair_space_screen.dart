@@ -558,7 +558,7 @@ class _CinematicPairArt extends StatelessWidget {
             Image.asset(
               'assets/art/pair-cinematic-scene.webp',
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => DecoratedBox(
+              errorBuilder: (context, error, stack) => DecoratedBox(
                 decoration: BoxDecoration(gradient: c.brandGrad),
                 child: Center(child: Image.asset(
                   'assets/art/pair-two-links.png',
