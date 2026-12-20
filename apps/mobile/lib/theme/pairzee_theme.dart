@@ -59,27 +59,26 @@ class PairzeeColors {
     this.customSurface,
   });
 
-  /// Primary light actions use the bottom navigation's exact gradient.
+  /// Warm primary actions are separate from lavender selection states.
   LinearGradient get brandGrad => customAccent != null
       ? _personalAccentGradient
-      : isDark
-      ? LinearGradient(
-          begin: const Alignment(-0.9, -0.7),
-          end: const Alignment(0.9, 0.7),
-          colors: [const Color(0xFFF7AAC8), cross, const Color(0xFFC5C2FF)],
-          stops: const [0.0, 0.52, 1.0],
-        )
-      : activePillGrad;
+      : LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? const [Color(0xFFFFD1B6), Color(0xFFF4AF9C)]
+              : const [Color(0xFFFFE9D9), Color(0xFFFFCEB3)],
+        );
 
-  /// Exact web light-mode active nav/tab gradient (shell.css:250).
+  /// Lavender identifies selected destinations in both modes.
   LinearGradient get activePillGrad => customAccent != null
       ? _personalAccentGradient
       : LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: isDark
-            ? [const Color(0xFF46334E), const Color(0xFF392C50)]
-            : const [Color(0xFFF4BEDE), Color(0xFFCDB9FA)],
+            ? [const Color(0xFF493750), const Color(0xFF231D30)]
+            : const [Color(0xFFF3E9FF), Color(0xFFDBBDF5)],
       );
 
   /// A softly lit, low-contrast base for secondary controls without a stroke.
@@ -89,8 +88,8 @@ class PairzeeColors {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: isDark
-            ? const [Color(0xFF51385A), Color(0xFF30263D), Color(0xFF3C2B50)]
-            : const [Color(0xFFFFFBFD), Color(0xFFF7E5F0), Color(0xFFEDE2FA)],
+            ? const [Color(0xFF303037), Color(0xFF18181C), Color(0xFF232329)]
+            : const [Color(0xFFFCFDFF), Color(0xFFE9EBF4), Color(0xFFF4F3FA)],
         stops: const [0, .56, 1],
       );
 
@@ -105,8 +104,8 @@ class PairzeeColors {
 
   static const dark = PairzeeColors(
     isDark: true,
-    bg: Color(0xFF08070A),
-    bg2: Color(0xFF15121A),
+    bg: Color(0xFF080809),
+    bg2: Color(0xFF111114),
     ink: Color(0xFFF6F5FF),
     ink2: Color(0xC2F6F5FF),
     ink3: Color(0xAFF6F5FF),
@@ -118,7 +117,7 @@ class PairzeeColors {
     glass: Color(0x11FFFFFF),
     glass2: Color(0x1CFFFFFF),
     glass3: Color(0x2EFFFFFF),
-    glassSolid: Color(0xFF18131D),
+    glassSolid: Color(0xFF19191D),
     edge: Color(0x2BFFFFFF),
     edgeStrong: Color(0x57FFFFFF),
     ok: Color(0xFF5FE3A1),
@@ -128,11 +127,11 @@ class PairzeeColors {
 
   static const light = PairzeeColors(
     isDark: false,
-    bg: Color(0xFFFFF6FA),
-    bg2: Color(0xFFFFEDF5),
-    ink: Color(0xFF281B32),
-    ink2: Color(0xFF584460),
-    ink3: Color(0xFF6D5874),
+    bg: Color(0xFFF4F5FA),
+    bg2: Color(0xFFE9EBF4),
+    ink: Color(0xFF222536),
+    ink2: Color(0xFF414557),
+    ink3: Color(0xFF555A70),
     ink4: Color(0x6615133A),
     tide: Color(0xFF0BB3A3),
     ember: Color(0xFFEE4A73),
@@ -142,8 +141,8 @@ class PairzeeColors {
     glass2: Color(0xB8FFFFFF),
     glass3: Color(0xE6FFFFFF),
     glassSolid: Colors.white,
-    edge: Color(0xFFE7D8E6),
-    edgeStrong: Color(0xFFD3BDD1),
+    edge: Color(0xFFE1E4EE),
+    edgeStrong: Color(0xFFC9CFDF),
     ok: Color(0xFF12A06A),
     warn: Color(0xFFB97700),
     danger: Color(0xFFD6264F),
@@ -506,7 +505,16 @@ class LiquidBackdrop extends StatelessWidget {
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: ColoredBox(color: c.bg),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  stops: const [0, .47, .70, 1],
+                  colors: [c.bg, c.bg2, c.bg, c.bg2],
+                ),
+              ),
+            ),
           ),
         ),
         // Preserve this element slot on theme changes: the call host lives here.
@@ -548,22 +556,22 @@ class LiquidGlassCard extends StatelessWidget {
     final core = solid || c.customSurface != null
         ? c.glassSolid
         : c.isDark
-            ? const Color(0xC91C1128)
+            ? const Color(0xE51A1A20)
             : Color(0xFFFFFFFF).withValues(alpha: strong ? .59 : .70);
     final colors = c.customSurface != null
         ? const [Colors.transparent, Colors.transparent, Colors.transparent, Colors.transparent]
         : c.isDark
         ? const [
-            Color(0x417D4E9C),
-            Color(0x0B100021),
-            Color(0x0866319E),
-            Color(0x479B4C81),
+            Color(0x277B7D93),
+            Color(0x3B000000),
+            Color(0x30000000),
+            Color(0x257E7D8D),
           ]
         : const [
             Color(0xB0FFFFFF),
-            Color(0x25FFF8FC),
-            Color(0x20D8C4F6),
-            Color(0x58F3AFD7),
+            Color(0x33F4F6FF),
+            Color(0x33C9CFE1),
+            Color(0x60FAFAFF),
           ];
     Widget content = CustomPaint(
       foregroundPainter: RoseglassRim(
@@ -612,7 +620,7 @@ class LiquidGlassCard extends StatelessWidget {
         boxShadow: [
           if (c.isDark && showShadow)
             BoxShadow(
-              color: const Color(0x500F041A),
+              color: const Color(0x33000000),
               blurRadius: strong ? 19 : 11,
               offset: Offset(0, strong ? 9 : 5),
             ),
@@ -767,14 +775,14 @@ class PairzeeChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          gradient: selected ? c.brandGrad : c.quietGlassGrad,
+          gradient: selected ? c.activePillGrad : c.quietGlassGrad,
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: fontSize,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? c.onAccent : c.ink2,
+            color: selected ? c.activePillInk : c.ink2,
           ),
         ),
       ),
