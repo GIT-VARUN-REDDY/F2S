@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'appearance_colors.dart';
 
 enum PairzeeTemplate {
-  rose('rose', 'Roseglass', 'Soft blush and deep plum', PairzeeAppearance()),
+  rose('rose', 'Roseglass', 'Cool pearl and near-black glass', PairzeeAppearance()),
   dusk('dusk', 'Lavender Hour', 'Lilac paper and twilight violet',
     PairzeeAppearance(
       light: AppearancePalette(background: Color(0xfff7f3ff), surface: Color(0xffeee6fa), accent: Color(0xff7854a4), text: Color(0xff292039), sentBubble: Color(0xff68468e), receivedBubble: Color(0xffe9def6)),

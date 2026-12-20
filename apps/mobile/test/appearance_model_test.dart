@@ -8,11 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('default backgrounds are almost white pink and almost black', () {
+  test('default backgrounds are cool pearl and near-black', () {
     expect(buildPairzeeTheme(Brightness.light).scaffoldBackgroundColor,
-        const Color(0xFFFFF6FA));
+        const Color(0xFFF4F5FA));
     expect(buildPairzeeTheme(Brightness.dark).scaffoldBackgroundColor,
-        const Color(0xFF08070A));
+        const Color(0xFF080809));
   });
 
   test('tint strength reaches solid neutral without lowering text opacity', () {
