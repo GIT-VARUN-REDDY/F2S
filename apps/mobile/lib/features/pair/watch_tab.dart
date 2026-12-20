@@ -1138,11 +1138,11 @@ function syncPlayer(playing,position) {
   Widget _miniPreview(
     BuildContext context, {
     required bool seekEnabled,
-    required Widget dragSurface,
+    required Widget Function(Widget child) wrapDrag,
   }) {
     final video = _video;
     final canExpand = !widget.obscured && !widget.nativePip;
-    return Stack(fit: StackFit.expand, children: [
+    return wrapDrag(Stack(fit: StackFit.expand, children: [
       DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -1155,7 +1155,6 @@ function syncPlayer(playing,position) {
           excludeFromSemantics: true,
           errorBuilder: (_, error, stack) => const SizedBox.shrink(),
         ),
-      dragSurface,
       if (widget.obscured)
         const PositionedDirectional(
           top: 8, start: 10,
@@ -1215,7 +1214,7 @@ function syncPlayer(playing,position) {
           ],
         ),
       ),
-    ]);
+    ]));
   }
 
   String _dockLabel() {
@@ -1314,6 +1313,7 @@ function syncPlayer(playing,position) {
       required Offset dropCenter,
       required Size tile,
       required Offset Function(Offset) toOverlay,
+      required Widget child,
     }) {
       void finishDrag(Offset? globalPoint, [Offset velocity = Offset.zero]) {
         final dismiss = globalPoint != null &&
@@ -1342,7 +1342,7 @@ function syncPlayer(playing,position) {
         if (dismiss) _syncPlayer();
       }
       return GestureDetector(
-        key: const ValueKey('watch-mini-handle'),
+        key: const ValueKey('watch-mini-preview'),
         behavior: HitTestBehavior.opaque,
         dragStartBehavior: DragStartBehavior.down,
         onTap: () => setState(() => _miniControlsVisible = !_miniControlsVisible),
@@ -1376,7 +1376,7 @@ function syncPlayer(playing,position) {
           button: true,
           label: _miniControlsVisible ? 'Hide video controls' : 'Show video controls',
           hint: 'Drag to move. Drag to bottom center to dismiss.',
-          child: const SizedBox.expand(key: ValueKey('watch-mini-preview')),
+          child: child,
         ),
       );
     }
@@ -1564,8 +1564,9 @@ function syncPlayer(playing,position) {
                                     ? _miniPreview(
                                         context,
                                         seekEnabled: enabled,
-                                        dragSurface: dragSurface(
+                                        wrapDrag: (child) => dragSurface(
                                           context,
+                                          child: child,
                                           bounds: Rect.fromLTRB(minX, safe, maxX, maxY),
                                           position: position,
                                           dropCenter: dropCenter,

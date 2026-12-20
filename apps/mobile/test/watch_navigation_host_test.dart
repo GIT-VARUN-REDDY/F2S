@@ -135,6 +135,7 @@ void main() {
       }
       await tester.pumpWidget(
         RepaintBoundary(key: captureKey, child: MaterialApp(
+          debugShowCheckedModeBanner: false,
           builder: (_, child) => PairzeeWatchLayer(child: child!),
           theme: buildPairzeeTheme(initial == 'Settings' ? Brightness.dark : Brightness.light),
           home: Builder(
@@ -265,18 +266,19 @@ void main() {
       await tester.pump();
 
       await tester.tap(find.byTooltip('Pause for both'));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(socket.commands.containsKey('watch:pause'), isTrue);
       expect(find.byTooltip('Play for both'), findsOneWidget);
       app.syncVideo(playing: true, stamp: 1000);
       app.syncVideo(playing: true, stamp: 1100);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Play for both'), findsOneWidget);
       socket.reply('watch:pause', playing: false, stamp: 1200);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Play for both'));
       await tester.pump();
       app.syncVideo(playing: false, stamp: 1300);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Pause for both'), findsOneWidget);
       socket.reply('watch:play', playing: true, stamp: 1500);
       app.syncVideo(playing: true, stamp: 1500);
@@ -391,7 +393,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(preview, findsOneWidget);
 
-      final handle = find.byKey(const ValueKey('watch-mini-handle'));
+      final handle = preview;
       final beforeDrag = tester.getTopLeft(preview);
       await tester.drag(handle, const Offset(-35, -60));
       await tester.pumpAndSettle();

@@ -43,13 +43,20 @@ void main() {
     await tester.pumpWidget(RepaintBoundary(key: captureKey, child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: buildPairzeeTheme(Brightness.light),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
       home: Scaffold(body: ProfileScreen(appState: state)),
     )));
     expect(find.text('General'), findsOneWidget);
     expect(find.text('Customize appearance'), findsNothing);
     expect(find.text('Customize PairSpace pills'), findsNothing);
     final entry = find.text('Theme templates');
-    await tester.ensureVisible(entry);
+    await tester.scrollUntilVisible(entry, 240,
+        scrollable: find.byType(Scrollable).first);
+    await Scrollable.ensureVisible(tester.element(entry), alignment: .35);
+    await tester.pump();
     await tester.tap(entry);
     await tester.pumpAndSettle();
 

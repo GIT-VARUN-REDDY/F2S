@@ -79,7 +79,12 @@ class MoodCard extends StatelessWidget {
                   for (final option in kMoods)
                     ChoiceChip(
                       key: ValueKey('mood-${option.id}'),
-                      avatar: ExcludeSemantics(child: Text(option.emoji)),
+                      avatar: ExcludeSemantics(
+                        child: Text(
+                          option.emoji,
+                          style: pairzeeEmojiStyle.copyWith(fontSize: 13),
+                        ),
+                      ),
                       label: Text(option.label),
                       selected: mood == option.id,
                       selectedColor: c.isDark

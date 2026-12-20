@@ -11,6 +11,12 @@ import 'appearance_colors.dart';
 export 'liquid_motion.dart' show GlassTouch, LiquidPill;
 export 'roseglass_art.dart' show RoseglassArt, RoseglassRim;
 
+/// Use the platform’s color glyph font for emoji-only labels.
+const pairzeeEmojiStyle = TextStyle(
+  fontFamily: 'Noto Color Emoji',
+  fontFamilyFallback: ['Apple Color Emoji', 'Segoe UI Emoji'],
+);
+
 class PairzeeColors {
   final bool isDark;
   final Color bg;

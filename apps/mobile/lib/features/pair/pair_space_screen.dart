@@ -508,7 +508,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                   : const Duration(milliseconds: 1400),
               builder: (_, v, __) => Transform.translate(
                 offset: MediaQuery.disableAnimationsOf(context) ? Offset.zero : Offset(-v * 20, -v * 180),
-                child: Opacity(opacity: (1 - v).clamp(0.0, 1.0), child: Text(b.emoji, style: const TextStyle(fontSize: 34))),
+                child: Opacity(opacity: (1 - v).clamp(0.0, 1.0), child: Text(b.emoji, style: pairzeeEmojiStyle.copyWith(fontSize: 34))),
               ),
             ),
           ),

@@ -239,6 +239,25 @@ void main() {
     await capture('09-pair-space-draw');
     state.setPairSubTab(3);
     await capture('10-pair-space-watch');
+    if (capturing) {
+      final settingsNav = find.descendant(
+        of: find.byKey(const ValueKey('roseglass-nav-backplate')),
+        matching: find.text('Settings'),
+      );
+      await tester.tap(settingsNav);
+      await capture('10a-paired-settings-mood');
+      final appearance = find.text('Appearance');
+      await tester.ensureVisible(appearance);
+      await capture('10b-paired-settings-appearance');
+      final profileScroll = find.ancestor(
+        of: appearance, matching: find.byType(Scrollable),
+      ).first;
+      tester.state<ScrollableState>(profileScroll).position.jumpTo(0);
+      await tester.pump();
+      final edit = find.text('Profile settings');
+      await tester.tap(edit);
+      await capture('10c-paired-profile-settings');
+    }
     state.socket = null;
     state.socketConnected = false;
     state.pair = null;

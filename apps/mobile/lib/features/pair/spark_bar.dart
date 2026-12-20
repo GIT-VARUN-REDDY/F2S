@@ -148,7 +148,7 @@ class _PairzeeSparkBarState extends State<PairzeeSparkBar> {
                 key: ValueKey('spark-send-$emoji'),
                 tooltip: 'Send $emoji',
                 onPressed: () => widget.onSend(emoji),
-                icon: Text(emoji, style: const TextStyle(fontSize: 20)),
+                icon: Text(emoji, style: pairzeeEmojiStyle.copyWith(fontSize: 20)),
               ),
           ]),
         ),
@@ -226,7 +226,7 @@ class _SparkEditorState extends State<_SparkEditor> {
               Wrap(spacing: 8, runSpacing: 4, children: [
                 for (final emoji in _custom)
                   InputChip(
-                    label: Text(emoji),
+                    label: Text(emoji, style: pairzeeEmojiStyle),
                     deleteButtonTooltipMessage: 'Remove $emoji',
                     onDeleted: () => setState(() {
                       _custom = _custom.where((e) => e != emoji).toList();
@@ -260,7 +260,7 @@ class _SparkEditorState extends State<_SparkEditor> {
               for (final emoji in _suggestions)
                 Tooltip(
                   message: 'Add $emoji',
-                  child: ActionChip(label: Text(emoji), onPressed: () => _add(emoji)),
+                  child: ActionChip(label: Text(emoji, style: pairzeeEmojiStyle), onPressed: () => _add(emoji)),
                 ),
             ]),
             const SizedBox(height: 16),
