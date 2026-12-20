@@ -233,6 +233,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _nextViewportVisible = false;
   bool _dismissed = false;
   bool _fullscreen = false, _miniShown = false;
+  bool _miniControlsVisible = false;
   Offset? _miniOffset;
   Offset? _miniDragOrigin;
   Offset? _miniDragAnchor;
@@ -303,10 +304,10 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     }
     if (widget.fullControls && !oldWidget.fullControls) {
       _dismissed = false;
-      _miniShown = false;
+      _miniShown = _miniControlsVisible = false;
     } else if (!widget.fullControls && oldWidget.fullControls) {
       _miniShown = _video != null && !_dismissed;
-      _miniDragging = _miniDropReady = false;
+      _miniControlsVisible = _miniDragging = _miniDropReady = false;
       if (_fullscreen) {
         _fullscreen = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -410,7 +411,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         _locallyPausedVideo = null;
         _localPausePosition = null;
         _miniOffset = _miniDragOrigin = _miniDragAnchor = null;
-        _dismissed = _fullscreen = _miniShown = false;
+        _dismissed = _fullscreen = _miniShown = _miniControlsVisible = false;
       }
     });
     if (pairChanged || !connected) _stopLiveActivity();
@@ -489,6 +490,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final stamp = (state['updatedAt'] as num?)?.toInt();
     if (stamp == null || (_updated != null && stamp < _updated!)) return;
     final changed = _video != id;
+    if (changed) _miniControlsVisible = false;
     final lag = ((state['serverTime'] as num? ?? stamp) - stamp).clamp(
       0,
       86400000,
@@ -1085,44 +1087,84 @@ function syncPlayer(playing,position) {
     widget.onFullscreenChanged?.call(expanded);
   }
 
-  Widget _miniPreview(BuildContext context) {
+  Widget _miniPreview(BuildContext context, {required bool seekEnabled}) {
     final c = PairzeeColors.of(context);
     final video = _video;
     final canExpand = !widget.obscured && !widget.nativePip;
-    return Semantics(
-      button: true,
-      enabled: canExpand,
-      label: 'Open full player and play',
-      child: GestureDetector(
-        key: const ValueKey('watch-mini-preview'),
-        behavior: HitTestBehavior.opaque,
-        onTap: canExpand ? () => _openFloatingFullscreen(play: true) : null,
-        child: Stack(fit: StackFit.expand, children: [
-          DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [c.glass2, c.glassSolid],
-          ))),
-          if (video != null && widget.playerPlaceholderBuilder == null)
-            Image.network(
-              'https://i.ytimg.com/vi/$video/mqdefault.jpg',
-              fit: BoxFit.cover,
-              excludeFromSemantics: true,
-              errorBuilder: (_, error, stack) => const SizedBox.shrink(),
-            ),
-          Center(child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: .74),
-              shape: BoxShape.circle,
-            ),
-            child: const Padding(
-              padding: EdgeInsets.all(10),
-              child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28),
-            ),
-          )),
-        ]),
+    return Stack(fit: StackFit.expand, children: [
+      DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [c.glass2, c.glassSolid],
+      ))),
+      if (video != null && widget.playerPlaceholderBuilder == null)
+        Image.network(
+          'https://i.ytimg.com/vi/$video/mqdefault.jpg',
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+        ),
+      Semantics(
+        button: true,
+        label: _miniControlsVisible ? 'Hide video controls' : 'Show video controls',
+        child: GestureDetector(
+          key: const ValueKey('watch-mini-preview'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _miniControlsVisible = !_miniControlsVisible),
+        ),
       ),
-    );
+      AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero : const Duration(milliseconds: 170),
+        child: !_miniControlsVisible ? const SizedBox.shrink() : Stack(
+          key: const ValueKey('watch-mini-controls'),
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: .56))),
+            Center(child: Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: IconButton(
+                tooltip: 'Play video',
+                color: Colors.white,
+                iconSize: 32,
+                onPressed: canExpand ? () => _openFloatingFullscreen(play: true) : null,
+                icon: const Icon(Icons.play_arrow_rounded),
+              ),
+            )),
+            PositionedDirectional(
+              end: 0,
+              top: 0,
+              child: IconButton(
+                tooltip: 'Expand preview',
+                color: Colors.white,
+                onPressed: canExpand ? () => _openFloatingFullscreen() : null,
+                icon: const Icon(Icons.fullscreen_rounded),
+              ),
+            ),
+            Positioned(
+              left: 8, right: 8, bottom: 0,
+              child: SizedBox(height: 34, child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: Colors.white,
+                  inactiveTrackColor: Colors.white38,
+                  thumbColor: Colors.white,
+                  disabledActiveTrackColor: Colors.white54,
+                  disabledInactiveTrackColor: Colors.white24,
+                  disabledThumbColor: Colors.white54,
+                  trackHeight: 2,
+                ),
+                child: _WatchTimeline(
+                  key: ValueKey(video),
+                  position: () => _now,
+                  duration: _duration,
+                  onSeek: seekEnabled ? (value) => _seek(value - _now) : null,
+                ),
+              )),
+            ),
+          ],
+        ),
+      ),
+    ]);
   }
 
   String _dockLabel() {
@@ -1173,6 +1215,7 @@ function syncPlayer(playing,position) {
     _floatingFullRoute = route;
     setState(() {
       _floatingFullscreen = true;
+      _miniControlsVisible = false;
       if (play && _playing) {
         _locallyPausedVideo = null;
         _localPausePosition = null;
@@ -1207,9 +1250,8 @@ function syncPlayer(playing,position) {
     final inline = !mini && !floatingFull && inWatch;
     final wantPlayer = _foreground && !widget.nativePip && !_dismissed && _video != null &&
         (mini || floatingFull || inline && routeCurrent);
-    final showTimeline = mini;
     const controlHeight = 48.0;
-    final bar = controlHeight + (showTimeline ? 40.0 : 0.0);
+    const bar = controlHeight;
     const minSize = 200.0;
     final loading = _playerError != null;
     final enabled = _connected && !_sending && !widget.obscured;
@@ -1228,7 +1270,7 @@ function syncPlayer(playing,position) {
           if (dismiss) {
             _locallyPausedVideo = _video;
             _localPausePosition = _now;
-            _miniShown = false;
+            _miniShown = _miniControlsVisible = false;
             _dismissed = true;
             _miniOffset = null;
           } else if (allowDrop && !MediaQuery.disableAnimationsOf(context)) {
@@ -1326,12 +1368,7 @@ function syncPlayer(playing,position) {
                 : () => _setFullscreen(!expanded),
             icon: Icon(expanded || floatingFull ? Icons.fullscreen_exit : Icons.fullscreen),
           ),
-        ] else
-          IconButton(
-            tooltip: 'Expand preview',
-            onPressed: widget.obscured ? null : () => _openFloatingFullscreen(),
-            icon: const Icon(Icons.fullscreen_rounded),
-          ),
+        ],
       ]);
     }
 
@@ -1472,17 +1509,10 @@ function syncPlayer(playing,position) {
                                 width: w,
                                 height: h,
                                 child: mini
-                                    ? _miniPreview(context)
+                                    ? _miniPreview(context, seekEnabled: enabled)
                                     : visible ? _playerFrame(context) : null,
                               ),
                             ),
-                            if (showTimeline)
-                              SizedBox(height: 40, child: _WatchTimeline(
-                                key: ValueKey(_video),
-                                position: () => _now,
-                                duration: _duration,
-                                onSeek: enabled ? (value) => _seek(value - _now) : null,
-                              )),
                             SizedBox(height: controlHeight, child: controls(context,
                               dragBounds: Rect.fromLTRB(minX, safe, maxX, maxY),
                               position: position,
