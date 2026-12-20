@@ -100,7 +100,7 @@ void main() {
         expect(artwork, findsOneWidget);
         expect(pairMenu, findsOneWidget);
         expect(tester.getBottomLeft(title).dy, lessThan(tester.getTopLeft(artwork).dy));
-        expect(tester.getSize(artwork).aspectRatio, closeTo(1.73, .02));
+        expect(tester.getSize(artwork).aspectRatio, closeTo(2.10, .02));
         expect(tester.getBottomLeft(artwork).dy,
             lessThan(tester.getTopLeft(find.text('Games')).dy));
         Finder heroAsset(String name) => find.descendant(
@@ -121,7 +121,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
           expect(heroAsset(name), findsOneWidget);
           expect(tester.getSize(artwork).aspectRatio,
-              closeTo(name == 'scene' ? 1.73 : 2.10, .02));
+              closeTo(2.10, .02));
           for (final other in ['scene', 'draw', 'watch'].where((x) => x != name)) {
             expect(heroAsset(other), findsNothing);
           }
