@@ -100,6 +100,23 @@ void main() {
         expect(tester.getSize(artwork).aspectRatio, closeTo(1.73, .02));
         expect(tester.getBottomLeft(artwork).dy,
             lessThan(tester.getTopLeft(find.text('Games')).dy));
+        Finder heroAsset(String name) => find.descendant(
+          of: artwork,
+          matching: find.byKey(ValueKey('assets/art/pair-cinematic-$name.webp')),
+        );
+        expect(heroAsset('scene'), findsOneWidget);
+        for (final (tab, name) in [('Draw', 'draw'), ('Watch', 'watch'), ('Games', 'scene')]) {
+          final label = find.text(tab);
+          await tester.ensureVisible(label);
+          await tester.tap(label);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(heroAsset(name), findsOneWidget);
+          for (final other in ['scene', 'draw', 'watch'].where((x) => x != name)) {
+            expect(heroAsset(other), findsNothing);
+          }
+        }
+
         await tester.tap(pairMenu);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));

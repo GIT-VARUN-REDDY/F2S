@@ -76,6 +76,12 @@ void main() {
           'assets/art/pair-cinematic-chess.webp',
         });
       }
+      if (name == '09-pair-space-draw') {
+        await settleCinematicArt(tester, {'assets/art/pair-cinematic-draw.webp'});
+      }
+      if (name == '10-pair-space-watch') {
+        await settleCinematicArt(tester, {'assets/art/pair-cinematic-watch.webp'});
+      }
       await tester.runAsync(() async {
         final boundary = surface.currentContext!.findRenderObject()!
             as RenderRepaintBoundary;

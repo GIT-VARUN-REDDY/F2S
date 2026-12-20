@@ -377,7 +377,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ],
             ]),
             const SizedBox(height: 9),
-            const _CinematicPairArt(),
+            _CinematicPairArt(tab: tabIdx),
             const SizedBox(height: 9),
             PairActivityTabs(
               selected: tabIdx,
@@ -543,11 +543,18 @@ class _CinematicAvatar extends StatelessWidget {
 }
 
 class _CinematicPairArt extends StatelessWidget {
-  const _CinematicPairArt();
+  const _CinematicPairArt({required this.tab});
+
+  final int tab;
 
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
+    final art = switch (tab) {
+      2 => 'assets/art/pair-cinematic-draw.webp',
+      3 => 'assets/art/pair-cinematic-watch.webp',
+      _ => 'assets/art/pair-cinematic-scene.webp',
+    };
     return ExcludeSemantics(
       child: AspectRatio(
         key: const ValueKey('pair-cinematic-art'),
@@ -555,15 +562,27 @@ class _CinematicPairArt extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(25),
           child: Stack(fit: StackFit.expand, children: [
-            Image.asset(
-              'assets/art/pair-cinematic-scene.webp',
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stack) => DecoratedBox(
-                decoration: BoxDecoration(gradient: c.brandGrad),
-                child: Center(child: Image.asset(
-                  'assets/art/pair-two-links.png',
-                  fit: BoxFit.contain,
-                )),
+            AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 230),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [...previous, if (current != null) current],
+              ),
+              child: Image.asset(
+                art,
+                key: ValueKey(art),
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stack) => DecoratedBox(
+                  decoration: BoxDecoration(gradient: c.brandGrad),
+                  child: Center(child: Image.asset(
+                    'assets/art/pair-two-links.png',
+                    fit: BoxFit.contain,
+                  )),
+                ),
               ),
             ),
             DecoratedBox(decoration: BoxDecoration(
