@@ -550,7 +550,7 @@ class _MainShellState extends State<_MainShell> {
           bottomNavigationBar: _watchFullscreen ? null : SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(paired ? 25 : 12, 0, paired ? 25 : 12, 12),
+              padding: EdgeInsets.fromLTRB(paired ? 25 : 12, 0, paired ? 25 : 12, 12),
               child: LiquidGlassCard(
                 strong: true,
                 blur: 15,

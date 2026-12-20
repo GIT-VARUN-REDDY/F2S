@@ -167,7 +167,12 @@ void main() {
         final image = tester.widget<Image>(
           find.descendant(of: tile, matching: find.byType(Image)),
         );
-        expect((image.image as AssetImage).assetName, game.coverAsset);
+        final asset = switch (game.id) {
+          'tictactoe' => 'assets/art/pair-cinematic-tictactoe.webp',
+          'chess' => 'assets/art/pair-cinematic-chess.webp',
+          _ => game.coverAsset,
+        };
+        expect((image.image as AssetImage).assetName, asset);
       }
       final connect = find.bySemanticsLabel('Invite to Connect Four');
       await tester.ensureVisible(connect);

@@ -156,6 +156,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Same Brain?'), findsOneWidget);
     expect(find.text('Games'), findsWidgets);
+    await tester.ensureVisible(find.text('Play today'));
+    await tester.pump();
     await tester.tap(find.text('Play today'));
     await tester.pumpAndSettle();
     final save = find.text('Lock in picks');

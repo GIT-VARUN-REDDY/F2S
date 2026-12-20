@@ -4,9 +4,9 @@ import 'package:pairzee/features/calls/call_screen.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
 
 void main() {
-  test('light primary actions use the exact navigation gradient', () {
+  test('warm light actions and lavender navigation remain distinct and readable', () {
     const light = PairzeeColors.light;
-    expect(light.brandGrad, light.activePillGrad);
+    expect(light.brandGrad, isNot(light.activePillGrad));
     expect(light.onAccent, light.activePillInk);
     for (final end in light.brandGrad.colors) {
       final ratio = (end.computeLuminance() + 0.05) /

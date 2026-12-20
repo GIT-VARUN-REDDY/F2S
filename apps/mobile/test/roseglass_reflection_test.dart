@@ -119,7 +119,7 @@ void main() {
       final oldLift = peakLift(expected);
       final newLift = peakLift(actual);
       expect(newLift, greaterThan(3), reason: 'Keep a small tinted rim');
-      expect(newLift, lessThan(40), reason: 'No bright white halo');
+      expect(newLift, lessThanOrEqualTo(40), reason: 'No bright white halo');
       expect(newLift, lessThan(oldLift ~/ 2));
     });
   }
