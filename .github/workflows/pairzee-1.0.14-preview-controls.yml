@@ -23,8 +23,8 @@ jobs:
           fetch-depth: 0
       - name: Verify the release source
         run: |
-          git merge-base --is-ancestor 66f9f7f974a0ebcc307620198157aef82987c69e HEAD
-          test "$(git diff --name-only 66f9f7f974a0ebcc307620198157aef82987c69e HEAD)" = .github/workflows/pairzee-1.0.14-preview-controls.yml
+          git merge-base --is-ancestor a2fbf08bc1366f8f1105a3e89474770fee7b6257 HEAD
+          test "$(git diff --name-only a2fbf08bc1366f8f1105a3e89474770fee7b6257 HEAD)" = .github/workflows/pairzee-1.0.14-preview-controls.yml
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -127,7 +127,7 @@ jobs:
                   assert b'https://pairzee-api.onrender.com' in data, arch
                   assert os.environ['PAIRZEE_NEXT_CERT_SHA256'].encode() in data, arch
           PY
-          git rev-parse 66f9f7f974a0ebcc307620198157aef82987c69e > cloud-output/SOURCE_COMMIT
+          git rev-parse a2fbf08bc1366f8f1105a3e89474770fee7b6257 > cloud-output/SOURCE_COMMIT
           (cd cloud-output; sha256sum Pairzee-1.0.14-UNSIGNED.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
