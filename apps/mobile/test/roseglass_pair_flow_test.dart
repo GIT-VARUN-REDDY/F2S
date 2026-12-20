@@ -160,7 +160,7 @@ void main() {
 
       await mount(ListenableBuilder(
         listenable: app,
-        builder: (_, _) => PairSpaceScreen(
+        builder: (context, child) => PairSpaceScreen(
           appState: app,
           watchDocked: true,
           onStartCall: (_) {},

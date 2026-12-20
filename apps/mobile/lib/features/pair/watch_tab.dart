@@ -792,14 +792,20 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
           // The user tapped a Flutter Play button, not inside this Android
           // WebView. Transfer only that visible mini-player intent. The
           // iframe still handles YouTube's own playback restrictions.
-          try { await android.setMediaPlaybackRequiresUserGesture(false); }
-          catch (_) { /* Leave the native play control available. */ }
+          try {
+            await android.setMediaPlaybackRequiresUserGesture(false);
+          } catch (_) {
+            // Leave the native play control available.
+          }
         }
         if (!current()) return;
         await ctrl.runJavaScript(command);
         if (android is AndroidWebViewController && !explicitMiniPlay && current()) {
-          try { await android.setMediaPlaybackRequiresUserGesture(true); }
-          catch (_) { /* The JS transport already enforces visibility. */ }
+          try {
+            await android.setMediaPlaybackRequiresUserGesture(true);
+          } catch (_) {
+            // The JS transport already enforces visibility.
+          }
         }
       } catch (_) {
         if (current()) {
@@ -813,7 +819,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   void _armIframePlay() {
     final ctrl = _web;
     if (ctrl == null || !_ready || !_localPlaybackAllowed ||
-        !_connected || _sending || _playingHere) return;
+        !_connected || _sending || _playingHere) {
+      return;
+    }
     unawaited(ctrl.runJavaScript('armNativePlay();').catchError((Object _) {}));
   }
 
@@ -1330,7 +1338,9 @@ function syncPlayer(playing,position,allowNativePlay=false) {
   void _playMini() {
     final id = _video;
     if (id == null || !_connected || _sending ||
-        widget.obscured || widget.nativePip) return;
+        widget.obscured || widget.nativePip) {
+      return;
+    }
     setState(() {
       _miniLiveRequested = true;
       _miniControlsVisible = false;
