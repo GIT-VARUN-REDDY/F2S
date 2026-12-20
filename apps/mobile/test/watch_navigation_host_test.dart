@@ -207,7 +207,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Current: Profile'), findsOneWidget);
       expect(find.text('Paste a YouTube link'), findsNothing);
-      expect(slider, findsOneWidget);
+      expect(slider, findsNothing);
+      expect(find.byTooltip('Play video'), findsNothing);
       expect(find.byTooltip('Full screen'), findsNothing);
       expect(find.byTooltip('Pause for both'), findsNothing);
       expect(find.byType(_PlayerProbe, skipOffstage: false), findsNothing);
@@ -219,6 +220,22 @@ void main() {
       expect(find.byKey(const ValueKey('watch-inline-scroll-slot')), findsNothing);
 
       await tester.tap(preview);
+      await tester.pumpAndSettle();
+      final controls = find.byKey(const ValueKey('watch-mini-controls'));
+      expect(controls, findsOneWidget);
+      expect(slider, findsOneWidget);
+      expect(player, findsNothing);
+      final scrim = find.descendant(of: controls, matching: find.byType(ColoredBox));
+      expect(tester.widget<ColoredBox>(scrim.first).color,
+          Colors.black.withValues(alpha: .56));
+      expect(find.textContaining('tap', findRichText: true), findsNothing);
+      await tester.tapAt(tester.getTopLeft(preview) + const Offset(22, 22));
+      await tester.pumpAndSettle();
+      expect(controls, findsNothing);
+      expect(slider, findsNothing);
+      await tester.tap(preview);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Play video'));
       await tester.pumpAndSettle();
       expect(preview, findsNothing);
       expect(slider, findsNothing);
@@ -238,6 +255,8 @@ void main() {
       expect(find.text('Chat screen'), findsOneWidget);
       expect(preview, findsOneWidget);
       expect(player, findsNothing);
+      await tester.tap(preview);
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Expand preview'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
@@ -254,6 +273,8 @@ void main() {
       expect(preview, findsOneWidget);
       expect(player, findsNothing);
       expect(find.text('Call in progress'), findsOneWidget);
+      await tester.tap(preview);
+      await tester.pumpAndSettle();
       expect(tester.widget<IconButton>(find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Expand preview')).onPressed, isNull);
       nativePip.value = true;
       await tester.pumpAndSettle();
