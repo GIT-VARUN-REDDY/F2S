@@ -158,13 +158,29 @@ void main() {
         });
       }
 
-      await mount(PairSpaceScreen(
-        appState: app,
-        onStartCall: (_) {},
-        loadGrowth: () async => const GrowthStatus(enabled: false),
+      await mount(ListenableBuilder(
+        listenable: app,
+        builder: (_, _) => PairSpaceScreen(
+          appState: app,
+          watchDocked: true,
+          onStartCall: (_) {},
+          loadGrowth: () async => const GrowthStatus(enabled: false),
+        ),
       ));
       await capture('pair-home');
       expect(find.text('Anya & Nila'), findsOneWidget);
+      final hero = find.byKey(const ValueKey('pair-cinematic-art'));
+      final frame = tester.getSize(hero);
+      expect(frame.aspectRatio, closeTo(2.10, .005));
+      for (final (tab, skin) in [(2, 'draw'), (3, 'watch'), (0, 'scene')]) {
+        app.setPairSubTab(tab);
+        await tester.pump();
+        expect(tester.getSize(hero), frame);
+        await tester.pump(const Duration(milliseconds: 380));
+        expect(find.byKey(ValueKey('assets/art/pair-cinematic-$skin.webp')),
+            findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
       await mount(SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: GamesHub(appState: app),

@@ -3,22 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/main.dart';
+import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final reduce in [false, true]) {
-    testWidgets('one destination indicator moves; reduced motion = $reduce', (
+  for (final paired in [true, false]) {
+    testWidgets('borderless header and avatar settings, paired = $paired', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(320, 690);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          FakeAccessibilityFeatures(disableAnimations: reduce);
-      addTearDown(
-          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'pairzee.discover_tutorial.a': true,
+      });
       final state = AppState()
         ..booted = true
         ..user = UserMe.fromJson({
@@ -26,52 +25,84 @@ void main() {
           'name': 'Ari',
           'email': 'a@example.test',
           'onboarded': true,
+          if (paired) 'pairId': 'room',
         });
-      state.setTab(1);
-      final semantics = tester.ensureSemantics();
-
-      await tester
-          .pumpWidget(PairzeeApp(appState: state, checkForUpdates: false));
-      await tester.pump(const Duration(milliseconds: 350));
-      final indicator = find.byKey(const ValueKey('roseglass-nav-indicator'));
-      expect(indicator, findsOneWidget);
-      expect(find.bySemanticsLabel('Discover'), findsOneWidget);
-      expect(find.bySemanticsLabel('Find Pair'), findsNothing);
-      final start = tester.getCenter(indicator).dx;
-      expect(start, closeTo(160, 1));
-
-      await tester.tap(find.bySemanticsLabel('Settings'));
-      await tester.pump();
-      expect(state.activeTab, 2);
-      final target = tester.getCenter(find.bySemanticsLabel('Settings')).dx;
-      if (reduce) {
-        expect(tester.getCenter(indicator).dx, closeTo(target, 1));
-      } else {
-        await tester.pump(const Duration(milliseconds: 64));
-        final moving = tester.getCenter(indicator).dx;
-        expect(moving, greaterThan(start));
-        expect(moving, lessThan(target));
-        await tester.pump(const Duration(milliseconds: 275));
-        expect(tester.getCenter(indicator).dx, closeTo(target, 1));
+      if (paired) {
+        state.pair = PairDto.fromJson({
+          'id': 'room',
+          'partner': {'id': 'b', 'name': 'Nila'},
+        }, 'a');
       }
-      expect(indicator, findsOneWidget);
+      state.setTab(1);
+
+      Future<void> step() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+      }
+
+      Future<void> account() async {
+        await tester.tap(find.byTooltip('Account options'));
+        await step();
+      }
+
+      await tester.pumpWidget(
+        PairzeeApp(appState: state, checkForUpdates: false),
+      );
+      await step();
+      final shell = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(shell.bottomNavigationBar, isNull);
+      final header = find.byKey(const ValueKey('shell-top-header'));
+      expect(header, findsOneWidget);
+      expect(
+        find.ancestor(of: header, matching: find.byType(LiquidGlassCard)),
+        findsNothing,
+      );
+      expect(tester.getSize(header).width, greaterThan(260));
+
+      await account();
+      final settings = find.text('Settings').last;
+      final signOut = find.text('Sign out').last;
+      expect(
+        tester.getCenter(signOut).dy - tester.getCenter(settings).dy,
+        closeTo(48, 1),
+      );
+      expect(find.text('Discover'), paired ? findsNothing : findsOneWidget);
+      await tester.tap(settings);
+      await step();
+      expect(state.activeTab, 2);
       expect(find.text('Profile settings'), findsOneWidget);
       expect(find.text('Appearance'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Pair Space'));
-      await tester.pump();
+
+      await tester.tap(find.byTooltip('Back from Settings'));
+      await step();
       expect(state.activeTab, 1);
-      if (!reduce) {
-        await tester.pump(const Duration(milliseconds: 80));
-        final reverse = tester.getCenter(indicator).dx;
-        expect(reverse, greaterThan(start));
-        expect(reverse, lessThan(target));
-        await tester.pump(const Duration(milliseconds: 250));
+      await account();
+      await tester.tap(find.text('Settings').last);
+      await step();
+      await tester.binding.handlePopRoute();
+      await step();
+      expect(state.activeTab, 1);
+
+      if (!paired) {
+        await account();
+        await tester.tap(find.text('Discover'));
+        await step();
+        expect(state.activeTab, 0);
+        await account();
+        await tester.tap(find.text('Settings').last);
+        await step();
+        await tester.tap(find.byTooltip('Back from Settings'));
+        await step();
+        expect(state.activeTab, 0);
+        await account();
+        await tester.tap(find.text('Pair Space').last);
+        await step();
+        expect(state.activeTab, 1);
       }
-      expect(tester.getCenter(indicator).dx, closeTo(start, 1));
-      // Allow the existing fire-and-forget activity event to finish in FakeAsync.
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.pump();
-      semantics.dispose();
+
+      expect(tester.takeException(), isNull);
+      await step();
       await tester.pumpWidget(const SizedBox());
       state.dispose();
     });

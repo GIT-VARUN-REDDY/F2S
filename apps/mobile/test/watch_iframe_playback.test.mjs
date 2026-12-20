@@ -31,7 +31,8 @@ function fixture() {
   vm.runInContext(iframe + '\nonYouTubeIframeAPIReady()', ctx);
   hooks.onReady();
   return {
-    sync: (playing, target) => ctx.syncPlayer(playing, target),
+    sync: (playing, target, allowNative) => ctx.syncPlayer(playing, target, allowNative),
+    arm: () => ctx.armNativePlay(),
     hide: () => ctx.pauseLocalPlayer(),
     event: (name) => { state = states[name]; hooks.onStateChange({ data: state }); },
     get plays() { return plays; },
@@ -71,4 +72,33 @@ test('an unexpected pause is reported locally and heartbeats do not restart it',
   f.sync(false, 17);
   f.sync(true, 17);
   assert.equal(f.plays, 2);
+});
+
+
+test('tapping native YouTube center Play in a paused room can start shared playback', () => {
+  const f = fixture();
+  f.sync(false, 0, true);
+  f.event('PLAYING');
+  assert.ok(!f.messages.includes('nativePlay'), 'reject unarmed delayed playback');
+  f.arm();
+  f.event('BUFFERING');
+  f.sync(false, 0, true);
+  f.event('PLAYING');
+  assert.equal(f.messages.at(-1), 'nativePlay');
+  f.sync(true, 0, true);
+  assert.equal(f.plays, 0, 'ack must not re-issue or pause an already playing iframe');
+});
+
+test('scrolling away or an explicit pause cancels any armed native Play', () => {
+  const f = fixture();
+  f.sync(false, 0, true);
+  f.arm();
+  f.hide();
+  f.sync(false, 0, true);
+  f.event('PLAYING');
+  assert.ok(!f.messages.includes('nativePlay'));
+  f.arm();
+  f.sync(false, 0, false);
+  f.event('PLAYING');
+  assert.ok(!f.messages.includes('nativePlay'));
 });

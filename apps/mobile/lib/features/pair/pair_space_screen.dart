@@ -287,6 +287,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
 
     return Stack(
       children: [
+        const Positioned.fill(child: PairSpaceGlassBackdrop()),
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
@@ -558,8 +559,8 @@ class _CinematicPairArt extends StatelessWidget {
     return ExcludeSemantics(
       child: AspectRatio(
         key: const ValueKey('pair-cinematic-art'),
-        // Games is a gallery; utility tabs leave more of the viewport for controls.
-        aspectRatio: tab == 2 || tab == 3 ? 2.10 : 1.73,
+        // Keep the gallery frame fixed while the three illustrations crossfade.
+        aspectRatio: 2.10,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(25),
           child: Stack(fit: StackFit.expand, children: [
@@ -587,7 +588,7 @@ class _CinematicPairArt extends StatelessWidget {
               ),
             ),
             DecoratedBox(decoration: BoxDecoration(
-              border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? .37 : .80)),
+              border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? .16 : .80)),
               borderRadius: BorderRadius.circular(25),
             )),
           ]),
@@ -617,6 +618,7 @@ class PairCanvasAction extends StatelessWidget {
     final edited = tint.background != null || tint.label != null;
     final fill = tint.background ?? (primary ? c.brandGrad.colors.first : c.glass2)
         .withValues(alpha: 1);
+    final glass = pairCinematicGlass(c);
     final defaultInk = c.ink;
     final color = edited ? tint.readableLabel(defaultInk, defaultBackground: fill)
         : defaultInk;
@@ -626,8 +628,8 @@ class PairCanvasAction extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
           color: edited ? fill : null,
-          gradient: !edited ? pairCinematicGlass(c).gradient : null,
-          border: pairCinematicGlass(c).border,
+          gradient: !edited ? glass.gradient : null,
+          border: glass.border,
         ),
         child: InkWell(
           onTap: onTap,

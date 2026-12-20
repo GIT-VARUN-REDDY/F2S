@@ -148,7 +148,9 @@ void main() {
     state.setTab(1);
     await capture('04-pair-space-locked');
     expect(find.text('Your Pair Space is locked'), findsOneWidget);
-    state.setTab(2);
+    await tester.tap(find.byTooltip('Account options'));
+    await capture('04a-account-menu');
+    await tester.tap(find.text('Settings').last);
     await capture('05-settings-general');
     expect(find.text('General'), findsOneWidget);
     await tester.tap(find.text('Profile settings'));
@@ -188,9 +190,9 @@ void main() {
           closeTo(tester.getCenter(find.byIcon(Icons.notifications_outlined)).dy,
               .01));
       expect(tester.widget<PreferredSize>(navHeader).preferredSize.height,
-          closeTo(64 * 1.05 * 1.05, .01));
+          closeTo(72, .01));
       expect(tester.widget<PairzeeLogo>(navBrand).height,
-          closeTo(29 * 1.05 * 1.05, .01));
+          closeTo(34, .01));
     }
     expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsOneWidget);
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
@@ -204,7 +206,7 @@ void main() {
     }));
     final semantics = tester.ensureSemantics();
     await capture('08b-pair-space-unread');
-    expect(find.byType(ChatUnreadDot), findsNWidgets(2));
+    expect(find.byType(ChatUnreadDot), findsOneWidget);
     expect(find.bySemanticsLabel('Unread chat'), findsWidgets);
     state.setChatOpen(true);
     state.setChatOpen(false);
@@ -245,11 +247,9 @@ void main() {
     state.setPairSubTab(3);
     await capture('10-pair-space-watch');
     if (capturing) {
-      final settingsNav = find.descendant(
-        of: find.byKey(const ValueKey('roseglass-nav-backplate')),
-        matching: find.text('Settings'),
-      );
-      await tester.tap(settingsNav);
+      await tester.tap(find.byTooltip('Account options'));
+      await capture('10-menu-with-settings');
+      await tester.tap(find.text('Settings').last);
       await capture('10a-paired-settings-mood');
       final appearance = find.text('Appearance');
       await tester.ensureVisible(appearance);

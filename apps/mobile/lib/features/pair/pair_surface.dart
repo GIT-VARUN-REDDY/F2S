@@ -3,29 +3,94 @@ import 'package:flutter/material.dart';
 import '../../theme/pairzee_theme.dart';
 import 'pair_pill_preferences.dart';
 
-BoxDecoration pairCinematicGlass(PairzeeColors c, {double radius = 22}) =>
-    BoxDecoration(
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? .23 : .92)),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        stops: const [0, .24, .75, 1],
-        colors: c.isDark
-            ? [
-                Color.alphaBlend(const Color(0x37FFFFFF), c.glassSolid),
-                Color.alphaBlend(const Color(0x0BFFFFFF), c.glassSolid),
-                c.glassSolid,
-                Color.alphaBlend(const Color(0x26FFFFFF), c.glassSolid),
-              ]
-            : [
-                const Color(0xFAFFFFFF),
-                Color.alphaBlend(const Color(0x47E6E1F3), c.glassSolid),
-                Color.alphaBlend(const Color(0x40E5E8F5), c.glassSolid),
-                const Color(0xEEFFFFFF),
-              ],
+BoxDecoration pairCinematicGlass(PairzeeColors c, {double radius = 22}) {
+  final neutral = c.customSurface ?? c.glassSolid;
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(
+      color: c.isDark ? const Color(0x29BCB0D8) : const Color(0xEFFFFFFF),
+    ),
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      stops: const [0, .26, .70, 1],
+      colors: c.isDark
+          ? [
+              Color.alphaBlend(const Color(0x25AA97DB), neutral),
+              neutral.withValues(alpha: .84),
+              Color.alphaBlend(const Color(0x23000000), neutral)
+                  .withValues(alpha: .88),
+              Color.alphaBlend(const Color(0x1E9585CF), neutral),
+            ]
+          : [
+              Colors.white.withValues(alpha: .90),
+              Color.alphaBlend(const Color(0x36CCC0ED), neutral)
+                  .withValues(alpha: .67),
+              Color.alphaBlend(const Color(0x35BBC9F3), neutral)
+                  .withValues(alpha: .72),
+              Colors.white.withValues(alpha: .78),
+            ],
+    ),
+  );
+}
+
+/// A static ambient layer behind the activity cards. The specular edge and
+/// translucent fill pick up this tint without blurring the scrolling view.
+class PairSpaceGlassBackdrop extends StatelessWidget {
+  const PairSpaceGlassBackdrop({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final accent = c.customAccent ??
+        (c.isDark ? const Color(0xFF9A79E1) : const Color(0xFFD5C4F5));
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [c.bg, c.bg2, c.bg],
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-.88, -.78),
+                  radius: 1.18,
+                  stops: const [0, .52, 1],
+                  colors: [
+                    accent.withValues(alpha: c.isDark ? .17 : .48),
+                    accent.withValues(alpha: c.isDark ? .055 : .14),
+                    accent.withAlpha(0),
+                  ],
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(.9, .21),
+                  radius: .92,
+                  colors: [
+                    const Color(0xFF9AAEF4)
+                        .withValues(alpha: c.isDark ? .075 : .22),
+                    const Color(0x009AAEF4),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
+  }
+}
 
 /// A quiet, consistent focal header for the three activities in Pair Space.
 class PairActivityHeading extends StatelessWidget {
@@ -170,7 +235,7 @@ class PairActivityTabs extends StatelessWidget {
                     child: cinematic ? Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: DecoratedBox(decoration: BoxDecoration(
-                        color: c.isDark ? const Color(0xffbe98e9) : const Color(0xffcc9ded),
+                        color: c.isDark ? const Color(0xffbea7f8) : const Color(0xff7656c7),
                         borderRadius: BorderRadius.circular(12),
                       )),
                     ) : LiquidPill(
@@ -346,9 +411,9 @@ class _PairLensPainter extends CustomPainter {
                 const Color(0xFF452450),
               ]
             : [
-                const Color(0xFFFFF0E9),
-                const Color(0xFFFCE7F2),
-                const Color(0xFFEEDCF9),
+                const Color(0xFFF9F7FF),
+                const Color(0xFFF1ECFC),
+                const Color(0xFFE6E9FA),
               ],
         stops: const [0, 0.55, 1],
       ).createShader(box);

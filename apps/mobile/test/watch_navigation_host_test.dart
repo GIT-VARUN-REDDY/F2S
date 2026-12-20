@@ -346,16 +346,31 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Play video'));
       await tester.pumpAndSettle();
+      final liveMini = find.byKey(const ValueKey('watch-live-mini-controls'));
       expect(preview, findsNothing);
       expect(slider, findsNothing);
-      expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      expect(liveMini, findsOneWidget);
+      expect(find.text('Current: Settings'), findsOneWidget);
+      expect(find.byTooltip('Exit full screen'), findsNothing);
       expect(tester.getSize(player).width, greaterThanOrEqualTo(200));
       expect(tester.getSize(player).height, greaterThanOrEqualTo(200));
+      expect(tester.widget<ClipRRect>(rounded).borderRadius,
+          BorderRadius.circular(22));
+      await capturePreview('in-place-playback');
+
+      await tester.tap(find.byTooltip('Maximize video'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      expect(liveMini, findsNothing);
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
           BorderRadius.circular(24));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Current: Settings'), findsOneWidget);
+      expect(liveMini, findsOneWidget);
+      expect(player, findsOneWidget);
+      await tester.tap(find.byTooltip('Close mini video'));
+      await tester.pumpAndSettle();
       expect(preview, findsOneWidget);
       expect(player, findsNothing);
 

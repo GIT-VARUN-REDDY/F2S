@@ -16,7 +16,6 @@ import 'features/pair/watch_tab.dart';
 import 'features/profile/profile_photo_gate.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/shell/pairzee_opening_screen.dart';
-import 'features/shell/roseglass_navigation.dart';
 import 'theme/pairzee_theme.dart';
 import 'theme/appearance_colors.dart';
 
@@ -268,8 +267,8 @@ class _RootGateState extends State<_RootGate> {
   }
 }
 
-// Grow the released 1.05x bars by another five percent.
-const _navSize = 1.05 * 1.05;
+// A transparent header keeps the full-bleed Pair Space surface unobstructed.
+const double _headerHeight = 72;
 
 class _MainShell extends StatefulWidget {
   const _MainShell({required this.appState, required this.callKey});
@@ -284,6 +283,7 @@ class _MainShellState extends State<_MainShell> {
   final _callObscuresWatch = ValueNotifier<bool>(false);
   final _nativeCallPip = ValueNotifier<bool>(false);
   bool _watchFullscreen = false;
+  int _lastMainTab = 0;
 
   @override
   void dispose() {
@@ -300,215 +300,266 @@ class _MainShellState extends State<_MainShell> {
     final u = appState.user!;
     final paired = u.pairId != null || appState.pair != null;
     final tab = paired && appState.activeTab == 0 ? 1 : appState.activeTab;
+    if (tab != 2) _lastMainTab = tab;
+    void closeSettings() => appState.setTab(paired ? 1 : _lastMainTab);
 
-    return Stack(
+    final shell = Stack(
       children: [
         Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: _watchFullscreen ? null : PreferredSize(
-            preferredSize: const Size.fromHeight(64 * _navSize),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  10,
-                  8 * _navSize,
-                  10,
-                  4 * _navSize,
-                ),
-                child: LiquidGlassCard(
-                  radius: 999,
-                  blur: 13,
-                  showShadow: false,
-                  strong: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12 * _navSize,
-                    vertical: 3 * _navSize,
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerStart,
-                            child: PairzeeLogo(
-                              key: ValueKey('navbar-brand'),
-                              height: 29 * _navSize,
-                              wordGap: 5,
+          appBar: _watchFullscreen
+              ? null
+              : PreferredSize(
+                  preferredSize: const Size.fromHeight(_headerHeight),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
+                      child: Row(
+                        key: const ValueKey('shell-top-header'),
+                        children: [
+                          if (tab == 2)
+                            IconButton(
+                              tooltip: 'Back from Settings',
+                              onPressed: closeSettings,
+                              icon: const Icon(Icons.arrow_back_rounded),
+                            ),
+                          const Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: PairzeeLogo(
+                                  key: ValueKey('navbar-brand'),
+                                  height: 34,
+                                  wordGap: 5,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: appState.unreadNotifs == 0
-                            ? 'Notifications'
-                            : 'Notifications, ${appState.unreadNotifs} unread',
-                        onPressed: () =>
-                            showNotificationsSheet(context, appState),
-                        icon: Badge(
-                          isLabelVisible: appState.unreadNotifs > 0,
-                          backgroundColor: c.ember,
-                          textColor: c.foregroundOn(c.ember),
-                          label: Text(
-                            appState.unreadNotifs > 99
-                                ? '99+'
-                                : '${appState.unreadNotifs}',
+                          IconButton(
+                            tooltip: appState.unreadNotifs == 0
+                                ? 'Notifications'
+                                : 'Notifications, ${appState.unreadNotifs} unread',
+                            onPressed: () =>
+                                showNotificationsSheet(context, appState),
+                            icon: Badge(
+                              isLabelVisible: appState.unreadNotifs > 0,
+                              backgroundColor: c.ember,
+                              textColor: c.foregroundOn(c.ember),
+                              label: Text(
+                                appState.unreadNotifs > 99
+                                    ? '99+'
+                                    : '${appState.unreadNotifs}',
+                              ),
+                              child: Icon(
+                                Icons.notifications_outlined,
+                                size: 25,
+                                color: c.ink,
+                              ),
+                            ),
                           ),
-                          child: Icon(
-                            Icons.notifications_outlined,
-                            size: 22,
-                            color: c.ink,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      PopupMenuButton<String>(
-                        tooltip: 'Account options',
-                        offset: const Offset(0, 48 * _navSize),
-                        color: c.glassSolid,
-                        surfaceTintColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        onSelected: (v) async {
-                          if (v == 'appearance') {
-                            appState.setThemeMode(
-                              c.isDark ? ThemeMode.light : ThemeMode.dark,
-                            );
-                          } else if (v == 'dnd') {
-                            try {
-                              final next = await ApiClient.setSettings(
-                                dnd: !u.dnd,
-                              );
-                              if (appState.user?.id == u.id) {
-                                appState.setUser(next);
-                              }
-                            } on ApiError catch (error) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(error.message)),
+                          const SizedBox(width: 2),
+                          PopupMenuButton<String>(
+                            tooltip: 'Account options',
+                            offset: const Offset(0, 48),
+                            color: c.glassSolid,
+                            surfaceTintColor: Colors.transparent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(22),
+                            ),
+                            onSelected: (v) async {
+                              if (v == 'settings') {
+                                appState.setTab(2);
+                              } else if (v == 'primary') {
+                                appState.setTab(tab == 0 ? 1 : 0);
+                              } else if (v == 'appearance') {
+                                appState.setThemeMode(
+                                  c.isDark ? ThemeMode.light : ThemeMode.dark,
                                 );
+                              } else if (v == 'dnd') {
+                                try {
+                                  final next = await ApiClient.setSettings(
+                                    dnd: !u.dnd,
+                                  );
+                                  if (appState.user?.id == u.id) {
+                                    appState.setUser(next);
+                                  }
+                                } on ApiError catch (error) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(
+                                      context,
+                                    ).showSnackBar(
+                                      SnackBar(content: Text(error.message)),
+                                    );
+                                  }
+                                }
+                              } else if (v == 'logout') {
+                                await appState.logout();
                               }
-                            }
-                          } else if (v == 'logout') {
-                            await appState.logout();
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'appearance',
-                            child: Text(c.isDark ? 'Use light theme' : 'Use dark theme'),
-                          ),
-                          PopupMenuItem(
-                            value: 'dnd',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  u.dnd
-                                      ? Icons.notifications_active_outlined
-                                      : Icons.do_not_disturb_on_outlined,
-                                  size: 18,
-                                  color: c.ink2,
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  u.dnd
-                                      ? 'Turn off Do Not Disturb'
-                                      : 'Do Not Disturb',
-                                  style: TextStyle(
-                                    color: c.ink,
-                                    fontWeight: FontWeight.w600,
+                            },
+                            itemBuilder: (_) => [
+                              if (!paired && tab != 2)
+                                PopupMenuItem(
+                                  value: 'primary',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        tab == 0
+                                            ? Icons.link
+                                            : Icons.explore_outlined,
+                                        size: 18,
+                                        color: c.ink2,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        tab == 0 ? 'Pair Space' : 'Discover',
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          PopupMenuDivider(height: 8),
-                          PopupMenuItem(
-                            value: 'logout',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.logout_rounded,
-                                  size: 18,
-                                  color: c.danger,
+                              PopupMenuItem(
+                                value: 'appearance',
+                                child: Text(
+                                  c.isDark
+                                      ? 'Use light theme'
+                                      : 'Use dark theme',
                                 ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  'Sign out',
-                                  style: TextStyle(
-                                    color: c.danger,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              ),
+                              PopupMenuItem(
+                                value: 'dnd',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      u.dnd
+                                          ? Icons
+                                                .notifications_active_outlined
+                                          : Icons.do_not_disturb_on_outlined,
+                                      size: 18,
+                                      color: c.ink2,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      u.dnd
+                                          ? 'Turn off Do Not Disturb'
+                                          : 'Do Not Disturb',
+                                      style: TextStyle(
+                                        color: c.ink,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                              PopupMenuDivider(height: 8),
+                              PopupMenuItem(
+                                value: 'settings',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.settings_outlined,
+                                      size: 18,
+                                      color: c.ink2,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    const Text('Settings'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'logout',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.logout_rounded,
+                                      size: 18,
+                                      color: c.danger,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'Sign out',
+                                      style: TextStyle(
+                                        color: c.danger,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            child: SizedBox.square(
+                              dimension: 48,
+                              child: Center(
+                                child: AvatarBadge(
+                                  name: u.name,
+                                  photoUrl: u.photos.firstOrNull?.thumb,
+                                  size: 40,
+                                ),
+                              ),
                             ),
                           ),
                         ],
-                        child: SizedBox.square(
-                          dimension: 48,
-                          child: Center(
-                            child: AvatarBadge(
-                              name: u.name,
-                              photoUrl: u.photos.firstOrNull?.thumb,
-                              size: 34 * _navSize,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          body: Column(
-            children: [
-              Visibility(visible: !_watchFullscreen, child: const CallAlertAccess()),
-              Expanded(
-                child: WatchNavigationHost(
-                  appState: appState,
-                  obscuresWatch: _callObscuresWatch,
-                  nativePip: _nativeCallPip,
-                  onFullscreenChanged: (expanded) {
-                    if (mounted && expanded != _watchFullscreen) {
-                      setState(() => _watchFullscreen = expanded);
-                    }
-                  },
-                  page: AnimatedSwitcher(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 320),
-                    reverseDuration: Duration.zero,
-                    layoutBuilder: (active, _) =>
-                        active ?? const SizedBox.shrink(),
-                    switchInCurve: const Cubic(0.22, 1, 0.36, 1),
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: Tween<double>(begin: 0.90, end: 1).animate(anim),
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.014),
-                          end: Offset.zero,
-                        ).animate(anim),
-                        child: child,
                       ),
                     ),
-                    child: KeyedSubtree(
-                      key: ValueKey<int>(tab),
-                      child: switch (tab) {
-                        1 => PairSpaceScreen(
+                  ),
+                ),
+          body: SafeArea(
+            top: false,
+            bottom: !_watchFullscreen,
+            left: false,
+            right: false,
+            child: Column(
+              children: [
+                Visibility(
+                  visible: !_watchFullscreen,
+                  child: const CallAlertAccess(),
+                ),
+                Expanded(
+                  child: WatchNavigationHost(
+                    appState: appState,
+                    obscuresWatch: _callObscuresWatch,
+                    nativePip: _nativeCallPip,
+                    onFullscreenChanged: (expanded) {
+                      if (mounted && expanded != _watchFullscreen) {
+                        setState(() => _watchFullscreen = expanded);
+                      }
+                    },
+                    page: AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 320),
+                      reverseDuration: Duration.zero,
+                      layoutBuilder: (active, _) =>
+                          active ?? const SizedBox.shrink(),
+                      switchInCurve: const Cubic(0.22, 1, 0.36, 1),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: Tween<double>(
+                          begin: 0.90,
+                          end: 1,
+                        ).animate(anim),
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.014),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
+                        ),
+                      ),
+                      child: KeyedSubtree(
+                        key: ValueKey<int>(tab),
+                        child: switch (tab) {
+                          1 => PairSpaceScreen(
                             appState: appState,
                             watchDocked: true,
                             onStartCall: (mode) =>
                                 callKey.currentState?.startCall(mode),
                           ),
-                        2 => ProfileScreen(appState: appState),
-                        _ => DiscoverScreen(
+                          2 => ProfileScreen(appState: appState),
+                          _ => DiscoverScreen(
                             appState: appState,
-                            mutualLikesBanner: u.pairId == null &&
-                                    appState.pair == null
+                            mutualLikesBanner:
+                                u.pairId == null && appState.pair == null
                                 ? MutualLikesBanner(
                                     key: ValueKey('mutual-like-${u.id}'),
                                     load: ApiClient.mutualLikeSuggestions,
@@ -516,10 +567,11 @@ class _MainShellState extends State<_MainShell> {
                                     requestPair: (id) async {
                                       final response =
                                           await ApiClient.sendPairRequest(
-                                        id,
-                                        mutualLikeOnly: true,
-                                      );
-                                      final paired = response['paired'] == true;
+                                            id,
+                                            mutualLikeOnly: true,
+                                          );
+                                      final paired =
+                                          response['paired'] == true;
                                       if (paired) {
                                         await appState.refreshSession();
                                       }
@@ -528,49 +580,25 @@ class _MainShellState extends State<_MainShell> {
                                   )
                                 : null,
                           ),
-                      },
+                        },
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          bottomNavigationBar: _watchFullscreen ? null : SafeArea(
-            top: false,
-            child: Align(
-              heightFactor: 1,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: paired ? 322 : 475),
-                  child: LiquidGlassCard(
-                    key: const ValueKey('roseglass-nav-backplate'),
-                    strong: true,
-                    blur: 15,
-                    showShadow: false,
-                    radius: 999,
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: RoseglassNavigation(
-                      index: tab,
-                      showDiscover: !paired,
-                      hasUnreadChat: appState.unreadChat > 0,
-                      onSelect: appState.setTab,
-                    ),
-                  ),
-                ),
-              ),
+              ],
             ),
           ),
         ),
-        if (!_watchFullscreen) Positioned(
-          left: 12,
-          right: 12,
-          top: MediaQuery.paddingOf(context).top + 64 * _navSize,
-          child: PartnerActivityNotch(
-            appState: appState,
-            obscured: _callObscuresWatch,
+        if (!_watchFullscreen)
+          Positioned(
+            left: 12,
+            right: 12,
+            top: MediaQuery.paddingOf(context).top + _headerHeight,
+            child: PartnerActivityNotch(
+              appState: appState,
+              obscured: _callObscuresWatch,
+            ),
           ),
-        ),
         CallOverlay(
           key: callKey,
           appState: appState,
@@ -578,6 +606,13 @@ class _MainShellState extends State<_MainShell> {
           nativePictureInPicture: _nativeCallPip,
         ),
       ],
+    );
+    return PopScope(
+      canPop: tab != 2,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && tab == 2 && !_callObscuresWatch.value) closeSettings();
+      },
+      child: shell,
     );
   }
 }

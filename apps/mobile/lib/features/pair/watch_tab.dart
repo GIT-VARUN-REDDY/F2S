@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_state.dart';
@@ -225,6 +226,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _connected = false, _playing = false, _ready = false;
   bool _sending = false, _blocked = false;
   int _roomEpoch = 0, _playerEpoch = 0, _sample = 0;
+  int _playerSyncGeneration = 0;
   int _lifecycleEpoch = 0;
   int? _updated;
   bool _foreground = false;
@@ -235,6 +237,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _dismissed = false;
   bool _fullscreen = false, _miniShown = false;
   bool _miniControlsVisible = false;
+  bool _miniLiveRequested = false;
   Offset? _miniOffset;
   Offset? _miniDragOrigin;
   Offset? _miniDragAnchor;
@@ -310,7 +313,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     }
     if (widget.fullControls && !oldWidget.fullControls) {
       _dismissed = false;
-      _miniShown = _miniControlsVisible = false;
+      _miniShown = _miniControlsVisible = _miniLiveRequested = false;
     } else if (!widget.fullControls && oldWidget.fullControls) {
       _miniShown = _video != null && !_dismissed;
       _miniControlsVisible = _miniDragging = _miniDropReady = false;
@@ -382,6 +385,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   }
 
   void _resetPlayer() {
+    _miniLiveRequested = false;
     _playedBeforePreview = _actuallyPlaying = false;
     _pendingTransport = null;
     _playerEpoch++;
@@ -534,7 +538,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         _locallyPausedVideo = null;
         _localPausePosition = null;
         _playedBeforePreview = false;
-        _miniControlsVisible = false;
+        _miniControlsVisible = _miniLiveRequested = false;
       }
       _position =
           ((state['position'] as num?) ?? 0).toDouble() +
@@ -653,6 +657,21 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
             _playedBeforePreview = false;
             _blocked = true;
           });
+        case 'nativePlay':
+          // The IFrame can report a user-initiated center Play before the
+          // room has been told to play. Don't reverse a visible user action.
+          if (!_localPlaybackAllowed || !_connected || _sending) {
+            _syncPlayer();
+            break;
+          }
+          if (!_playingHere) _setRoomPlayback(true, _localPausePosition ?? _now);
+          if (_shouldPlayLocally) {
+            setState(() {
+              _playedBeforePreview = _actuallyPlaying = true;
+              _blocked = false;
+            });
+            _updateLiveActivity();
+          }
         case 'playing':
           if (!_shouldPlayLocally) {
             _syncPlayer();
@@ -757,15 +776,45 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final ctrl = _web;
     if (ctrl == null || !_ready) return;
     final epoch = _playerEpoch;
+    final sync = ++_playerSyncGeneration;
     final localPosition = _localPausePosition ?? _now;
+    final allowNativePlay = _connected && _pendingTransport != false;
     final command = _localPlaybackAllowed
-        ? 'syncPlayer($_shouldPlayLocally, $localPosition);'
+        ? 'syncPlayer($_shouldPlayLocally, $localPosition, $allowNativePlay);'
         : 'pauseLocalPlayer();';
-    unawaited(
-      ctrl.runJavaScript(command).catchError((Object _) {
-        _failed(epoch, 'Lost the YouTube player. Retry to rejoin playback.');
-      }),
-    );
+    final android = ctrl.platform;
+    final explicitMiniPlay = _miniLiveRequested && _shouldPlayLocally;
+    bool current() => mounted && epoch == _playerEpoch &&
+        sync == _playerSyncGeneration;
+    Future<void> apply() async {
+      try {
+        if (android is AndroidWebViewController && explicitMiniPlay) {
+          // The user tapped a Flutter Play button, not inside this Android
+          // WebView. Transfer only that visible mini-player intent. The
+          // iframe still handles YouTube's own playback restrictions.
+          try { await android.setMediaPlaybackRequiresUserGesture(false); }
+          catch (_) { /* Leave the native play control available. */ }
+        }
+        if (!current()) return;
+        await ctrl.runJavaScript(command);
+        if (android is AndroidWebViewController && !explicitMiniPlay && current()) {
+          try { await android.setMediaPlaybackRequiresUserGesture(true); }
+          catch (_) { /* The JS transport already enforces visibility. */ }
+        }
+      } catch (_) {
+        if (current()) {
+          _failed(epoch, 'Lost the YouTube player. Retry to rejoin playback.');
+        }
+      }
+    }
+    unawaited(apply());
+  }
+
+  void _armIframePlay() {
+    final ctrl = _web;
+    if (ctrl == null || !_ready || !_localPlaybackAllowed ||
+        !_connected || _sending || _playingHere) return;
+    unawaited(ctrl.runJavaScript('armNativePlay();').catchError((Object _) {}));
   }
 
   void _load() {
@@ -822,6 +871,10 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
 <div id="player"></div>
 <script>
 let player, ready=false, wantsPlay=false, attemptedPlay=false;
+let acceptsNativePlay=false, nativePlayUntil=0;
+function armNativePlay() {
+  if (ready && acceptsNativePlay && !wantsPlay) nativePlayUntil=Date.now()+8000;
+}
 function send(type,code) {
   let duration;
   try { duration=player&&player.getDuration&&player.getDuration(); } catch (_) {}
@@ -840,7 +893,17 @@ function onYouTubeIframeAPIReady() {
       onStateChange(event) {
         if (event.data===YT.PlayerState.PLAYING) {
           if (player.getPlayerState()!==YT.PlayerState.PLAYING) return;
-          if (!wantsPlay) { player.pauseVideo(); return; }
+          if (!wantsPlay) {
+            if (!acceptsNativePlay || !nativePlayUntil || Date.now()>nativePlayUntil) {
+              player.pauseVideo();
+              return;
+            }
+            nativePlayUntil=0;
+            wantsPlay=true;
+            attemptedPlay=true;
+            send('nativePlay');
+            return;
+          }
           attemptedPlay=true;
           send('playing');
         }
@@ -858,6 +921,11 @@ function onYouTubeIframeAPIReady() {
   });
 }
 function pauseLocalPlayer() {
+  acceptsNativePlay=false;
+  nativePlayUntil=0;
+  pausePlayback();
+}
+function pausePlayback() {
   wantsPlay=false;
   attemptedPlay=false;
   if (!ready || !player) return;
@@ -866,7 +934,9 @@ function pauseLocalPlayer() {
     player.pauseVideo();
   }
 }
-function syncPlayer(playing,position) {
+function syncPlayer(playing,position,allowNativePlay=false) {
+  acceptsNativePlay=allowNativePlay;
+  if (playing || wantsPlay || !allowNativePlay) nativePlayUntil=0;
   wantsPlay=playing;
   if (!ready || !player) return;
   const duration=player.getDuration();
@@ -874,7 +944,8 @@ function syncPlayer(playing,position) {
   if (!playing) {
     // Pause before seeking. A late PLAYING event (including one caused by
     // seekTo) must not override the desired shared state.
-    pauseLocalPlayer();
+    if (nativePlayUntil && Date.now()<=nativePlayUntil) return;
+    pausePlayback();
     if (Math.abs(player.getCurrentTime()-target)>0.25) {
       player.seekTo(target,true);
       player.pauseVideo();
@@ -1120,9 +1191,12 @@ function syncPlayer(playing,position) {
           : widget.playerPlaceholderBuilder?.call(context, id) ??
               (_web == null
                   ? const Center(child: PairzeeDotLoader(label: 'Opening video'))
-                  : WebViewWidget(
-                      key: ValueKey(_playerEpoch),
-                      controller: _web!,
+                  : Listener(
+                      onPointerDown: (_) => _armIframePlay(),
+                      child: WebViewWidget(
+                        key: ValueKey(_playerEpoch),
+                        controller: _web!,
+                      ),
                     )),
     );
   }
@@ -1138,6 +1212,7 @@ function syncPlayer(playing,position) {
   Widget _miniPreview(
     BuildContext context, {
     required bool seekEnabled,
+    required bool canPlay,
     required Widget Function(Widget child) wrapDrag,
   }) {
     final video = _video;
@@ -1177,7 +1252,7 @@ function syncPlayer(playing,position) {
                 tooltip: 'Play video',
                 color: Colors.white,
                 iconSize: 32,
-                onPressed: canExpand ? () => _openFloatingFullscreen(play: true) : null,
+                onPressed: canPlay && canExpand ? _playMini : null,
                 icon: const Icon(Icons.play_arrow_rounded),
               ),
             )),
@@ -1252,7 +1327,25 @@ function syncPlayer(playing,position) {
     });
   }
 
-  Future<void> _openFloatingFullscreen({bool play = false}) async {
+  void _playMini() {
+    final id = _video;
+    if (id == null || !_connected || _sending ||
+        widget.obscured || widget.nativePip) return;
+    setState(() {
+      _miniLiveRequested = true;
+      _miniControlsVisible = false;
+      _locallyPausedVideo = null;
+      _localPausePosition = null;
+    });
+    if (_playerError != null) {
+      unawaited(_open(id));
+    }
+    if (!_playing) _setRoomPlayback(true, _now);
+    // Playback is requested by the visibility update after the actual
+    // on-screen WebView has room. Never play behind the preview.
+  }
+
+  Future<void> _openFloatingFullscreen() async {
     if (_floatingFullscreen || widget.obscured || widget.nativePip) return;
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = PageRouteBuilder<void>(
@@ -1266,12 +1359,7 @@ function syncPlayer(playing,position) {
     setState(() {
       _floatingFullscreen = true;
       _miniControlsVisible = false;
-      if (play && _playing) {
-        _locallyPausedVideo = null;
-        _localPausePosition = null;
-      }
     });
-    if (play && !_playing) _toggle();
     try {
       await navigator.push(route);
     } finally {
@@ -1291,12 +1379,14 @@ function syncPlayer(playing,position) {
 
   Widget _buildDock(BuildContext context, Widget page, bool routeCurrent) {
     final inWatch = widget.fullControls;
+    final hasBottomNav = Scaffold.maybeOf(context)?.widget.bottomNavigationBar != null;
     final chatOpen = widget.appState.chatSheetOpen;
     final actionSurface = chatOpen || widget.obscured;
     final floatingFull = _floatingFullscreen && !widget.obscured;
     final expanded = inWatch && _fullscreen && !actionSurface && !floatingFull;
     final mini = !floatingFull && !expanded && _playingHere &&
-        (_playedBeforePreview || widget.playerPlaceholderBuilder != null) &&
+        (_playedBeforePreview || _miniLiveRequested ||
+            widget.playerPlaceholderBuilder != null) &&
         ((!inWatch && _miniShown) || actionSurface);
     final inline = !mini && !floatingFull && inWatch;
     final wantPlayer = _foreground && !widget.nativePip && !_dismissed && _video != null &&
@@ -1314,6 +1404,7 @@ function syncPlayer(playing,position) {
       required Size tile,
       required Offset Function(Offset) toOverlay,
       required Widget child,
+      bool liveDock = false,
     }) {
       void finishDrag(Offset? globalPoint, [Offset velocity = Offset.zero]) {
         final dismiss = globalPoint != null &&
@@ -1324,7 +1415,7 @@ function syncPlayer(playing,position) {
           if (dismiss) {
             _locallyPausedVideo = _video;
             _localPausePosition = _now;
-            _miniShown = _miniControlsVisible = false;
+            _miniShown = _miniControlsVisible = _miniLiveRequested = false;
             _dismissed = true;
             _miniOffset = null;
             _playedBeforePreview = false;
@@ -1342,10 +1433,11 @@ function syncPlayer(playing,position) {
         if (dismiss) _syncPlayer();
       }
       return GestureDetector(
-        key: const ValueKey('watch-mini-preview'),
+        key: ValueKey(liveDock ? 'watch-live-mini-handle' : 'watch-mini-preview'),
         behavior: HitTestBehavior.opaque,
         dragStartBehavior: DragStartBehavior.down,
-        onTap: () => setState(() => _miniControlsVisible = !_miniControlsVisible),
+        onTap: liveDock
+            ? null : () => setState(() => _miniControlsVisible = !_miniControlsVisible),
         onPanStart: (details) => setState(() {
           _miniDragOrigin = position;
           _miniDragAnchor = toOverlay(details.globalPosition);
@@ -1374,7 +1466,8 @@ function syncPlayer(playing,position) {
         onPanCancel: () => finishDrag(null),
         child: Semantics(
           button: true,
-          label: _miniControlsVisible ? 'Hide video controls' : 'Show video controls',
+          label: liveDock ? 'Move video' :
+              _miniControlsVisible ? 'Hide video controls' : 'Show video controls',
           hint: 'Drag to move. Drag to bottom center to dismiss.',
           child: child,
         ),
@@ -1472,12 +1565,22 @@ function syncPlayer(playing,position) {
             final bottom = media.padding.bottom + media.viewInsets.bottom +
                 (widget.obscured ? 180 : chatOpen
                     ? (screen.maxHeight * 0.42).clamp(160.0, 260.0).toDouble()
-                    : 78);
+                    : hasBottomNav ? 78 : 16);
             final viewBottom = (screen.maxHeight - bottom).clamp(0.0, screen.maxHeight).toDouble();
             final room = viewBottom - safe;
             final miniWidth = (screen.maxWidth - 24).clamp(minSize, 244.0).toDouble();
-            final miniHeight = miniWidth * 9 / 16;
-            final globalMini = mini && screen.maxWidth >= minSize + 24 && room >= miniHeight + bar;
+            final previewHeight = miniWidth * 9 / 16;
+            // A 16:9 thumbnail is not a valid YouTube playback surface.
+            // Keep the dock compact, but give a real player at least 200px
+            // in both dimensions and leave the iframe entirely unobstructed.
+            final minPlayerHeight = previewHeight.clamp(minSize, double.infinity).toDouble();
+            final canPlayMini = !widget.obscured && screen.maxWidth >= minSize + 24 &&
+                room >= minPlayerHeight + controlHeight;
+            final liveMini = mini && _miniLiveRequested && canPlayMini;
+            final miniHeight = liveMini ? minPlayerHeight : previewHeight;
+            final miniBar = liveMini ? controlHeight : 0.0;
+            final globalMini = mini && screen.maxWidth >= minSize + 24 &&
+                room >= miniHeight + miniBar;
             final globalFull = floatingFull && screen.maxWidth >= minSize + 16 &&
                 screen.maxHeight - safe - bar - media.padding.bottom >= minSize;
             final visible = wantPlayer && (localVisible || globalMini || globalFull);
@@ -1485,7 +1588,8 @@ function syncPlayer(playing,position) {
             if (_trackInlineVideo) {
               _measureInlineVideo();
             } else {
-              _updateViewportVisibility(globalFull || (localVisible && expanded));
+              _updateViewportVisibility(globalFull || (localVisible && expanded) ||
+                  (visible && globalMini && liveMini));
             }
             final w = mini
                 ? miniWidth
@@ -1498,7 +1602,7 @@ function syncPlayer(playing,position) {
                     : localH;
             final minX = 12.0;
             final maxX = (screen.maxWidth - w - 12).clamp(minX, double.infinity).toDouble();
-            final maxY = (viewBottom - h - bar).clamp(safe, double.infinity).toDouble();
+            final maxY = (viewBottom - h - bar - miniBar).clamp(safe, double.infinity).toDouble();
             final saved = _miniOffset ?? Offset(maxX, actionSurface ? safe : maxY);
             final position = Offset(saved.dx.clamp(minX, maxX).toDouble(),
                 saved.dy.clamp(safe, maxY).toDouble());
@@ -1510,6 +1614,17 @@ function syncPlayer(playing,position) {
                 overlayBox is RenderBox && overlayBox.hasSize
                 ? (overlayBox.globalToLocal(viewport.localToGlobal(Offset.zero)) &
                     viewport.size) : null;
+            Widget wrapMiniDrag(Widget child) => dragSurface(
+              context,
+              child: child,
+              bounds: Rect.fromLTRB(minX, safe, maxX, maxY),
+              position: position,
+              dropCenter: dropCenter,
+              tile: Size(w, h + miniBar),
+              liveDock: liveMini,
+              toOverlay: (point) => overlayBox is RenderBox && overlayBox.hasSize
+                  ? overlayBox.globalToLocal(point) : point,
+            );
             return Stack(children: [
               Positioned(
                 key: const ValueKey('watch-overlay-anchor'),
@@ -1560,27 +1675,43 @@ function syncPlayer(playing,position) {
                               child: SizedBox(
                                 width: w,
                                 height: h,
-                                child: mini
+                                child: mini && !liveMini
                                     ? _miniPreview(
                                         context,
                                         seekEnabled: enabled,
-                                        wrapDrag: (child) => dragSurface(
-                                          context,
-                                          child: child,
-                                          bounds: Rect.fromLTRB(minX, safe, maxX, maxY),
-                                          position: position,
-                                          dropCenter: dropCenter,
-                                          tile: Size(w, h),
-                                          toOverlay: (point) => overlayBox is RenderBox &&
-                                              overlayBox.hasSize
-                                              ? overlayBox.globalToLocal(point)
-                                              : point,
-                                        ),
+                                        canPlay: enabled && canPlayMini,
+                                        wrapDrag: wrapMiniDrag,
                                       )
                                     : visible ? _playerFrame(context) : null,
                               ),
                             ),
-                            if (!mini)
+                            if (liveMini)
+                              SizedBox(
+                                key: const ValueKey('watch-live-mini-controls'),
+                                height: controlHeight,
+                                child: Row(children: [
+                                  Expanded(child: wrapMiniDrag(
+                                    const Center(child: Icon(Icons.drag_handle_rounded,
+                                      size: 18, color: Colors.white70)),
+                                  )),
+                                  IconButton(
+                                    tooltip: 'Close mini video',
+                                    color: Colors.white,
+                                    onPressed: () => setState(() {
+                                      _miniLiveRequested = false;
+                                      _miniControlsVisible = false;
+                                    }),
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Maximize video',
+                                    color: Colors.white,
+                                    onPressed: _openFloatingFullscreen,
+                                    icon: const Icon(Icons.fullscreen_rounded),
+                                  ),
+                                ]),
+                              )
+                            else if (!mini)
                               SizedBox(height: controlHeight, child: controls(context)),
                           ]),
                         ),
