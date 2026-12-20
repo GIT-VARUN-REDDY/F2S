@@ -3,6 +3,30 @@ import 'package:flutter/material.dart';
 import '../../theme/pairzee_theme.dart';
 import 'pair_pill_preferences.dart';
 
+BoxDecoration pairCinematicGlass(PairzeeColors c, {double radius = 22}) =>
+    BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? .23 : .92)),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        stops: const [0, .24, .75, 1],
+        colors: c.isDark
+            ? [
+                Color.alphaBlend(const Color(0x37FFFFFF), c.glassSolid),
+                Color.alphaBlend(const Color(0x0BFFFFFF), c.glassSolid),
+                c.glassSolid,
+                Color.alphaBlend(const Color(0x26FFFFFF), c.glassSolid),
+              ]
+            : [
+                const Color(0xFAFFFFFF),
+                Color.alphaBlend(const Color(0x47E6E1F3), c.glassSolid),
+                Color.alphaBlend(const Color(0x40E5E8F5), c.glassSolid),
+                const Color(0xEEFFFFFF),
+              ],
+      ),
+    );
+
 /// A quiet, consistent focal header for the three activities in Pair Space.
 class PairActivityHeading extends StatelessWidget {
   const PairActivityHeading({
@@ -71,12 +95,14 @@ class PairActivityTabs extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.palette = PairPillPalette.defaults,
+    this.cinematic = false,
   });
 
   final int selected;
   final ValueChanged<int> onSelected;
 
   final PairPillPalette palette;
+  final bool cinematic;
 
   @override
   Widget build(BuildContext context) {
@@ -100,11 +126,7 @@ class PairActivityTabs extends StatelessWidget {
       return fill == null ? ink : palette.of(pill).readableLabel(ink,
           defaultBackground: fill);
     }
-    return LiquidGlassCard(
-      showShadow: false,
-      radius: 22,
-      padding: const EdgeInsets.all(4),
-      child: Stack(
+    final row = Stack(
         alignment: Alignment.center,
         children: [
           Positioned.fill(
@@ -129,11 +151,17 @@ class PairActivityTabs extends StatelessWidget {
                 child: AnimatedAlign(
                   duration: duration,
                   curve: const Cubic(0.22, 1, 0.36, 1),
-                  alignment: AlignmentDirectional((index - 1).toDouble(), 0),
+                  alignment: AlignmentDirectional((index - 1).toDouble(), cinematic ? 1 : 0),
                   child: FractionallySizedBox(
                     widthFactor: 1 / 3,
-                    heightFactor: 1,
-                    child: LiquidPill(
+                    heightFactor: cinematic ? .11 : 1,
+                    child: cinematic ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: DecoratedBox(decoration: BoxDecoration(
+                        color: c.isDark ? const Color(0xffbe98e9) : const Color(0xffcc9ded),
+                        borderRadius: BorderRadius.circular(12),
+                      )),
+                    ) : LiquidPill(
                       selection: index,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -158,19 +186,19 @@ class PairActivityTabs extends StatelessWidget {
                       onTap: () => onSelected(pill.tab!),
                       borderRadius: BorderRadius.circular(18),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 56),
+                        constraints: BoxConstraints(minHeight: cinematic ? 43 : 56),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(
+                              if (!cinematic) Icon(
                                 pill.icon,
                                 size: 19,
                                 color: labelFor(pill),
                               ),
-                              const SizedBox(height: 3),
+                              if (!cinematic) const SizedBox(height: 3),
                               Text(
                                 pill.label,
                                 textAlign: TextAlign.center,
@@ -178,7 +206,8 @@ class PairActivityTabs extends StatelessWidget {
                                     .textTheme
                                     .labelSmall
                                     ?.copyWith(
-                                      color: labelFor(pill),
+                                      color: cinematic ? c.ink : labelFor(pill),
+                                      fontSize: cinematic ? 15 : null,
                                       fontWeight: FontWeight.w700,
                                     ),
                               ),
@@ -192,8 +221,16 @@ class PairActivityTabs extends StatelessWidget {
             ],
           ),
         ],
-      ),
     );
+    return cinematic
+        ? DecoratedBox(
+            decoration: pairCinematicGlass(c, radius: 25),
+            child: Padding(padding: const EdgeInsets.all(2), child: row),
+          )
+        : LiquidGlassCard(
+            showShadow: false, radius: 22,
+            padding: const EdgeInsets.all(4), child: row,
+          );
   }
 }
 
