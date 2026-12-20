@@ -76,11 +76,14 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
-            body: PairSpaceScreen(
-              appState: app,
-              onStartCall: calls.add,
-              watchDocked: true,
-              loadGrowth: () async => const GrowthStatus(enabled: false),
+            body: ListenableBuilder(
+              listenable: app,
+              builder: (_, child) => PairSpaceScreen(
+                appState: app,
+                onStartCall: calls.add,
+                watchDocked: true,
+                loadGrowth: () async => const GrowthStatus(enabled: false),
+              ),
             ),
           ),
         ),
@@ -110,6 +113,11 @@ void main() {
           await tester.ensureVisible(label);
           await tester.tap(label);
           await tester.pump();
+          final scroller = find.descendant(
+            of: find.byType(PairSpaceScreen),
+            matching: find.byType(Scrollable),
+          ).first;
+          tester.state<ScrollableState>(scroller).position.jumpTo(0);
           await tester.pump(const Duration(milliseconds: 300));
           expect(heroAsset(name), findsOneWidget);
           for (final other in ['scene', 'draw', 'watch'].where((x) => x != name)) {
