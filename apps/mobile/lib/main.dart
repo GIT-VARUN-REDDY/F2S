@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
@@ -94,6 +95,8 @@ class _PairzeeAppState extends State<PairzeeApp> {
       themeAnimationDuration:
           reduce ? Duration.zero : const Duration(milliseconds: 210),
       title: 'Pairzee',
+      navigatorKey: widget.checkForUpdates && kReleaseMode
+          ? UpdateService.navigatorKey : null,
       scaffoldMessengerKey:
           widget.checkForUpdates ? UpdateService.messengerKey : null,
       debugShowCheckedModeBanner: false,
@@ -101,7 +104,9 @@ class _PairzeeAppState extends State<PairzeeApp> {
       theme: _lightTheme,
       darkTheme: _darkTheme,
       builder: (context, navigator) => PairzeeWatchLayer(
-        child: navigator ?? const SizedBox.shrink(),
+        child: widget.checkForUpdates && kReleaseMode
+            ? UpdateService.statusHost(navigator ?? const SizedBox.shrink())
+            : navigator ?? const SizedBox.shrink(),
       ),
       home: LiquidBackdrop(
         child: _RootGate(
