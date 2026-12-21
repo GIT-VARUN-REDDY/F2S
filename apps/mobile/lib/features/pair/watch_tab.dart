@@ -251,9 +251,6 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   Offset? _miniDragOrigin;
   Offset? _miniDragAnchor;
   double? _miniDragWantedX;
-  int? _miniVideoPointer;
-  Offset? _miniVideoDown;
-  int? _miniVideoDownAt;
   bool _miniDragging = false;
   bool _miniDropReady = false;
   bool _floatingFullscreen = false;
@@ -1489,66 +1486,22 @@ function syncPlayer(playing,position,allowNativePlay=false) {
     ),
   );
 
-  void _observeMiniTapDown(PointerDownEvent event) {
-    if (_miniVideoPointer != null) return;
-    _miniVideoPointer = event.pointer;
-    _miniVideoDown = event.position;
-    _miniVideoDownAt = _clock.elapsedMilliseconds;
-    _miniIdle?.cancel();
-  }
-
-  void _observeMiniTapMove(PointerMoveEvent event) {
-    if (_miniVideoPointer == event.pointer &&
-        _miniVideoDown != null &&
-        (event.position - _miniVideoDown!).distance > 12) {
-      _miniVideoDown = null;
-    }
-  }
-
-  void _observeMiniTapEnd(PointerEvent event) {
-    if (_miniVideoPointer != event.pointer) return;
-    final down = _miniVideoDown;
-    final started = _miniVideoDownAt;
-    _miniVideoPointer = null;
-    _miniVideoDown = null;
-    _miniVideoDownAt = null;
-    if (event is PointerUpEvent && down != null && started != null &&
-        !_miniDragging && (event.position - down).distance <= 12 &&
-        _clock.elapsedMilliseconds - started < 450) {
-      _revealMiniControls();
-    } else {
-      _startMiniIdleTimer();
-    }
-  }
-
-  Widget _miniControlPanel(
+  Widget _miniPreviewControls(
     BuildContext context, {
     required bool seekEnabled,
     required bool canPlay,
-    required bool live,
   }) {
-    final playing = live && _playingHere;
     return Material(
       key: const ValueKey('watch-mini-controls'),
-      color: const Color(0xff171420),
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
+      type: MaterialType.transparency,
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (_) => _miniIdle?.cancel(),
         onPointerUp: (_) => _startMiniIdleTimer(),
         onPointerCancel: (_) => _startMiniIdleTimer(),
         child: WatchMiniControls(
-          playing: playing,
-          onPlayPause: seekEnabled && (live || canPlay) ? () {
-            _startMiniIdleTimer();
-            if (live) {
-              _toggle();
-            } else {
-              _playMini();
-              _revealMiniControls();
-            }
-          } : null,
+          playing: false,
+          onPlayPause: seekEnabled && canPlay ? _playMini : null,
           onBack: seekEnabled ? () {
             _startMiniIdleTimer();
             _seek(-10);
@@ -1688,7 +1641,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
       required Offset Function(Offset) toOverlay,
       required Widget child,
       required bool liveDock,
-      required bool controlsOpen,
+      required bool handle,
     }) {
       const parkedFraction = .8;
       final mayTuck = !(_miniLiveRequested && _playingHere &&
@@ -1697,9 +1650,8 @@ function syncPlayer(playing,position,allowNativePlay=false) {
       final maxX = bounds.right + (mayTuck ? tile.width * parkedFraction : 0);
       const edgeThreshold = 24.0;
       void startDrag(Offset globalPoint) {
-        if (_miniDragging || _miniReturning || controlsOpen) return;
+        if (_miniDragging || _miniReturning) return;
         _miniIdle?.cancel();
-        _miniVideoDown = null;
         _miniReturn?.cancel();
         setState(() {
           _miniReturning = false;
@@ -1788,37 +1740,23 @@ function syncPlayer(playing,position,allowNativePlay=false) {
         if (dismiss || parkLeft || parkRight) _syncPlayer();
       }
 
-      // Touch-and-hold moves either surface. The preview also accepts a direct
-      // pan; leave native taps and scrubbing to YouTube when it is on screen.
-      final liveGesture = liveDock || _miniDragWasLive;
+      // An Android WebView owns its touch stream. The sibling grip has
+      // a Flutter-only hit target, so panning never steals YouTube controls.
       return GestureDetector(
-        key: const ValueKey('watch-mini-drag-surface'),
+        key: ValueKey(handle ? 'watch-mini-drag-grip' : 'watch-mini-drag-surface'),
         behavior: HitTestBehavior.opaque,
         dragStartBehavior: DragStartBehavior.down,
-        onTap: liveGesture ? null : _revealMiniControls,
-        onPanStart: liveGesture || controlsOpen ? null : (d) => startDrag(d.globalPosition),
-        onPanUpdate: liveGesture || controlsOpen ? null : (d) => updateDrag(d.globalPosition),
-        onPanEnd: liveGesture || controlsOpen ? null : (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond),
-        onPanCancel: liveGesture || controlsOpen ? null : () => finishDrag(null),
-        onLongPressStart: controlsOpen ? null : (d) => startDrag(d.globalPosition),
-        onLongPressMoveUpdate: controlsOpen ? null : (d) => updateDrag(d.globalPosition),
-        onLongPressEnd: controlsOpen ? null : (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond),
-        onLongPressCancel: controlsOpen ? null : () => finishDrag(null),
+        onTap: handle ? null : _revealMiniControls,
+        onPanStart: (d) => startDrag(d.globalPosition),
+        onPanUpdate: (d) => updateDrag(d.globalPosition),
+        onPanEnd: (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond),
+        onPanCancel: () => finishDrag(null),
         child: Semantics(
-          button: !liveGesture,
-          label: _miniParkedLeft != null ? 'Bring video back'
-              : liveGesture ? 'Mini video' : 'Show video controls',
-          hint: liveGesture
-              ? 'Touch and hold to move.'
-              : 'Drag to move. Slide past a side to tuck away or to bottom center to dismiss.',
-          child: liveGesture ? Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: _observeMiniTapDown,
-            onPointerMove: _observeMiniTapMove,
-            onPointerUp: _observeMiniTapEnd,
-            onPointerCancel: _observeMiniTapEnd,
-            child: child,
-          ) : child,
+          button: !handle,
+          label: handle ? 'Move mini-player'
+              : _miniParkedLeft != null ? 'Bring video back' : 'Show video controls',
+          hint: 'Drag to move. Slide a paused video past a side to tuck it away.',
+          child: child,
         ),
       );
     }
@@ -1920,7 +1858,8 @@ function syncPlayer(playing,position,allowNativePlay=false) {
             final liveH = liveW * 9 / 16;
             // Match the artwork and live view: no size jump when playback changes.
             // Keep the thumbnail on windows too small for the live iframe.
-            final fitsLive = screen.maxWidth >= liveW && room >= liveH;
+            const gripHeight = 38.0;
+            final fitsLive = screen.maxWidth >= liveW && room >= liveH + gripHeight;
             final crossedEdge = _miniDragging && _miniOffset != null &&
                 (_miniOffset!.dx < 0 || _miniOffset!.dx + liveW > screen.maxWidth);
             final canPlayMini = !widget.obscured && fitsLive &&
@@ -1969,22 +1908,11 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                     ? screen.maxWidth - w * .2
                     : saved.dx.clamp(minX - slip, maxX + slip).toDouble();
             final position = Offset(x, saved.dy.clamp(safe, maxY).toDouble());
-            const panelHeight = 106.0;
-            const panelGap = 4.0;
-            final canPlacePanel = room >= miniHeight + panelHeight + panelGap;
-            final expandMini = mini && canPlacePanel && _miniControlsVisible &&
-                !_miniDragging && _miniParkedLeft == null;
-            final panelAbove = expandMini &&
-                position.dy + h + panelHeight + panelGap > viewBottom &&
-                position.dy - safe >= panelHeight + panelGap;
-            final panelExtent = expandMini ? panelHeight + panelGap : 0.0;
-            final miniTop = panelAbove
-                ? position.dy - panelExtent
-                : expandMini
-                    ? position.dy.clamp(safe, (viewBottom - h - panelExtent)
-                        .clamp(safe, double.infinity)).toDouble()
-                    : position.dy;
-            final surfacePosition = Offset(position.dx, miniTop);
+            final showGrip = liveMini || _miniDragging && _miniDragWasLive;
+            final dockPosition = showGrip
+                ? Offset(position.dx, position.dy.clamp(safe + gripHeight, maxY).toDouble())
+                : position;
+            final surfacePosition = dockPosition - Offset(0, showGrip ? gripHeight : 0);
             final dropCenter = Offset(screen.maxWidth / 2, viewBottom - 26);
             final colors = PairzeeColors.of(context);
             final viewport = _watchPageBounds.currentContext?.findRenderObject();
@@ -1993,15 +1921,15 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                 overlayBox is RenderBox && overlayBox.hasSize
                 ? (overlayBox.globalToLocal(viewport.localToGlobal(Offset.zero)) &
                     viewport.size) : null;
-            Widget wrapMiniDrag(Widget child) => dragSurface(
+            Widget wrapMiniDrag(Widget child, {bool handle = false}) => dragSurface(
               context,
               child: child,
-              bounds: Rect.fromLTRB(minX, safe, maxX, maxY),
-              position: position,
+              bounds: Rect.fromLTRB(minX, showGrip ? safe + gripHeight : safe, maxX, maxY),
+              position: dockPosition,
               dropCenter: dropCenter,
               tile: Size(w, h),
               liveDock: liveMini,
-              controlsOpen: expandMini,
+              handle: handle,
               toOverlay: (point) => overlayBox is RenderBox && overlayBox.hasSize
                   ? overlayBox.globalToLocal(point) : point,
             );
@@ -2035,7 +1963,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                         showWhenUnlinked: false,
                         offset: liveMini
                             ? Offset(offset.dx.clamp(minX, maxX).toDouble(),
-                                offset.dy.clamp(safe, maxY).toDouble())
+                                offset.dy.clamp(safe, maxY - gripHeight).toDouble())
                             : offset,
                         child: child,
                       ),
@@ -2043,27 +1971,33 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                       offstage: !visible || nativeYouTube,
                       child: SizedBox(
                         width: w,
-                        child: Material(
-                          color: Colors.black,
-                          clipBehavior: Clip.antiAlias,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
                             if (mini) ...[
-                              // Keep the video at the same element index even
-                              // when the adjacent controls move above or below.
-                              SizedBox(height: panelAbove ? panelExtent : 0,
-                                child: panelAbove ? Padding(
-                                  padding: const EdgeInsets.only(bottom: panelGap),
-                                  child: _miniControlPanel(context,
-                                    seekEnabled: enabled,
-                                    canPlay: canPlayMini,
-                                    live: liveMini,
+                              SizedBox(height: showGrip ? gripHeight : 0,
+                                child: showGrip ? Center(
+                                  child: wrapMiniDrag(
+                                    const SizedBox(
+                                      width: 72,
+                                      height: gripHeight,
+                                      child: Center(
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Color(0xff252033),
+                                            borderRadius: BorderRadius.all(Radius.circular(10)),
+                                          ),
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(horizontal: 12),
+                                            child: Icon(Icons.drag_handle_rounded,
+                                                color: Colors.white, size: 22),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    handle: true,
                                   ),
                                 ) : null,
                               ),
-                              wrapMiniDrag(ClipRRect(
+                              ClipRRect(
                                 key: const ValueKey('watch-rounded-player'),
                                 borderRadius: BorderRadius.circular(22),
                                 child: SizedBox(
@@ -2072,20 +2006,21 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                                   width: w,
                                   height: h,
                                   child: liveMini
-                                      ? _playerFrame(context) : _previewArtwork(_video),
+                                      ? _playerFrame(context)
+                                      : wrapMiniDrag(Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            _previewArtwork(_video),
+                                            if (_miniControlsVisible && !_miniDragging &&
+                                                _miniParkedLeft == null)
+                                              _miniPreviewControls(context,
+                                                seekEnabled: enabled,
+                                                canPlay: canPlayMini,
+                                              ),
+                                          ],
+                                        )),
                                 ),
-                              )),
-                              if (expandMini && !panelAbove)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: panelGap),
-                                  child: SizedBox(height: panelHeight,
-                                    child: _miniControlPanel(context,
-                                      seekEnabled: enabled,
-                                      canPlay: canPlayMini,
-                                      live: liveMini,
-                                    ),
-                                  ),
-                                ),
+                              ),
                             ] else ...[
                               ClipRRect(
                                 key: const ValueKey('watch-rounded-player'),
@@ -2112,7 +2047,6 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                               ),
                             ],
                           ]),
-                        ),
                       ),
                     ),
                     ),

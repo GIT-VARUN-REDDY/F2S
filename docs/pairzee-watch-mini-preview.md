@@ -64,3 +64,14 @@ side and opens from the visible fifth. A thumbnail can still stand in for
 the video where the available live viewport is too small or temporarily
 tucked while paused. These are in-app controls; YouTube's native controls
 retain their own display timing.
+
+## 1.0.19: single control surface and native-safe drag
+
+- The live floating player uses only the embedded YouTube controls. A small
+  handle above the video accepts a direct drag without interrupting taps or
+  scrubbing inside the Android WebView. No controls sit below the video.
+- A thumbnail takes direct drags on the artwork. Its tap controls stay within
+  the rounded 16:9 frame and disappear after three idle seconds.
+- Paused or preview-only tiles tuck 80% into either edge and return on tap.
+  Playing videos can move and snap against either edge without stopping, but
+  they remain fully visible. Tucking never leaves a playing iframe hidden.
