@@ -646,21 +646,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            AnimatedSwitcher(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 190),
-              switchInCurve: Curves.easeOutCubic,
-              transitionBuilder: (child, progress) => FadeTransition(
-                opacity: progress,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, .025),
-                    end: Offset.zero,
-                  ).animate(progress),
-                  child: child,
-                ),
-              ),
+            // The selector already provides the motion. Render the active
+            // section at full opacity on the next frame rather than layering
+            // two large, differently sized sections in an animated stack.
+            // Draft controllers and General's background data live on this
+            // screen, so changing tabs never reloads or resets either.
+            KeyedSubtree(
               child: _tab == 0
                   ? Column(
                       key: const ValueKey('edit'),
@@ -1297,7 +1288,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         Flexible(
                           child: PairzeeGradientButton(
                             height: 48,
-                            label: 'Save changes',
+                            label: 'Save',
                             loading: _busy,
                             onPressed: _saveBasics,
                           ),

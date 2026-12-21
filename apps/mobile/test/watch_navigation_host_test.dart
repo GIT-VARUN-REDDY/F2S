@@ -100,7 +100,7 @@ void main() {
     ) async {
       tester.view
         ..physicalSize = initial == 'Settings'
-            ? const Size(360, 640)
+            ? const Size(382, 640)
             : const Size(390, 720)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -338,27 +338,60 @@ void main() {
       expect(tester.widget<ColoredBox>(scrim.first).color,
           Colors.black.withValues(alpha: .56));
       expect(find.textContaining('tap', findRichText: true), findsNothing);
-      await tester.tapAt(tester.getTopLeft(preview) + const Offset(22, 22));
+      expect(find.byTooltip('Back 10 seconds'), findsOneWidget);
+      expect(find.byTooltip('Forward 10 seconds'), findsOneWidget);
+      final maximize = find.byTooltip('Expand preview');
+      expect(
+        tester.getCenter(maximize).dy,
+        closeTo(tester.getCenter(slider).dy, 2),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(controls, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1200));
       await tester.pumpAndSettle();
       expect(controls, findsNothing);
       expect(slider, findsNothing);
+      tester.view.physicalSize = const Size(350, 650);
+      await tester.pumpAndSettle();
       await tester.tap(preview);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<IconButton>(find.byWidgetPredicate(
+          (w) => w is IconButton && w.tooltip == 'Play video',
+        )).onPressed,
+        isNull,
+      );
+      tester.view.physicalSize = initial == 'Settings'
+          ? const Size(382, 640)
+          : const Size(390, 720);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Play video'));
       await tester.pumpAndSettle();
-      final liveMini = find.byKey(const ValueKey('watch-live-mini-controls'));
+      final liveMini = find.byKey(const ValueKey('watch-live-mini-viewport'));
       expect(preview, findsNothing);
       expect(slider, findsNothing);
       expect(liveMini, findsOneWidget);
+      expect(find.byKey(const ValueKey('watch-live-mini-controls')), findsNothing);
       expect(find.text('Current: Settings'), findsOneWidget);
       expect(find.byTooltip('Exit full screen'), findsNothing);
       expect(tester.getSize(player).width, greaterThanOrEqualTo(200));
       expect(tester.getSize(player).height, greaterThanOrEqualTo(200));
-      expect(tester.widget<ClipRRect>(rounded).borderRadius,
-          BorderRadius.circular(22));
+      expect(tester.getSize(liveMini).aspectRatio, closeTo(16 / 9, .01));
+      expect(tester.getSize(rounded), tester.getSize(liveMini));
       await capturePreview('in-place-playback');
 
-      await tester.tap(find.byTooltip('Maximize video'));
+      final dragLive = await tester.startGesture(tester.getCenter(liveMini));
+      await tester.pump(const Duration(milliseconds: 550));
+      await dragLive.moveTo(Offset(15, tester.getCenter(liveMini).dy));
+      await dragLive.up();
+      await tester.pumpAndSettle();
+      expect(preview, findsOneWidget);
+      expect(player, findsNothing);
+      expect(tester.getTopLeft(preview).dx, closeTo(-tester.getSize(preview).width * .8, 1));
+      await tester.tapAt(Offset(22, tester.getCenter(preview).dy));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(preview).dx, greaterThanOrEqualTo(0));
+      await tester.tap(find.byTooltip('Expand preview'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
       expect(liveMini, findsNothing);
@@ -367,10 +400,6 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Current: Settings'), findsOneWidget);
-      expect(liveMini, findsOneWidget);
-      expect(player, findsOneWidget);
-      await tester.tap(find.byTooltip('Close mini video'));
-      await tester.pumpAndSettle();
       expect(preview, findsOneWidget);
       expect(player, findsNothing);
 
@@ -396,7 +425,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(preview, findsOneWidget);
       expect(player, findsNothing);
-      expect(find.text('Call in progress'), findsOneWidget);
+      expect(find.text('Call in progress'), findsNothing);
       await tester.tap(preview);
       await tester.pumpAndSettle();
       expect(tester.widget<IconButton>(find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Expand preview')).onPressed, isNull);
@@ -409,6 +438,19 @@ void main() {
       expect(preview, findsOneWidget);
 
       final handle = preview;
+      await tester.dragFrom(
+        tester.getTopLeft(preview) + const Offset(15, 36),
+        Offset(tester.view.physicalSize.width - 35, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(preview).dx,
+          closeTo(tester.view.physicalSize.width - tester.getSize(preview).width * .2, 1));
+      await tester.tapAt(Offset(tester.view.physicalSize.width - 22, tester.getCenter(preview).dy));
+      await tester.pumpAndSettle();
+      expect(tester.getTopRight(preview).dx,
+          lessThanOrEqualTo(tester.view.physicalSize.width));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
       final beforeDrag = tester.getTopLeft(preview);
       await tester.drag(handle, const Offset(-35, -60));
       await tester.pumpAndSettle();
