@@ -28,3 +28,21 @@ fake video surface and do not prove that a YouTube video plays on hardware.
 - Watch's room actions sit above the video. Fullscreen centers the 16:9 frame with the close and rotation actions outside it. Exit returns to Watch if opened there, or to the original screen and mini-player otherwise.
 - Fullscreen requests landscape on entry. Auto-rotate releases the lock and follows the device setting; exit, interruption, and teardown release the orientation request. Android may ignore locks on large screens or in multi-window.
 - Android orientation calls and simulated portrait/landscape sizing, in-app return paths, and the 80% left/right mini-player tuck are covered by widget tests. Embedded player behavior, physical rotation, and touch latency still need a real handset.
+
+### Matching playing and idle mini sizes
+
+On phone layouts where a live YouTube 16:9 viewport fits, both artwork and the
+live view share one 356 × 200.25 dp rounded frame, with no extra strip. The
+thumbnail is the fallback in layouts too small for an unobscured YouTube player.
+After leaving Watch, a selected video remains available when paused or idle.
+
+Touch and hold to drag either state. The artwork also supports direct swipes.
+Both can park 80% past either wall or be dragged down to dismiss. Parking uses
+artwork and stops local playback rather than playing a covered YouTube embed.
+Tapping the visible fifth restores the same size and the prior live mode if it
+still fits; YouTube's own controls remain available in the live mode. A paused
+video does not resume just from dragging.
+
+Widget checks cover equal bounds, drag and park in both directions, restoring
+the live viewport, and returning to the original screen from fullscreen. Real
+Android WebView gestures and playback still require a handset test.

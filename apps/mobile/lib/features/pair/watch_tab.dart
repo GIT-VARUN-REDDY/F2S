@@ -240,6 +240,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   bool _fullscreen = false, _miniShown = false;
   bool _miniControlsVisible = false;
   Timer? _miniIdle;
+  Timer? _miniReturn;
+  bool _miniReturning = false;
   bool? _miniParkedLeft;
   bool _miniDragWasLive = false;
   Route<void>? _nativeYouTubeFullscreen;
@@ -308,8 +310,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       _foreground = next;
       if (!next) {
         _miniDragging = _miniDropReady = _miniDragWasLive = false;
-        _miniControlsVisible = false;
+        _miniControlsVisible = _miniReturning = false;
         _miniIdle?.cancel();
+        _miniReturn?.cancel();
       }
     });
     if (next) {
@@ -331,7 +334,9 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
       _dismissed = false;
       _miniShown = _miniControlsVisible = _miniLiveRequested = false;
       _miniParkedLeft = null;
+      _miniReturning = false;
       _miniIdle?.cancel();
+      _miniReturn?.cancel();
     } else if (!widget.fullControls && oldWidget.fullControls) {
       _miniShown = _video != null && !_dismissed;
       _miniControlsVisible = _miniDragging = _miniDropReady = false;
@@ -400,6 +405,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     _timeout?.cancel();
     _tick?.cancel();
     _miniIdle?.cancel();
+    _miniReturn?.cancel();
     _setLandscapeRequest(false);
     _followDeviceRotation.dispose();
     final floatingRoute = _floatingFullRoute;
@@ -576,7 +582,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
     final changed = _video != id;
     if (changed) {
       _miniIdle?.cancel();
-      _miniControlsVisible = false;
+      _miniReturn?.cancel();
+      _miniControlsVisible = _miniReturning = false;
       _miniParkedLeft = null;
     }
     final lag = ((state['serverTime'] as num? ?? stamp) - stamp).clamp(
@@ -594,7 +601,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
         _locallyPausedVideo = null;
         _localPausePosition = null;
         _playedBeforePreview = false;
-        _miniControlsVisible = _miniLiveRequested = false;
+        if (changed) _miniControlsVisible = _miniLiveRequested = false;
       }
       _position =
           ((state['position'] as num?) ?? 0).toDouble() +
@@ -1393,6 +1400,10 @@ function syncPlayer(playing,position,allowNativePlay=false) {
   }
 
   void _revealMiniControls() {
+    if (_miniReturning) return;
+    final returning = _miniParkedLeft != null && _miniLiveRequested &&
+        !MediaQuery.disableAnimationsOf(context);
+    _miniReturn?.cancel();
     setState(() {
       if (_miniParkedLeft != null) {
         _miniOffset = Offset(
@@ -1401,8 +1412,15 @@ function syncPlayer(playing,position,allowNativePlay=false) {
         );
         _miniParkedLeft = null;
       }
-      _miniControlsVisible = true;
+      _miniReturning = returning;
+      _miniControlsVisible = !returning;
     });
+    if (returning) {
+      // Do not put YouTube on screen until the parked tile is fully visible.
+      _miniReturn = Timer(const Duration(milliseconds: 250), () {
+        if (mounted) setState(() => _miniReturning = false);
+      });
+    }
     _startMiniIdleTimer();
   }
 
@@ -1602,10 +1620,9 @@ function syncPlayer(playing,position,allowNativePlay=false) {
       (expanded || floatingFull || _nativeYouTubeFullscreen != null),
     );
     final fullscreen = expanded || floatingFull;
-    final mini = !floatingFull && !expanded && _playingHere &&
-        (_playedBeforePreview || _miniLiveRequested ||
-            widget.playerPlaceholderBuilder != null) &&
-        ((!inWatch && _miniShown) || actionSurface);
+    final mini = !floatingFull && !expanded && _video != null && !_dismissed &&
+        ((!inWatch && _miniShown) || actionSurface &&
+          (_miniShown || inWatch && (_playingHere || _playedBeforePreview)));
     final inline = !mini && !floatingFull && inWatch;
     final wantPlayer = _foreground && !widget.nativePip && !_dismissed && _video != null &&
         (nativeYouTube || mini || floatingFull || inline && routeCurrent);
@@ -1629,8 +1646,11 @@ function syncPlayer(playing,position,allowNativePlay=false) {
       final maxX = bounds.right + tile.width * parkedFraction;
       const edgeThreshold = 24.0;
       void startDrag(Offset globalPoint) {
+        if (_miniDragging || _miniReturning) return;
         _miniIdle?.cancel();
+        _miniReturn?.cancel();
         setState(() {
+          _miniReturning = false;
           _miniDragOrigin = position;
           _miniDragAnchor = toOverlay(globalPoint);
           _miniDragging = true;
@@ -1684,7 +1704,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
           } else if (parkLeft || parkRight) {
             // A partially hidden tile is only a thumbnail, never an IFrame.
             _miniParkedLeft = parkLeft;
-            _miniLiveRequested = _miniControlsVisible = false;
+            _miniControlsVisible = false;
             _miniOffset = current;
           } else {
             final motion = MediaQuery.disableAnimationsOf(context)
@@ -1703,8 +1723,8 @@ function syncPlayer(playing,position,allowNativePlay=false) {
         if (dismiss || parkLeft || parkRight) _syncPlayer();
       }
 
-      // Native video taps and scrubbing remain YouTube's. Long-press can move
-      // the live dock; the thumbnail drags normally from any area.
+      // Touch-and-hold moves either surface. The preview also accepts a direct
+      // pan; leave native taps and scrubbing to YouTube when it is on screen.
       final liveGesture = liveDock || _miniDragWasLive;
       return GestureDetector(
         key: const ValueKey('watch-mini-drag-surface'),
@@ -1715,10 +1735,10 @@ function syncPlayer(playing,position,allowNativePlay=false) {
         onPanUpdate: liveGesture ? null : (d) => updateDrag(d.globalPosition),
         onPanEnd: liveGesture ? null : (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond),
         onPanCancel: liveGesture ? null : () => finishDrag(null),
-        onLongPressStart: !liveGesture ? null : (d) => startDrag(d.globalPosition),
-        onLongPressMoveUpdate: !liveGesture ? null : (d) => updateDrag(d.globalPosition),
-        onLongPressEnd: !liveGesture ? null : (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond),
-        onLongPressCancel: !liveGesture ? null : () => finishDrag(null),
+        onLongPressStart: (d) => startDrag(d.globalPosition),
+        onLongPressMoveUpdate: (d) => updateDrag(d.globalPosition),
+        onLongPressEnd: (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond),
+        onLongPressCancel: () => finishDrag(null),
         child: Semantics(
           button: !liveGesture,
           label: _miniParkedLeft != null ? 'Bring video back'
@@ -1826,15 +1846,18 @@ function syncPlayer(playing,position,allowNativePlay=false) {
             // A 16:9 live YouTube IFrame needs at least 200px of height.
             final liveW = (minSize * 16 / 9).ceilToDouble();
             final liveH = liveW * 9 / 16;
-            final canPlayMini = !widget.obscured &&
-                _miniParkedLeft == null &&
-                screen.maxWidth >= liveW + sideMargin * 2 && room >= liveH;
+            // Match the artwork and live view: no size jump when playback changes.
+            // Keep the thumbnail on windows too small for the live iframe.
+            final fitsLive = screen.maxWidth >= liveW && room >= liveH;
+            final crossedEdge = _miniDragging && _miniOffset != null &&
+                (_miniOffset!.dx < 0 || _miniOffset!.dx + liveW > screen.maxWidth);
+            final canPlayMini = !widget.obscured && fitsLive &&
+                _miniParkedLeft == null && !_miniReturning;
             final liveMini = mini && _miniLiveRequested && canPlayMini &&
-                !_miniDragging;
-            final useLiveSize = liveMini || _miniDragging && _miniDragWasLive;
-            final miniWidth = useLiveSize ? liveW : previewW;
-            final miniHeight = useLiveSize ? liveH : previewH;
-            final globalMini = mini && screen.maxWidth >= minSize + sideMargin * 2 &&
+                (!_miniDragging || _miniDragWasLive && !crossedEdge);
+            final miniWidth = fitsLive ? liveW : previewW;
+            final miniHeight = fitsLive ? liveH : previewH;
+            final globalMini = mini && screen.maxWidth >= miniWidth &&
                 room >= miniHeight;
             final fullArea = Rect.fromLTRB(
               media.padding.left + 8,
@@ -1861,8 +1884,10 @@ function syncPlayer(playing,position,allowNativePlay=false) {
             final w = mini ? miniWidth : fullscreen ? fullW : localW;
             final h = mini ? miniHeight : fullscreen ? fullH : localH;
             final fullscreenPosition = fullArea.center - Offset(w / 2, h / 2);
-            final minX = 12.0;
-            final maxX = (screen.maxWidth - w - 12).clamp(minX, double.infinity).toDouble();
+            final minX = ((screen.maxWidth - w) / 2)
+                .clamp(0.0, sideMargin).toDouble();
+            final maxX = (screen.maxWidth - w - minX)
+                .clamp(minX, double.infinity).toDouble();
             final maxY = (viewBottom - h - bar).clamp(safe, double.infinity).toDouble();
             final saved = _miniOffset ?? Offset(maxX, actionSurface ? safe : maxY);
             final slip = _miniDragging ? w * .8 : 0.0;
