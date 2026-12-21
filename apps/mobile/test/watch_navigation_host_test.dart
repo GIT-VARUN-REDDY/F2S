@@ -371,6 +371,7 @@ void main() {
       await tester.pumpAndSettle();
       final controls = find.byKey(const ValueKey('watch-mini-controls'));
       expect(controls, findsOneWidget);
+      expect(tester.getRect(controls).overlaps(tester.getRect(preview)), isFalse);
       await capturePreview('visible-controls');
       expect(slider, findsOneWidget);
       expect(player, findsNothing);
@@ -409,57 +410,92 @@ void main() {
       await tester.pumpAndSettle();
       final liveMini = find.byKey(const ValueKey('watch-live-mini-viewport'));
       expect(preview, findsNothing);
-      expect(slider, findsNothing);
+      expect(slider, findsOneWidget);
       expect(liveMini, findsOneWidget);
-      expect(find.byKey(const ValueKey('watch-live-mini-controls')), findsNothing);
       expect(find.text('Current: Settings'), findsOneWidget);
       expect(find.byTooltip('Exit full screen'), findsNothing);
       expect(tester.getSize(player).width, greaterThanOrEqualTo(200));
       expect(tester.getSize(player).height, greaterThanOrEqualTo(200));
       expect(tester.getSize(liveMini).aspectRatio, closeTo(16 / 9, .01));
       expect(tester.getSize(liveMini), miniSize);
-      expect(tester.getSize(rounded), tester.getSize(liveMini));
+      expect(tester.getRect(controls).overlaps(tester.getRect(liveMini)), isFalse);
+      final originalLive = tester.state(player);
+      final liveAnchor = tester.getTopLeft(liveMini);
+      await tester.drag(liveMini, const Offset(0, -45));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(liveMini), liveAnchor, reason: 'Expanded mode does not drag');
+      await tester.pump(const Duration(milliseconds: 2600));
+      expect(controls, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 420));
+      await tester.pumpAndSettle();
+      expect(controls, findsNothing);
+      expect(tester.state(player), same(originalLive));
+      expect(tester.getTopLeft(liveMini), liveAnchor);
       await capturePreview('in-place-playback');
 
-      final liveSize = tester.getSize(liveMini);
-      app.syncVideo(playing: false, stamp: 2200);
+      await tester.tap(liveMini);
       await tester.pumpAndSettle();
-      expect(tester.getSize(liveMini), miniSize);
-      app.syncVideo(playing: true, stamp: 2300);
-      await tester.pumpAndSettle();
-      expect(tester.getSize(liveMini), miniSize);
-      final originalLive = tester.state(player);
-      final dragLive = await tester.startGesture(tester.getCenter(liveMini));
-      await tester.pump(const Duration(milliseconds: 550));
-      await dragLive.moveBy(const Offset(0, -35));
-      await tester.pump();
+      expect(controls, findsOneWidget);
+      expect(find.byTooltip('Pause video'), findsOneWidget);
+      expect(tester.getRect(controls).overlaps(tester.getRect(liveMini)), isFalse);
       expect(tester.state(player), same(originalLive));
-      await dragLive.moveTo(Offset(15, tester.getCenter(liveMini).dy));
-      await dragLive.up();
+      await tester.tap(find.byTooltip('Pause video'));
       await tester.pumpAndSettle();
-      expect(preview, findsOneWidget);
-      expect(player, findsNothing);
-      expect(tester.getSize(preview), liveSize);
-      expect(tester.getTopLeft(preview).dx, closeTo(-liveSize.width * .8, 1));
-      await tester.tapAt(Offset(22, tester.getCenter(preview).dy));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      expect(socket.commands.containsKey('watch:pause'), isTrue);
+      socket.reply('watch:pause', playing: false, stamp: 2200);
       await tester.pumpAndSettle();
-      expect(liveMini, findsOneWidget);
-      expect(tester.getSize(liveMini), liveSize);
-      final dragRight = await tester.startGesture(tester.getCenter(liveMini));
-      await tester.pump(const Duration(milliseconds: 550));
-      await dragRight.moveTo(Offset(defaultSize.width - 1, tester.getCenter(liveMini).dy));
-      await dragRight.up();
+      expect(find.byTooltip('Play video'), findsOneWidget);
+      expect(tester.getSize(liveMini), miniSize);
+      expect(tester.state(player), same(originalLive));
+
+      await tester.tap(find.byTooltip('Play video'));
       await tester.pumpAndSettle();
-      expect(preview, findsOneWidget);
-      expect(player, findsNothing);
-      expect(tester.getTopLeft(preview).dx, closeTo(defaultSize.width - liveSize.width * .2, 1));
-      await tester.tapAt(Offset(defaultSize.width - 22, tester.getCenter(preview).dy));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      expect(socket.commands.containsKey('watch:play'), isTrue);
+      socket.reply('watch:play', playing: true, stamp: 2300);
       await tester.pumpAndSettle();
-      expect(liveMini, findsOneWidget);
+      expect(find.byTooltip('Pause video'), findsOneWidget);
+      expect(tester.state(player), same(originalLive));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      final liveSize = tester.getSize(liveMini);
+      for (final edge in [15.0, defaultSize.width - 1]) {
+        final drag = await tester.startGesture(tester.getCenter(liveMini));
+        await tester.pump(const Duration(milliseconds: 550));
+        await drag.moveTo(Offset(edge, tester.getCenter(liveMini).dy));
+        await tester.pump();
+        expect(tester.state(player), same(originalLive));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(liveMini, findsOneWidget);
+        expect(tester.state(player), same(originalLive));
+        expect(tester.getTopLeft(liveMini).dx, greaterThanOrEqualTo(0));
+        expect(tester.getTopRight(liveMini).dx, lessThanOrEqualTo(defaultSize.width));
+      }
+
+      app.syncVideo(playing: false, stamp: 2400);
+      await tester.pumpAndSettle();
+      for (final left in [true, false]) {
+        final drag = await tester.startGesture(tester.getCenter(liveMini));
+        await tester.pump(const Duration(milliseconds: 550));
+        await drag.moveTo(Offset(left ? 15 : defaultSize.width - 1,
+            tester.getCenter(liveMini).dy));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(preview, findsOneWidget);
+        expect(player, findsNothing);
+        expect(tester.getSize(preview), liveSize);
+        expect(tester.getTopLeft(preview).dx,
+            closeTo(left ? -liveSize.width * .8 : defaultSize.width - liveSize.width * .2, 1));
+        await tester.tapAt(Offset(left ? 22 : defaultSize.width - 22,
+            tester.getCenter(preview).dy));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        expect(liveMini, findsOneWidget);
+        expect(tester.getSize(liveMini), liveSize);
+        expect(controls, findsNothing);
+      }
 
       app.setTab(1);
       await tester.pumpAndSettle();

@@ -46,3 +46,21 @@ video does not resume just from dragging.
 Widget checks cover equal bounds, drag and park in both directions, restoring
 the live viewport, and returning to the original screen from fullscreen. Real
 Android WebView gestures and playback still require a handset test.
+
+### Tap to expand (approved follow-up)
+
+One 16:9 viewport stays mounted while the card expands to show Play/Pause,
+10-second skip, seek, and fullscreen controls immediately below or above it.
+Only the control panel is added; it never overlays native YouTube controls or
+starts a second video. If there is no room for an adjacent panel, use the
+native controls or the Watch screen rather than layering over the iframe.
+The panel closes after three seconds of idle time and a pointer held on the
+controls keeps the panel open. Only the collapsed card is draggable. The
+expanded panel follows the dragged position.
+
+Dragging an actively playing live viewport toward a wall keeps it visible
+and settles it into a corner. A paused card can tuck 80% behind either
+side and opens from the visible fifth. A thumbnail can still stand in for
+the video where the available live viewport is too small or temporarily
+tucked while paused. These are in-app controls; YouTube's native controls
+retain their own display timing.
