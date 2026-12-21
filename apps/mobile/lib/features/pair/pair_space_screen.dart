@@ -17,6 +17,8 @@ import 'watch_tab.dart';
 import 'whiteboard_tab.dart';
 import 'pair_pill_preferences.dart';
 import 'pair_surface.dart';
+import 'vibe_together.dart';
+import 'your_turn/your_turn_card.dart';
 
 class PairSpaceScreen extends StatefulWidget {
   const PairSpaceScreen({
@@ -24,12 +26,18 @@ class PairSpaceScreen extends StatefulWidget {
     required this.appState,
     required this.onStartCall,
     this.watchDocked = false,
+    this.ourWorldEnabled = const bool.fromEnvironment(
+      'PAIRZEE_OUR_WORLD_PREVIEW',
+    ),
+    this.yourTurnBuilder,
     this.loadGrowth = ApiClient.growthStatus,
     this.submitGrowth = ApiClient.submitGrowthAnswer,
   });
   final AppState appState;
   final void Function(String mode) onStartCall;
   final bool watchDocked;
+  final bool ourWorldEnabled;
+  final Widget Function(BuildContext, AppState)? yourTurnBuilder;
   final Future<GrowthStatus> Function() loadGrowth;
   final Future<GrowthStatus> Function(String, int, int) submitGrowth;
 
@@ -42,10 +50,10 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   StreamSubscription? _burstSub;
   final GlobalKey _gamesAnchor = GlobalKey();
 
-  void _resumeChess() {
-    widget.appState.setPairSubTab(0);
+  void _openActivity(int tab) {
+    widget.appState.setPairSubTab(tab);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.appState.pairSubTab != 0) return;
+      if (!mounted || widget.appState.pairSubTab != tab) return;
       final anchor = _gamesAnchor.currentContext;
       if (anchor != null) {
         unawaited(Scrollable.ensureVisible(
@@ -57,6 +65,60 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         ));
       }
     });
+  }
+
+  void _resumeChess() => _openActivity(0);
+
+  Future<void> _openVibe(VibeActivity activity) async {
+    switch (activity) {
+      case VibeActivity.games:
+        _openActivity(0);
+      case VibeActivity.draw:
+        _openActivity(2);
+      case VibeActivity.watch:
+        _openActivity(3);
+      case VibeActivity.chat:
+        await _openChat();
+      case VibeActivity.call:
+        final app = widget.appState;
+        final pairId = app.pair?.id;
+        final mode = await showModalBottomSheet<String>(
+          context: context,
+          backgroundColor: Colors.transparent,
+          builder: (sheetContext) => SafeArea(
+            top: false,
+            child: LiquidGlassCard(
+              solid: true,
+              margin: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Spend time on a call',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(sheetContext, 'audio'),
+                    icon: const Icon(Icons.call_outlined),
+                    label: const Text('Start a voice call'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(sheetContext, 'video'),
+                    icon: const Icon(Icons.videocam_outlined),
+                    label: const Text('Start a video call'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        if (mounted && mode != null && pairId != null && app.pair?.id == pairId) {
+          widget.onStartCall(mode);
+        }
+    }
   }
 
   @override
@@ -386,6 +448,34 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               cinematic: true,
             ),
             const SizedBox(height: 9),
+            if (widget.ourWorldEnabled && tabIdx == 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  key: ValueKey(('our-world', me.id, pair.id)),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(3, 4, 3, 8),
+                        child: Text(
+                          'Our World',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ),
+                    widget.yourTurnBuilder?.call(context, widget.appState) ??
+                        YourTurnCard(appState: widget.appState),
+                    const SizedBox(height: 8),
+                    VibeTogetherButton(
+                      myMood: me.mood,
+                      partnerMood: partner.mood,
+                      onSelected: (activity) => unawaited(_openVibe(activity)),
+                    ),
+                  ],
+                ),
+              ),
             ResumeChessCard(
               key: ValueKey((me.id, pair.id, partner.id)),
               appState: widget.appState,

@@ -1,3 +1,4 @@
+import 'your_turn_round.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -363,6 +364,21 @@ class ApiClient {
   static Future<void> submitVerification(String publicId) async {
     await _post('/profile/verification', {'publicId': publicId});
   }
+
+  static Future<YourTurnRound> loadYourTurn(String pairId) async {
+    final round = YourTurnRound.fromEnvelope(await _get('/your-turn'));
+    if (round.pairId != pairId) {
+      throw ApiError('Your pair changed. Open Pair Space again.');
+    }
+    return round;
+  }
+
+  static Future<YourTurnRound> submitYourTurn(
+    String pairId, String day, YourTurnDrawing drawing,
+  ) async => YourTurnRound.fromEnvelope(await _post(
+    '/your-turn/contribution',
+    {'pairId': pairId, 'day': day, 'drawing': drawing.toJson()},
+  ));
 
   static Future<GrowthStatus> growthStatus() async {
     try {

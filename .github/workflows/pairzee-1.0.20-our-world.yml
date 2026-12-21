@@ -1,0 +1,141 @@
+name: Build Pairzee 1.0.20 Our World release
+on:
+  push:
+    branches: ['dot/pairzee-1.0.20-our-world']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2
+      PAIRZEE_NEXT_RELEASE: '1'
+      PAIRZEE_NEXT_CERT_SHA256: '8986db64f2f5e1480c1fcd43169f13677c38d88f101ac8ef1e54a9f7b3339f63'
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the release source
+        run: |
+          base=86052548ad71c4ce19383c83cfb433506fedb509
+          git merge-base --is-ancestor "$base" HEAD
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 11
+          test -f lib/features/pair/your_turn/your_turn_card.dart
+          test -f lib/features/pair/vibe_together.dart
+          test "$(grep '^version:' pubspec.yaml)" = 'version: 1.0.20+30'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Flutter and Android tools
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - name: Recover and verify the public Firebase resources from the official APK
+        run: |
+          base="$RUNNER_TEMP/pairzee-1.0.19.apk"
+          curl -fsSL --retry 3 'https://github.com/GIT-VARUN-REDDY/pairzee-app/releases/download/v1.0.19-fresh-install/pairzee-1.0.19-fresh-install.apk' -o "$base"
+          printf 'f65b00131531f374d60e5c02caecd322525c1c1201f1e680dd4cea14b26f81cc  %s\n' "$base" | sha256sum -c
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$base" | grep -F "certificate SHA-256 digest: $PAIRZEE_NEXT_CERT_SHA256"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources "$base" > "$RUNNER_TEMP/firebase-resources"
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          data = pathlib.Path(os.environ['RUNNER_TEMP'], 'firebase-resources').read_text()
+          def val(k, required=True):
+              m = re.search(r'(?m)^\s+resource\s+0x[0-9a-f]+\s+string/' + re.escape(k) + r'\s*\n\s+\(\)\s+"([^"\n]+)"', data)
+              if required:
+                  assert m, k
+              return m[1] if m else None
+          project, sender, app = (val(k) for k in ('project_id', 'gcm_defaultSenderId', 'google_app_id'))
+          web = val('default_web_client_id', False)
+          assert project == 'pairzee-f2s-app' and sender == '851104198656' and app.startswith('1:' + sender + ':android:')
+          assert web is None or web.endswith('.apps.googleusercontent.com')
+          info = {'project_number': sender, 'project_id': project}
+          for key, resource in [('storage_bucket', 'google_storage_bucket'), ('firebase_url', 'firebase_database_url')]:
+              value = val(resource, False)
+              if value:
+                  info[key] = value
+          client = {'client_info': {'mobilesdk_app_id': app, 'android_client_info': {'package_name': 'app.pairzee.pairzee.next'}},
+                    'api_key': [{'current_key': val('google_api_key')}]}
+          if web:
+              client['oauth_client'] = [{'client_id': web, 'client_type': 3}]
+          path = pathlib.Path('android/app/google-services.json')
+          assert not path.exists()
+          path.write_text(json.dumps({'project_info': info, 'client': [client], 'configuration_version': '1'}))
+          PY
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: flutter --no-version-check analyze --no-pub lib
+      - run: node --test test/watch_iframe_playback.test.mjs test/watch_iframe_transport_mock.cjs
+      - run: flutter --no-version-check test --no-pub --reporter expanded
+      - name: Build an unsigned APK, retaining the official in-app certificate pin
+        run: |
+          test ! -e "$HOME/.pairzee-keystore/key.properties"
+          test ! -e android/key.properties
+          # Only this throwaway runner checkout skips use of the private key.
+          # The Firebase, app identity and compiled fingerprint checks above it still execute.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/build.gradle.kts')
+          s = p.read_text()
+          marker = '        if (!hasReleaseKey || store == null || !store.isFile) {'
+          assert s.count(marker) == 1
+          p.write_text(s.replace(marker, '        if (!hasReleaseKey) return@doLast\n' + marker))
+          PY
+          sed -i 's/-Xmx8G/-Xmx3G/;s/-XX:MaxMetaspaceSize=4G/-XX:MaxMetaspaceSize=1024m/' android/gradle.properties
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          log="$RUNNER_TEMP/flutter-release.log"
+          if ! flutter --no-version-check build apk --release --no-pub --build-name=1.0.20 --build-number=30 --dart-define=API_URL=https://pairzee-api.onrender.com --dart-define="EXPECTED_CERT_SHA256=$PAIRZEE_NEXT_CERT_SHA256" --dart-define=PAIRZEE_SEPARATE_INSTALL=true --dart-define=PAIRZEE_NATIVE_CALL_UI=true --dart-define=PAIRZEE_OUR_WORLD_PREVIEW=true > "$log" 2>&1; then
+            cat "$log"
+            # Some Flutter versions look for a signed filename even when Gradle produced the unsigned variant.
+            grep -F 'Gradle build failed to produce an .apk file' "$log"
+            test -s build/app/outputs/apk/release/app-release-unsigned.apk
+          else
+            tail -n 25 "$log"
+          fi
+      - name: Verify APK identity, alignment, unsigned state and runtime config
+        run: |
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          shopt -s nullglob
+          artifacts=(build/app/outputs/apk/release/*-unsigned.apk)
+          if [ "${#artifacts[@]}" = 1 ]; then
+            apk="${artifacts[0]}"
+          else
+            test "${#artifacts[@]}" = 0
+            apk=build/app/outputs/flutter-apk/app-release.apk
+            test -s "$apk"
+          fi
+          "$sdk/aapt2" dump badging "$apk" | tee "$RUNNER_TEMP/badging"
+          grep -Eq "^package: name='app.pairzee.pairzee.next' versionCode='30' versionName='1\.0\.20'" "$RUNNER_TEMP/badging"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          if "$sdk/apksigner" verify "$apk"; then exit 1; fi
+          mkdir -p cloud-output
+          "$sdk/zipalign" -P 16 4 "$apk" cloud-output/Pairzee-1.0.20-UNSIGNED.apk
+          "$sdk/zipalign" -c -P 16 4 cloud-output/Pairzee-1.0.20-UNSIGNED.apk
+          python3 - <<'PY'
+          import os, zipfile
+          with zipfile.ZipFile('cloud-output/Pairzee-1.0.20-UNSIGNED.apk') as apk:
+              for arch in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+                  data = apk.read(f'lib/{arch}/libapp.so')
+                  assert b'https://pairzee-api.onrender.com' in data, arch
+                  assert os.environ['PAIRZEE_NEXT_CERT_SHA256'].encode() in data, arch
+          PY
+          git rev-parse HEAD > cloud-output/SOURCE_COMMIT
+          (cd cloud-output; sha256sum Pairzee-1.0.20-UNSIGNED.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-1.0.20-our-world-unsigned
+          path: apps/mobile/cloud-output/
+          if-no-files-found: error
+          retention-days: 7

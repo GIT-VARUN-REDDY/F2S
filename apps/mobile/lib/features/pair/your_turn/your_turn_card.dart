@@ -1,0 +1,512 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+
+import '../../../core/api_client.dart';
+import '../../../core/app_state.dart';
+import '../../../core/your_turn_round.dart';
+import '../../../theme/pairzee_theme.dart';
+import '../pair_surface.dart';
+
+/// Preview entry point. Mount only inside the opt-in Our World feature gate.
+class YourTurnCard extends StatelessWidget {
+  const YourTurnCard({
+    super.key,
+    required this.appState,
+    this.load = ApiClient.loadYourTurn,
+    this.submit = ApiClient.submitYourTurn,
+  });
+
+  final AppState appState;
+  final YourTurnLoader load;
+  final YourTurnSubmitter submit;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: appState,
+    builder: (context, child) {
+      final account = appState.user;
+      final pair = appState.pair;
+      final pairId = pair?.id;
+      if (account == null || pairId == null || account.pairId != pairId) {
+        return const SizedBox.shrink();
+      }
+      return _TurnContent(
+        key: ValueKey((account.id, pairId)),
+        stillCurrent: () =>
+            appState.user?.id == account.id &&
+            appState.user?.pairId == pairId &&
+            appState.pair?.id == pairId,
+        pairId: pairId,
+        drawsLeft: account.id.compareTo(pair!.partner.id) < 0,
+        load: load,
+        submit: submit,
+      );
+    },
+  );
+}
+
+class _TurnContent extends StatefulWidget {
+  const _TurnContent({
+    super.key,
+    required this.stillCurrent,
+    required this.pairId,
+    required this.drawsLeft,
+    required this.load,
+    required this.submit,
+  });
+
+  final bool Function() stillCurrent;
+  final String pairId;
+  final bool drawsLeft;
+  final YourTurnLoader load;
+  final YourTurnSubmitter submit;
+
+  @override
+  State<_TurnContent> createState() => _TurnContentState();
+}
+
+class _TurnContentState extends State<_TurnContent>
+    with WidgetsBindingObserver, AutomaticKeepAliveClientMixin<_TurnContent> {
+  YourTurnRound? _round;
+  bool _loading = false, _saving = false, _drawOpen = false;
+  String? _error;
+  final _strokes = <List<Offset>>[];
+  int? _pointer;
+  int _pointCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_reload());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _strokes.clear();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_drawOpen) unawaited(_reload());
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  bool get _current => mounted && widget.stillCurrent();
+
+  void _accept(YourTurnRound round) {
+    if (round.pairId != widget.pairId) {
+      throw const FormatException('Invalid Your Turn pair');
+    }
+    if (_round?.day != round.day || round.submitted) {
+      _strokes.clear();
+      _pointer = null;
+      _drawOpen = false;
+      _pointCount = 0;
+    }
+    _round = round;
+  }
+
+  Future<void> _reload() async {
+    if (_loading || _saving || !_current) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.load(widget.pairId);
+      if (_current) setState(() => _accept(result));
+    } catch (_) {
+      if (_current) {
+        setState(() => _error = 'Couldn’t load Your Turn. Try again.');
+      }
+    } finally {
+      if (_current) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final round = _round;
+    if (round == null ||
+        _saving ||
+        _loading ||
+        _strokes.isEmpty ||
+        round.submitted ||
+        !_current) {
+      return;
+    }
+    final snapshot = YourTurnDrawing(_strokes);
+    setState(() {
+      _pointer = null;
+      _saving = true;
+      _error = null;
+    });
+    var refresh = false;
+    try {
+      final result = await widget.submit(widget.pairId, round.day, snapshot);
+      if (!_current) return;
+      if (!result.submitted || result.day != round.day) {
+        throw const FormatException('Invalid Your Turn submission');
+      }
+      setState(() => _accept(result));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_current ||
+            Scrollable.maybeOf(context) == null ||
+            context.findRenderObject()?.attached != true) {
+          return;
+        }
+        unawaited(
+          Scrollable.ensureVisible(
+            context,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            alignment: .16,
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      });
+    } on ApiError catch (e) {
+      if (!_current) return;
+      refresh = e.statusCode == 409;
+      if (!refresh) {
+        setState(() => _error = 'Couldn’t send your half. Try again.');
+      }
+    } catch (_) {
+      if (_current) {
+        setState(() => _error = 'Couldn’t send your half. Try again.');
+      }
+    } finally {
+      if (_current) setState(() => _saving = false);
+    }
+    if (refresh) await _reload();
+  }
+
+  Offset _normalized(Offset point, Size size) => Offset(
+    (point.dx / size.width).clamp(0.0, 1.0),
+    (point.dy / size.height).clamp(0.0, 1.0),
+  );
+
+  Widget _drawingPad(BuildContext context) {
+    final colors = PairzeeColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          label: 'Canvas for your half. Draw with one finger.',
+          child: AspectRatio(
+            aspectRatio: 1.45,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final size = Size(box.maxWidth, box.maxHeight);
+                return _DrawingSurface(
+                  ink: colors.activePillInk,
+                  strokes: [for (final s in _strokes) List.of(s)],
+                  onDown: (e) {
+                    if (_saving ||
+                        _pointer != null ||
+                        _strokes.length >= YourTurnDrawing.maxStrokes ||
+                        _pointCount >= YourTurnDrawing.maxTotalPoints) {
+                      return;
+                    }
+                    setState(() {
+                      _pointer = e.pointer;
+                      _strokes.add([_normalized(e.localPosition, size)]);
+                      _pointCount++;
+                    });
+                  },
+                  onMove: (e) {
+                    if (_saving ||
+                        _pointer != e.pointer ||
+                        _strokes.isEmpty ||
+                        _pointCount >= YourTurnDrawing.maxTotalPoints) {
+                      return;
+                    }
+                    final stroke = _strokes.last;
+                    if (stroke.length >= YourTurnDrawing.maxPointsPerStroke) {
+                      return;
+                    }
+                    final next = _normalized(e.localPosition, size);
+                    if ((next - stroke.last).distance < .008) return;
+                    setState(() {
+                      stroke.add(next);
+                      _pointCount++;
+                    });
+                  },
+                  onEnd: (e) {
+                    if (_pointer == e.pointer) _pointer = null;
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: _saving || _strokes.isEmpty
+                  ? null
+                  : () {
+                      setState(() {
+                        _pointer = null;
+                        _pointCount -= _strokes.removeLast().length;
+                      });
+                    },
+              child: const Text('Undo'),
+            ),
+            TextButton(
+              onPressed: _saving
+                  ? null
+                  : () => setState(() {
+                      _drawOpen = false;
+                      _pointer = null;
+                    }),
+              child: const Text('Put away'),
+            ),
+          ],
+        ),
+        PairzeeGradientButton(
+          label: 'Send my half',
+          loading: _saving,
+          onPressed: _strokes.isEmpty || _loading ? null : _send,
+        ),
+      ],
+    );
+  }
+
+  Widget _preview(BuildContext context, String label, YourTurnDrawing drawing) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, textAlign: TextAlign.center),
+        const SizedBox(height: 6),
+        AspectRatio(
+          aspectRatio: 1.45,
+          child: Semantics(
+            image: true,
+            label: '$label drawing',
+            child: _DrawingSurface(
+              ink: PairzeeColors.of(context).activePillInk,
+              strokes: drawing.strokes,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final round = _round;
+    final title = Theme.of(context).textTheme.titleLarge;
+    final body = Theme.of(context).textTheme.bodyMedium;
+    return DecoratedBox(
+      decoration: pairCinematicGlass(PairzeeColors.of(context)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Your Turn', style: title),
+            const SizedBox(height: 6),
+            if (_error != null) ...[
+              Text(_error!, style: body, semanticsLabel: _error),
+              const SizedBox(height: 6),
+            ],
+            if (round == null) ...[
+              if (_loading)
+                const PairzeeDotLoader(label: 'Opening today’s prompt'),
+              if (!_loading)
+                TextButton(onPressed: _reload, child: const Text('Try again')),
+            ] else ...[
+              Text(round.prompt, style: body),
+              const SizedBox(height: 10),
+              if (round.canReveal) ...[
+                Text('Both halves are ready', style: title),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (index, isMine) in [
+                      widget.drawsLeft,
+                      !widget.drawsLeft,
+                    ].indexed) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: _preview(
+                          context,
+                          isMine ? 'Your half' : 'Their half',
+                          isMine ? round.ownDrawing! : round.partnerDrawing!,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ] else if (round.submitted) ...[
+                Text(
+                  'Your half is in. Check back after your pair sends theirs.',
+                  style: body,
+                ),
+                if (round.ownDrawing != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      width: 120,
+                      child: _preview(context, 'Your half', round.ownDrawing!),
+                    ),
+                  ),
+                ],
+                TextButton(
+                  onPressed: _loading ? null : _reload,
+                  child: Text(_loading ? 'Checking…' : 'Check again'),
+                ),
+              ] else if (_drawOpen) ...[
+                Text(
+                  widget.drawsLeft
+                      ? 'You’re drawing the left half.'
+                      : 'You’re drawing the right half.',
+                  style: title,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Your pair won’t see your half until both of you send one.',
+                  style: body,
+                ),
+                const SizedBox(height: 8),
+                _drawingPad(context),
+              ] else ...[
+                Text(
+                  widget.drawsLeft
+                      ? 'Draw the left half. Your pair draws the right half.'
+                      : 'Draw the right half. Your pair draws the left half.',
+                  style: body,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'See the whole picture after you both send your halves.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (round.partnerSubmitted)
+                  Text(
+                    'Your pair sent their half. Add yours to reveal both.',
+                    style: body,
+                  ),
+                const SizedBox(height: 8),
+                PairzeeGradientButton(
+                  label: _strokes.isEmpty ? 'Draw my half' : 'Resume drawing',
+                  icon: Icons.brush_outlined,
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() => _drawOpen = true),
+                ),
+                if (_error != null)
+                  TextButton(
+                    onPressed: _reload,
+                    child: const Text('Try again'),
+                  ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawingSurface extends StatelessWidget {
+  const _DrawingSurface({
+    required this.ink,
+    required this.strokes,
+    this.onDown,
+    this.onMove,
+    this.onEnd,
+  });
+
+  final Color ink;
+  final List<List<Offset>> strokes;
+  final PointerDownEventListener? onDown;
+  final PointerMoveEventListener? onMove;
+  final void Function(PointerEvent)? onEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PairzeeColors.of(context);
+    final canvas = ClipRRect(
+      borderRadius: BorderRadius.circular(13),
+      child: ColoredBox(
+        color: colors.glassSolid,
+        child: CustomPaint(
+          painter: _DrawingPainter(ink, strokes),
+          size: Size.infinite,
+        ),
+      ),
+    );
+    if (onDown == null) return canvas;
+
+    // The drawing surface wins the gesture arena so the containing Pair Space
+    // list stays put while a finger is drawing. Outside the canvas still scrolls.
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        EagerGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+              EagerGestureRecognizer.new,
+              (_) {},
+            ),
+      },
+      child: Listener(
+        key: const ValueKey('your-turn-canvas'),
+        onPointerDown: onDown,
+        onPointerMove: onMove,
+        onPointerUp: onEnd,
+        onPointerCancel: onEnd,
+        behavior: HitTestBehavior.opaque,
+        child: canvas,
+      ),
+    );
+  }
+}
+
+class _DrawingPainter extends CustomPainter {
+  const _DrawingPainter(this.ink, this.strokes);
+  final Color ink;
+  final List<List<Offset>> strokes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = ink
+      ..strokeWidth = (size.shortestSide / 44).clamp(1.5, 4.0)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    Offset local(Offset p) => Offset(p.dx * size.width, p.dy * size.height);
+    for (final stroke in strokes) {
+      if (stroke.isEmpty) continue;
+      if (stroke.length == 1) {
+        paint.style = PaintingStyle.fill;
+        canvas.drawCircle(local(stroke.first), paint.strokeWidth / 2, paint);
+      } else {
+        final first = local(stroke.first);
+        final path = Path()..moveTo(first.dx, first.dy);
+        for (final point in stroke.skip(1).map(local)) {
+          path.lineTo(point.dx, point.dy);
+        }
+        paint.style = PaintingStyle.stroke;
+        canvas.drawPath(path, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DrawingPainter oldDelegate) =>
+      ink != oldDelegate.ink || strokes != oldDelegate.strokes;
+}
