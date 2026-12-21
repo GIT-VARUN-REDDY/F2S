@@ -136,9 +136,10 @@ class MainActivity : FlutterActivity() {
                     try {
                         val version = call.argument<String>("version").orEmpty()
                         val url = call.argument<String>("url").orEmpty()
+                        val expectedBytes = call.argument<Number>("expectedBytes")?.toLong()
                         result.success(
                             if (preparingUpdateInstaller) appUpdates.snapshot()
-                            else appUpdates.start(version, url),
+                            else appUpdates.start(version, url, expectedBytes),
                         )
                     } catch (_: Exception) {
                         result.error("UPDATE_START_FAILED", "Could not start downloading the update.", null)

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 typedef BeginUpdateDownload = Future<Map<String, dynamic>> Function(
   String version,
   String url,
+  int? expectedBytes,
 );
 
 /// A single app-wide presenter for Android's persistent download job.
@@ -29,18 +30,50 @@ class BackgroundUpdateCoordinator extends ChangeNotifier {
   Map<String, dynamic> _state = const {};
   String? get version => _state['version'] as String?;
   String get state => _state['state'] as String? ?? 'idle';
+  String? get detail => _state['detail'] as String?;
+  bool get transferring => state == 'running' || state == 'paused';
+  int? get received => (_state['received'] as num?)?.toInt();
   double? get progress {
-    final received = _state['received'];
+    final downloaded = received;
     final total = _state['total'];
-    return received is num && total is num && total > 0
-        ? (received / total).clamp(0.0, 1.0)
+    return downloaded != null && total is num && total > 0
+        ? (downloaded / total).clamp(0.0, transferring ? .99 : 1.0)
         : null;
+  }
+
+  String get statusText => switch (state) {
+        'ready' || 'offered' => 'Ready to install',
+        'failed' => switch (detail) {
+            'storage' => 'Not enough space for the update.',
+            'resume' => 'Couldn’t resume the download. Try again.',
+            'missing' => 'The downloaded file is missing. Try again.',
+            _ => 'Download failed. Try again.',
+          },
+        'paused' => switch (detail) {
+            'wifi' => 'Waiting for Wi-Fi',
+            'network' => 'Waiting for a connection',
+            _ => 'Waiting to retry',
+          },
+        _ =>
+          detail == 'connecting' || starting ? 'Connecting…' : 'Downloading…',
+      };
+
+  String? get progressText {
+    final percentage = progress;
+    if (percentage != null) return '${(percentage * 100).floor()}%';
+    final bytes = received;
+    if (bytes != null && bytes > 0) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB downloaded';
+    }
+    return null;
   }
 
   String? error;
   bool starting = false;
   bool needsPermission = false;
   bool _busy = false;
+  bool _refreshPending = false;
+  bool _explicitPending = false;
   int _generation = 0;
   bool _disposed = false;
   bool _active = false;
@@ -81,12 +114,12 @@ class BackgroundUpdateCoordinator extends ChangeNotifier {
     _poll?.cancel();
     _poll = null;
     if (_disposed || !_active) return;
-    if (state == 'running' || state == 'ready' && !needsPermission) {
+    if (transferring || state == 'ready' && !needsPermission) {
       _poll = Timer(pollInterval, () => unawaited(refresh()));
     }
   }
 
-  Future<void> start(String version, String url) async {
+  Future<void> start(String version, String url, {int? expectedBytes}) async {
     if (_disposed || starting) return;
     monitor();
     starting = true;
@@ -94,7 +127,7 @@ class BackgroundUpdateCoordinator extends ChangeNotifier {
     error = null;
     _notify();
     try {
-      final next = await _begin(version, url);
+      final next = await _begin(version, url, expectedBytes);
       if (_disposed) return;
       _state = next;
       needsPermission = false;
@@ -102,19 +135,35 @@ class BackgroundUpdateCoordinator extends ChangeNotifier {
       error = 'Could not start the update download. Try again.';
     } finally {
       starting = false;
-      _notify();
+      _finishRefresh();
+    }
+  }
+
+  void _finishRefresh() {
+    _notify();
+    if (_active && _refreshPending && !_disposed) {
+      final explicit = _explicitPending;
+      _refreshPending = _explicitPending = false;
+      unawaited(refresh(explicit: explicit));
+    } else {
       _plan();
     }
   }
 
   Future<void> refresh({bool explicit = false}) async {
-    if (_disposed || !_active || _busy || starting) return;
+    if (_disposed || !_active) return;
+    if (_busy || starting) {
+      _refreshPending = true;
+      _explicitPending = _explicitPending || explicit;
+      return;
+    }
     _busy = true;
     final generation = _generation;
     try {
-      final next = await _read();
+      final next = await _read().timeout(const Duration(seconds: 8));
       if (_disposed || !_active || generation != _generation) return;
       _state = next;
+      error = null;
       if (state == 'ready' || explicit && state == 'offered') {
         final result = await _launch(explicit);
         if (_disposed || generation != _generation) return;
@@ -136,7 +185,7 @@ class BackgroundUpdateCoordinator extends ChangeNotifier {
         }
       }
       if (state == 'failed') {
-        error ??= 'Download failed. Check your connection and try again.';
+        error ??= statusText;
       }
     } catch (_) {
       if (explicit || state == 'ready') {
@@ -148,8 +197,8 @@ class BackgroundUpdateCoordinator extends ChangeNotifier {
       }
     } finally {
       _busy = false;
-      _notify();
-      _plan();
+      if (state == 'offered') _explicitPending = false;
+      _finishRefresh();
     }
   }
 

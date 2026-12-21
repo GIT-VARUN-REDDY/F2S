@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
 import 'background_update_coordinator.dart';
 
@@ -13,11 +14,13 @@ class AppUpdateInfo {
     required this.version,
     required this.downloadUrl,
     required this.notes,
+    this.expectedBytes,
   });
 
   final String version;
   final String downloadUrl;
   final String notes;
+  final int? expectedBytes;
 }
 
 enum UpdateCheckStatus { updateAvailable, upToDate, dismissed, unavailable }
@@ -39,9 +42,12 @@ class UpdateService {
   static final _nextTag = RegExp(r'^v(\d+\.\d+\.\d+)-fresh-install$');
 
   static final _downloads = BackgroundUpdateCoordinator(
-    begin: (version, url) async =>
-        await _channel.invokeMapMethod<String, dynamic>(
-            'startUpdateDownload', {'version': version, 'url': url}) ??
+    begin: (version, url, expectedBytes) async =>
+        await _channel.invokeMapMethod<String, dynamic>('startUpdateDownload', {
+          'version': version,
+          'url': url,
+          'expectedBytes': expectedBytes,
+        }) ??
         const {},
     read: () async =>
         await _channel.invokeMapMethod<String, dynamic>('getUpdateDownload') ??
@@ -58,33 +64,59 @@ class UpdateService {
   );
 
   static final messengerKey = GlobalKey<ScaffoldMessengerState>();
-  static bool _watchedPermission = false;
-  static String? _permissionNoticeVersion;
+  static final navigatorKey = GlobalKey<NavigatorState>();
+  static final _sheetOpen = ValueNotifier(false);
+  static AppUpdateInfo? _knownUpdate;
 
-  static void _monitorDownloads() {
-    if (!_watchedPermission) {
-      _watchedPermission = true;
-      _downloads.addListener(() {
-        final version = _downloads.version;
-        if (!_downloads.needsPermission ||
-            version == null ||
-            version == _permissionNoticeVersion) {
-          return;
-        }
-        final messenger = messengerKey.currentState;
-        if (messenger == null) return;
-        _permissionNoticeVersion = version;
-        messenger.showSnackBar(SnackBar(
-          content: const Text(
-              'Pairzee update downloaded. Allow installs to finish.'),
-          action: SnackBarAction(
-            label: 'Open settings',
-            onPressed: () => unawaited(_downloads.refresh(explicit: true)),
-          ),
-        ));
-      });
+  static Widget statusHost(Widget child) => ListenableBuilder(
+        listenable: Listenable.merge([_downloads, _sheetOpen]),
+        child: child,
+        builder: (context, child) => Stack(
+          fit: StackFit.expand,
+          children: [
+            child!,
+            if (!_sheetOpen.value)
+              Positioned(
+                top: 0,
+                right: 0,
+                left: 0,
+                child: UpdateStatusCard(
+                  downloads: _downloads,
+                  openStatus: _openActiveDownload,
+                ),
+              ),
+          ],
+        ),
+      );
+
+  static Future<void> _openActiveDownload() async {
+    final context = navigatorKey.currentState?.overlay?.context;
+    final version = _downloads.version;
+    if (context == null || version == null) return;
+    final known = _knownUpdate;
+    // A background job can outlive the process and the update-check request.
+    final info = known?.version == version
+        ? known!
+        : AppUpdateInfo(version: version, downloadUrl: '', notes: '');
+    await showUpdateSheet(context, info);
+  }
+
+  static Future<void> _openBrowser(
+      BuildContext context, AppUpdateInfo info) async {
+    const website = 'https://pairzee.vercel.app/';
+    final uri =
+        Uri.parse(info.downloadUrl.isEmpty ? website : info.downloadUrl);
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // Report below while retaining the current download.
     }
-    _downloads.monitor();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Open pairzee.vercel.app in your browser.')),
+      );
+    }
   }
 
   static final _stableVersion =
@@ -142,10 +174,10 @@ class UpdateService {
   }
 
   static Dio _releaseClient() => Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 7),
-      receiveTimeout: const Duration(seconds: 8),
-      headers: {'Accept': 'application/vnd.github+json'},
-    ));
+        connectTimeout: const Duration(seconds: 7),
+        receiveTimeout: const Duration(seconds: 8),
+        headers: {'Accept': 'application/vnd.github+json'},
+      ));
   static Future<Map<String, dynamic>> _loadRelease() async {
     final res = await _releaseClient().get<Map<String, dynamic>>(_releaseApi);
     if (res.data == null) throw const FormatException('Empty release response');
@@ -177,7 +209,8 @@ class UpdateService {
     return best;
   }
 
-  static String? _verifiedAsset(Object? assets, String tag, String filename) {
+  static (String, int)? _verifiedAsset(
+      Object? assets, String tag, String filename) {
     if (assets is! List) return null;
     for (final asset in assets.whereType<Map>()) {
       if (asset['name'] != filename ||
@@ -205,7 +238,7 @@ class UpdateService {
           path[3] == 'download' &&
           path[4] == tag &&
           path[5] == filename) {
-        return uri.toString();
+        return (uri.toString(), asset['size'] as int);
       }
     }
     return null;
@@ -238,10 +271,13 @@ class UpdateService {
     }
 
     final rawTag = data['tag_name'];
-    final nextVersion =
-        separateInstall && rawTag is String ? _nextTag.firstMatch(rawTag)?.group(1) : null;
+    final nextVersion = separateInstall && rawTag is String
+        ? _nextTag.firstMatch(rawTag)?.group(1)
+        : null;
     if (rawTag is! String ||
-        (separateInstall ? nextVersion == null : _parseSemver(rawTag) == null) ||
+        (separateInstall
+            ? nextVersion == null
+            : _parseSemver(rawTag) == null) ||
         data['draft'] != false ||
         data['prerelease'] != false) {
       return const UpdateCheckResult(UpdateCheckStatus.unavailable,
@@ -252,8 +288,8 @@ class UpdateService {
     final filename = nextVersion == null
         ? 'pairzee.apk'
         : 'pairzee-$nextVersion-fresh-install.apk';
-    final url = _verifiedAsset(data['assets'], tag, filename);
-    if (url == null) {
+    final asset = _verifiedAsset(data['assets'], tag, filename);
+    if (asset == null) {
       return const UpdateCheckResult(UpdateCheckStatus.unavailable,
           message:
               'The latest release doesn’t have a valid Android installer yet.');
@@ -292,7 +328,8 @@ class UpdateService {
     return UpdateCheckResult(UpdateCheckStatus.updateAvailable,
         update: AppUpdateInfo(
           version: version,
-          downloadUrl: url,
+          downloadUrl: asset.$1,
+          expectedBytes: asset.$2,
           notes: body.isNotEmpty ? body : 'Bug fixes and improvements.',
         ));
   }
@@ -308,10 +345,11 @@ class UpdateService {
       }
       return;
     }
-    _monitorDownloads();
+    _downloads.monitor();
     final result = await checkForUpdate(ignoreDismissed: manual);
     if (!context.mounted) return;
     if (result.update case final info?) {
+      _knownUpdate = info;
       if (manual ||
           _downloads.version != info.version ||
           _downloads.state == 'failed') {
@@ -332,13 +370,75 @@ class UpdateService {
     @visibleForTesting BackgroundUpdateCoordinator? coordinator,
   }) async {
     final downloads = coordinator ?? _downloads;
+    final production = coordinator == null;
+    if (production && _sheetOpen.value) return;
     downloads.monitor();
-    await showDialog<void>(
-      context: context,
-      useSafeArea: false,
-      barrierDismissible: false,
-      builder: (_) => Dialog.fullscreen(
-        child: _UpdateSheet(info: info, downloads: downloads),
+    if (production) _sheetOpen.value = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        useSafeArea: false,
+        barrierDismissible: false,
+        builder: (_) => Dialog.fullscreen(
+          child: _UpdateSheet(info: info, downloads: downloads),
+        ),
+      );
+    } finally {
+      if (production) _sheetOpen.value = false;
+    }
+  }
+}
+
+@visibleForTesting
+class UpdateStatusCard extends StatelessWidget {
+  const UpdateStatusCard({
+    super.key,
+    required this.downloads,
+    required this.openStatus,
+  });
+
+  final BackgroundUpdateCoordinator downloads;
+  final VoidCallback openStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    if (downloads.version == null || downloads.state == 'idle') {
+      return const SizedBox.shrink();
+    }
+    final ready = downloads.state == 'ready' || downloads.state == 'offered';
+    final failed = downloads.state == 'failed';
+    final progress = downloads.progressText;
+    // Wait until the app can offer a subsequent action after backgrounding.
+    // This stays tappable even when Android cannot launch the installer yet.
+    return SafeArea(
+      bottom: false,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Material(
+            borderRadius: BorderRadius.circular(18),
+            elevation: 4,
+            color: Theme.of(context).colorScheme.surface,
+            child: TextButton.icon(
+              key: const ValueKey('background-update-status'),
+              icon: Icon(ready
+                  ? Icons.system_update_outlined
+                  : Icons.download_outlined),
+              label: Text(
+                ready
+                    ? 'Install Pairzee update'
+                    : failed
+                        ? 'Update failed. View options'
+                        : [downloads.statusText, if (progress != null) progress]
+                            .join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onPressed: openStatus,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -359,8 +459,11 @@ class _UpdateSheetState extends State<_UpdateSheet> {
     if (downloads.version == widget.info.version &&
         (downloads.state == 'ready' || downloads.state == 'offered')) {
       await downloads.refresh(explicit: true);
+    } else if (widget.info.downloadUrl.isEmpty) {
+      await UpdateService._openBrowser(context, widget.info);
     } else {
-      await downloads.start(widget.info.version, widget.info.downloadUrl);
+      await downloads.start(widget.info.version, widget.info.downloadUrl,
+          expectedBytes: widget.info.expectedBytes);
     }
   }
 
@@ -379,12 +482,13 @@ class _UpdateSheetState extends State<_UpdateSheet> {
   Widget _contents(BuildContext context) {
     final downloads = widget.downloads;
     final current = downloads.version == widget.info.version;
-    final downloading =
-        downloads.starting || current && downloads.state == 'running';
+    final downloading = downloads.starting || current && downloads.transferring;
     final ready =
         current && (downloads.state == 'ready' || downloads.state == 'offered');
     final needsPermission = current && downloads.needsPermission;
     final progress = current ? downloads.progress : null;
+    final progressText = current ? downloads.progressText : null;
+    final failed = current && downloads.state == 'failed';
     final error = downloads.error;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final paper = dark ? Colors.black : Colors.white;
@@ -400,7 +504,10 @@ class _UpdateSheetState extends State<_UpdateSheet> {
           builder: (context, viewport) => SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: (viewport.maxHeight - 48).clamp(0.0, double.infinity).toDouble()),
+              constraints: BoxConstraints(
+                  minHeight: (viewport.maxHeight - 48)
+                      .clamp(0.0, double.infinity)
+                      .toDouble()),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
@@ -410,18 +517,28 @@ class _UpdateSheetState extends State<_UpdateSheet> {
                     children: [
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: Icon(Icons.system_update_outlined, size: 38, color: ink),
+                        child: Icon(Icons.system_update_outlined,
+                            size: 38, color: ink),
                       ),
                       const SizedBox(height: 24),
                       Text('PAIRZEE  /  VERSION ${widget.info.version}',
                           style: tt.labelMedium?.copyWith(
-                              color: muted, fontWeight: FontWeight.w700, letterSpacing: 1.3)),
+                              color: muted,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.3)),
                       const SizedBox(height: 8),
                       Text(
-                        downloading ? 'Downloading update…'
-                            : ready ? 'Ready to install' : 'Update available',
+                        downloading
+                            ? downloads.statusText
+                            : ready
+                                ? 'Ready to install'
+                                : failed
+                                    ? 'Download interrupted'
+                                    : 'Update available',
                         style: tt.headlineLarge?.copyWith(
-                            color: ink, fontWeight: FontWeight.w800, height: 1.08),
+                            color: ink,
+                            fontWeight: FontWeight.w800,
+                            height: 1.08),
                       ),
                       const SizedBox(height: 12),
                       Text(
@@ -430,47 +547,73 @@ class _UpdateSheetState extends State<_UpdateSheet> {
                             : ready
                                 ? 'Confirm the update in Android’s installer.'
                                 : widget.info.notes,
-                        style: tt.bodyLarge?.copyWith(color: muted, height: 1.45),
+                        style:
+                            tt.bodyLarge?.copyWith(color: muted, height: 1.45),
                       ),
                       if (needsPermission) ...[
                         const SizedBox(height: 12),
-                        Text('Allow installs from Pairzee in Android Settings, then return to finish installing.',
+                        Text(
+                            'Allow installs from Pairzee in Android Settings, then return to finish installing.',
                             style: tt.bodyMedium?.copyWith(color: ink)),
                       ],
                       if (error != null) ...[
                         const SizedBox(height: 12),
-                        Text(error, style: tt.bodyMedium?.copyWith(
-                            color: ink, fontWeight: FontWeight.w700)),
+                        Text(error,
+                            style: tt.bodyMedium?.copyWith(
+                                color: ink, fontWeight: FontWeight.w700)),
                       ],
                       const SizedBox(height: 26),
                       if (downloading) ...[
-                        LinearProgressIndicator(value: progress, minHeight: 5,
+                        LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 5,
                             borderRadius: BorderRadius.circular(8),
-                            color: ink, backgroundColor: rail),
-                        if (progress != null) ...[
+                            color: ink,
+                            backgroundColor: rail),
+                        if (progressText != null) ...[
                           const SizedBox(height: 8),
-                          Text('${(progress * 100).round()}%',
+                          Text(progressText,
                               style: tt.labelLarge?.copyWith(color: muted)),
                         ],
                       ] else
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
-                              backgroundColor: ink, foregroundColor: paper,
+                              backgroundColor: ink,
+                              foregroundColor: paper,
                               minimumSize: const Size(48, 52)),
                           onPressed: _startUpdate,
-                          icon: Icon(ready ? Icons.install_mobile_outlined : Icons.download_rounded),
+                          icon: Icon(ready
+                              ? Icons.install_mobile_outlined
+                              : Icons.download_rounded),
                           label: Text(needsPermission
                               ? 'Open Android settings'
-                              : ready ? 'Install update' : 'Update now'),
+                              : ready
+                                  ? 'Install update'
+                                  : failed && widget.info.downloadUrl.isNotEmpty
+                                      ? 'Retry download'
+                                      : widget.info.downloadUrl.isEmpty
+                                          ? 'Download in browser'
+                                          : 'Update now'),
+                        ),
+                      if (downloading || current && (failed || ready))
+                        TextButton(
+                          onPressed: () =>
+                              UpdateService._openBrowser(context, widget.info),
+                          child: const Text('Download in browser instead'),
                         ),
                       const SizedBox(height: 8),
                       TextButton(
-                        style: TextButton.styleFrom(foregroundColor: muted,
+                        style: TextButton.styleFrom(
+                            foregroundColor: muted,
                             minimumSize: const Size(48, 48)),
                         onPressed: downloading || ready
                             ? () => Navigator.pop(context)
                             : _dismissForVersion,
-                        child: Text(downloading ? 'Continue in background' : ready ? 'Close' : 'Later'),
+                        child: Text(downloading
+                            ? 'Continue in background'
+                            : ready
+                                ? 'Close'
+                                : 'Later'),
                       ),
                     ],
                   ),

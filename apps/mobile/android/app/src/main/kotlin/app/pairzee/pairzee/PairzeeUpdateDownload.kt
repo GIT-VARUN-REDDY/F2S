@@ -13,10 +13,10 @@ internal class PairzeeUpdateDownload(context: Context) {
     private val manager = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val prefs = app.getSharedPreferences("pairzee_update_download", Context.MODE_PRIVATE)
 
-    fun start(version: String, url: String): Map<String, Any> {
+    fun start(version: String, url: String, expectedBytes: Long?): Map<String, Any> {
         require(validSource(version, url, app.packageName)) { "This is not an official Pairzee update." }
         val current = snapshot()
-        if (current["version"] == version && current["state"] in setOf("running", "ready", "offered")) {
+        if (current["version"] == version && current["state"] in setOf("running", "paused", "ready", "offered")) {
             return current
         }
         val id = prefs.getLong("id", -1)
@@ -31,15 +31,19 @@ internal class PairzeeUpdateDownload(context: Context) {
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("Pairzee update")
             .setDescription("Downloading Pairzee $version")
+            .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setAllowedOverRoaming(false)
             .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, RELATIVE_PATH)
         val next = manager.enqueue(request)
-        if (!prefs.edit().putLong("id", next).putString("version", version).remove("offered").commit()) {
+        val total = expectedBytes?.takeIf { it > 0 } ?: 0L
+        if (!prefs.edit().putLong("id", next).putString("version", version)
+                .putLong("expectedBytes", total).remove("offered").commit()) {
             manager.remove(next)
             error("Could not save the update download.")
         }
-        return mapOf("state" to "running", "version" to version, "id" to next)
+        return mapOf("state" to "running", "version" to version, "id" to next,
+            "received" to 0L, "total" to total, "detail" to "connecting")
     }
 
     fun snapshot(): Map<String, Any> {
@@ -50,17 +54,35 @@ internal class PairzeeUpdateDownload(context: Context) {
         manager.query(DownloadManager.Query().setFilterById(id))?.use { result ->
             if (!result.moveToFirst()) return base + ("state" to "failed")
             val status = result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val reason = result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+            val received = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                .coerceAtLeast(0L)
+            val reported = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            val total = if (reported > 0L) reported else prefs.getLong("expectedBytes", 0L)
+            val progress = base + mapOf("received" to received, "total" to total)
             return when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
-                    if (downloadFile()?.isFile != true) base + ("state" to "failed")
-                    else base + ("state" to if (prefs.getLong("offered", -1) == id) "offered" else "ready")
+                    if (downloadFile()?.isFile != true) progress + mapOf("state" to "failed", "detail" to "missing")
+                    else progress + ("state" to if (prefs.getLong("offered", -1) == id) "offered" else "ready")
                 }
-                DownloadManager.STATUS_FAILED -> base + ("state" to "failed")
-                else -> {
-                    val received = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                    val total = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                    base + mapOf("state" to "running", "received" to received, "total" to total)
-                }
+                DownloadManager.STATUS_FAILED -> progress + mapOf(
+                    "state" to "failed",
+                    "detail" to when (reason) {
+                        DownloadManager.ERROR_INSUFFICIENT_SPACE -> "storage"
+                        DownloadManager.ERROR_CANNOT_RESUME -> "resume"
+                        else -> "transfer"
+                    },
+                )
+                DownloadManager.STATUS_PAUSED -> progress + mapOf(
+                    "state" to "paused",
+                    "detail" to when (reason) {
+                        DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "network"
+                        DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "wifi"
+                        else -> "retrying"
+                    },
+                )
+                else -> progress + mapOf("state" to "running",
+                    "detail" to if (status == DownloadManager.STATUS_PENDING) "connecting" else "downloading")
             }
         }
         return base + ("state" to "failed")

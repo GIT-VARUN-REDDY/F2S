@@ -152,6 +152,7 @@ void main() {
       expect(result.status, UpdateCheckStatus.updateAvailable);
       expect(result.update?.version, '1.0.15');
       expect(result.update?.downloadUrl, endsWith('/v1.0.15-fresh-install/pairzee-1.0.15-fresh-install.apk'));
+      expect(result.update?.expectedBytes, 1024);
     });
 
     test('never offers the installed or older fresh-install version', () async {
