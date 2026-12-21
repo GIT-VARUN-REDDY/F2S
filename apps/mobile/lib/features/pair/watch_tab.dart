@@ -256,6 +256,7 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   Timer? _miniReturn;
   bool _miniReturning = false;
   bool? _miniParkedLeft;
+  bool _miniResumeOnReturn = false;
   bool _miniDragWasLive = false;
   Route<void>? _nativeYouTubeFullscreen;
   bool get _nativeYouTubeVisible => _nativeYouTubeFullscreen?.isCurrent == true;
@@ -881,7 +882,8 @@ class _WatchTabState extends State<WatchTab> with WidgetsBindingObserver {
   }
 
   bool get _localPlaybackAllowed => _foreground && _viewportVisible &&
-      !_dismissed && !_awaitingSnapshot && !widget.obscured && !widget.nativePip;
+      !_dismissed && !_awaitingSnapshot && !widget.obscured && !widget.nativePip &&
+      _miniParkedLeft == null && !_miniReturning;
 
   bool get _shouldPlayLocally =>
       _localPlaybackAllowed && _connected && _playingHere;
@@ -1424,6 +1426,13 @@ function syncPlayer(playing,position,allowNativePlay=false) {
           _miniOffset?.dy ?? 0,
         );
         _miniParkedLeft = null;
+        // Restore only the local play intent. Never send play or pause to
+        // the other person; if the room has since paused, respect that too.
+        if (_miniLiveRequested && !_miniResumeOnReturn && _playingHere) {
+          _locallyPausedVideo = _video;
+          _localPausePosition = _now;
+        }
+        _miniResumeOnReturn = false;
       }
       _miniReturning = returning;
       _miniControlsVisible = !returning;
@@ -1656,10 +1665,8 @@ function syncPlayer(playing,position,allowNativePlay=false) {
       required bool liveDock,
     }) {
       const parkedFraction = .8;
-      final mayTuck = !(_miniLiveRequested && _playingHere &&
-          (liveDock || _miniDragWasLive));
-      final minX = bounds.left - (mayTuck ? tile.width * parkedFraction : 0);
-      final maxX = bounds.right + (mayTuck ? tile.width * parkedFraction : 0);
+      final minX = bounds.left - tile.width * parkedFraction;
+      final maxX = bounds.right + tile.width * parkedFraction;
       const edgeThreshold = 24.0;
       void startDrag(Offset globalPoint) {
         if (_miniDragging || _miniReturning) return;
@@ -1674,7 +1681,6 @@ function syncPlayer(playing,position,allowNativePlay=false) {
           _miniDragWasLive = liveDock;
           _miniControlsVisible = false;
           _miniDropReady = false;
-          _miniParkedLeft = null;
           _miniOffset = position;
         });
       }
@@ -1701,7 +1707,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
 
       void finishDrag(Offset? globalPoint, [Offset velocity = Offset.zero]) {
         if (!_miniDragging) return;
-        final dismiss = globalPoint != null &&
+        final dismiss = _miniParkedLeft == null && globalPoint != null &&
             (_miniDropReady || (toOverlay(globalPoint) - dropCenter).distance <= 65);
         // The pointer must actually move past the edge to park, not just flick
         // when near it. Inertial motion applies only inside the viewport.
@@ -1709,8 +1715,16 @@ function syncPlayer(playing,position,allowNativePlay=false) {
         final attemptedX = _miniDragWantedX ?? current.dx;
         final pulledLeft = globalPoint != null && attemptedX < bounds.left - edgeThreshold;
         final pulledRight = globalPoint != null && attemptedX > bounds.right + edgeThreshold;
-        final parkLeft = mayTuck && pulledLeft;
-        final parkRight = mayTuck && pulledRight;
+        final parkedSide = _miniParkedLeft;
+        final inward = parkedSide == true
+            ? attemptedX - (_miniDragOrigin?.dx ?? attemptedX)
+            : (_miniDragOrigin?.dx ?? attemptedX) - attemptedX;
+        final restore = !dismiss && parkedSide != null &&
+            globalPoint != null && inward > edgeThreshold;
+        final parkLeft = parkedSide == null && pulledLeft;
+        final parkRight = parkedSide == null && pulledRight;
+        final resumeAfterTuck = liveDock || _miniDragWasLive
+            ? _playingHere : false;
         setState(() {
           _miniDragging = _miniDropReady = _miniDragWasLive = false;
           _miniDragOrigin = _miniDragAnchor = null;
@@ -1724,17 +1738,14 @@ function syncPlayer(playing,position,allowNativePlay=false) {
             _miniParkedLeft = null;
             _playedBeforePreview = false;
           } else if (parkLeft || parkRight) {
-            // A partially hidden tile is only a thumbnail, never an IFrame.
+            // Gate local playback immediately, then replace the live view
+            // with a thumbnail before the tuck animation hides the picture.
             _miniParkedLeft = parkLeft;
+            _miniResumeOnReturn = resumeAfterTuck;
             _miniControlsVisible = false;
             _miniOffset = current;
-          } else if (!mayTuck && (pulledLeft || pulledRight)) {
-            // A playing video stays entirely in view. Pulling it toward a
-            // wall settles it at the nearest fully visible corner.
-            _miniOffset = Offset(
-              pulledLeft ? bounds.left : bounds.right,
-              current.dy < bounds.center.dy ? bounds.top : bounds.bottom,
-            );
+          } else if (parkedSide != null) {
+            _miniOffset = Offset(position.dx, current.dy);
           } else {
             final motion = MediaQuery.disableAnimationsOf(context)
                 ? Offset.zero
@@ -1750,6 +1761,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
           }
         });
         if (dismiss || parkLeft || parkRight) _syncPlayer();
+        if (restore) _revealMiniControls();
       }
 
       final nativeVideo = liveDock || _miniDragWasLive;
@@ -1879,12 +1891,10 @@ function syncPlayer(playing,position,allowNativePlay=false) {
             // Match the artwork and live view: no size jump when playback changes.
             // Keep the thumbnail on windows too small for the live iframe.
             final fitsLive = screen.maxWidth >= liveW && room >= liveH;
-            final crossedEdge = _miniDragging && _miniOffset != null &&
-                (_miniOffset!.dx < 0 || _miniOffset!.dx + liveW > screen.maxWidth);
             final canPlayMini = !widget.obscured && fitsLive &&
                 _miniParkedLeft == null && !_miniReturning;
             final liveMini = mini && _miniLiveRequested && canPlayMini &&
-                (!_miniDragging || _miniDragWasLive && !crossedEdge);
+                (!_miniDragging || _miniDragWasLive);
             final miniWidth = fitsLive ? liveW : previewW;
             final miniHeight = fitsLive ? liveH : previewH;
             final globalMini = mini && screen.maxWidth >= miniWidth &&
@@ -1921,9 +1931,9 @@ function syncPlayer(playing,position,allowNativePlay=false) {
             final maxY = (viewBottom - h - bar).clamp(safe, double.infinity).toDouble();
             final saved = _miniOffset ?? Offset(maxX, actionSurface ? safe : maxY);
             final slip = _miniDragging ? w * .8 : 0.0;
-            final x = _miniParkedLeft == true
+            final x = !_miniDragging && _miniParkedLeft == true
                 ? -w * .8
-                : _miniParkedLeft == false
+                : !_miniDragging && _miniParkedLeft == false
                     ? screen.maxWidth - w * .2
                     : saved.dx.clamp(minX - slip, maxX + slip).toDouble();
             final position = Offset(x, saved.dy.clamp(safe, maxY).toDouble());
@@ -2058,7 +2068,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                         _web != null && _playerError == null),
                   ),
                 ),
-              if (visible && mini && _miniDragging)
+              if (visible && mini && _miniDragging && _miniParkedLeft == null)
                 Positioned(
                   key: const ValueKey('watch-dismiss-placement'),
                   left: dropCenter.dx - 28, top: dropCenter.dy - 26,

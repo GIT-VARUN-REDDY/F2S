@@ -72,6 +72,7 @@ retain their own display timing.
   64dp (the YouTube seek area) are left to the Android WebView.
 - A thumbnail takes direct drags on the artwork. Its tap controls stay within
   the rounded 16:9 frame and disappear after three idle seconds.
-- Paused or preview-only tiles tuck 80% into either edge and return on tap.
-  Playing videos can move and snap against either edge without stopping, but
-  they remain fully visible. Tucking never leaves a playing iframe hidden.
+- Drag a playing or paused tile past an edge to tuck it 80%. Tucking pauses
+  locally and leaves only a thumbnail; Watch Together does not pause for the
+  other person. Tap or pull it back out to resume if it was playing before and
+  the room still wants play, after the video frame is fully visible again.

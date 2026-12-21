@@ -439,17 +439,37 @@ void main() {
       await capturePreview('in-place-playback');
 
       final liveSize = tester.getSize(liveMini);
-      for (final edge in [15.0, defaultSize.width - 1]) {
+      for (final left in [true, false]) {
         final drag = await tester.startGesture(tester.getCenter(liveMini));
-        await drag.moveTo(Offset(edge, tester.getCenter(liveMini).dy));
+        await drag.moveTo(Offset(left ? 15 : defaultSize.width - 1,
+            tester.getCenter(liveMini).dy));
         await tester.pump();
-        expect(tester.state(player), same(originalLive));
-        await drag.up();
-        await tester.pumpAndSettle();
         expect(liveMini, findsOneWidget);
-        expect(tester.state(player), same(originalLive));
         expect(tester.getTopLeft(liveMini).dx, greaterThanOrEqualTo(0));
         expect(tester.getTopRight(liveMini).dx, lessThanOrEqualTo(defaultSize.width));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(liveMini, findsNothing, reason: 'Only a thumbnail is shown when tucked');
+        expect(player, findsNothing);
+        expect(tester.getTopLeft(preview).dx,
+            closeTo(left ? -liveSize.width * .8 : defaultSize.width - liveSize.width * .2, 1));
+        expect(socket.commands.keys, isNot(contains('watch:pause')));
+
+        final visibleSlice = Offset(left ? 22 : defaultSize.width - 22,
+            tester.getCenter(preview).dy);
+        if (left) {
+          await tester.tapAt(visibleSlice);
+        } else {
+          await tester.dragFrom(visibleSlice, const Offset(-100, 0));
+        }
+        await tester.pump();
+        expect(liveMini, findsNothing, reason: 'No playback before the frame returns');
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        expect(liveMini, findsOneWidget);
+        expect(tester.getTopLeft(liveMini).dx, greaterThanOrEqualTo(0));
+        expect(tester.getTopRight(liveMini).dx, lessThanOrEqualTo(defaultSize.width));
+        expect(socket.commands.keys, isNot(contains('watch:play')));
       }
 
       app.syncVideo(playing: false, stamp: 2400);
