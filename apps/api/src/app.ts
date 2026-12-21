@@ -23,6 +23,7 @@ import { profileRouter } from './routes/profile';
 import { pushRouter } from './routes/push';
 import { safetyRouter } from './routes/safety';
 import { uploadsRouter } from './routes/uploads';
+import { yourTurnRouter } from './routes/your-turn';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -90,6 +91,7 @@ export function createApp() {
   app.use('/api/calls', callsRouter);
   app.use('/api/browser', browserRouter);
   app.use('/api/admin', adminRouter);
+  if (env.PAIRZEE_OUR_WORLD_PREVIEW) app.use('/api/your-turn', yourTurnRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
