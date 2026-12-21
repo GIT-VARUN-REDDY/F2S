@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -105,6 +106,18 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final defaultSize = tester.view.physicalSize;
+      final orientations = <List<Object?>>[];
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          orientations.add(List<Object?>.from(call.arguments as List));
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
       final socket = _WatchSocket();
       final app = _TestApp()
         ..socket = socket
@@ -291,9 +304,25 @@ void main() {
       await tester.tap(find.byTooltip('Full screen'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      expect(orientations.last, ['DeviceOrientation.landscapeLeft']);
+      tester.view.physicalSize = Size(defaultSize.height, defaultSize.width);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(player).aspectRatio, closeTo(16 / 9, .001));
       expect(tester.state(player), same(original));
+      await capturePreview('watch-landscape');
+      await tester.tap(find.byTooltip('Auto-rotate off'));
+      await tester.pumpAndSettle();
+      expect(orientations.last, isEmpty);
+      expect(find.byTooltip('Auto-rotate on'), findsOneWidget);
+      tester.view.physicalSize = defaultSize;
+      await tester.pumpAndSettle();
+      expect(tester.state(player), same(original));
+      await tester.tap(find.byTooltip('Auto-rotate on'));
+      await tester.pumpAndSettle();
+      expect(orientations.last, ['DeviceOrientation.landscapeLeft']);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(orientations.last, isEmpty);
       expect(find.text('Paste a YouTube link'), findsOneWidget);
       expect(find.byKey(const ValueKey('watch-mini-seek')), findsNothing);
       expect(find.byTooltip('Full screen'), findsOneWidget);
@@ -394,11 +423,14 @@ void main() {
       await tester.tap(find.byTooltip('Expand preview'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Exit full screen'), findsOneWidget);
+      expect(orientations.last, ['DeviceOrientation.landscapeLeft']);
+      expect(find.byTooltip('Auto-rotate off'), findsOneWidget);
       expect(liveMini, findsNothing);
       expect(tester.widget<ClipRRect>(rounded).borderRadius,
           BorderRadius.circular(24));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(orientations.last, isEmpty);
       expect(find.text('Current: Settings'), findsOneWidget);
       expect(preview, findsOneWidget);
       expect(player, findsNothing);
@@ -490,6 +522,6 @@ void main() {
       app.dispose();
       obscured.dispose();
       nativePip.dispose();
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   }
 }

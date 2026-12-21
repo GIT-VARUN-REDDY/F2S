@@ -1,0 +1,35 @@
+name: Pairzee Watch fullscreen preview
+on:
+  push:
+    branches: ['dot/pairzee-watch-fullscreen-preview']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Analyze, test, and capture the preview
+        working-directory: apps/mobile
+        run: |
+          export PAIRZEE_SCREENSHOT_FONT_DIR="$RUNNER_TEMP/flutter/bin/cache/artifacts/material_fonts"
+          export PAIRZEE_WATCH_MINI_SCREENSHOTS="$RUNNER_TEMP/mini-watch"
+          flutter --no-version-check pub get --enforce-lockfile
+          flutter --no-version-check analyze --no-pub lib
+          node --test test/watch_iframe_playback.test.mjs test/watch_iframe_transport_mock.cjs
+          flutter --no-version-check test --no-pub --reporter expanded
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Pairzee-Watch-fullscreen-preview
+          path: ${{ runner.temp }}/mini-watch
+          if-no-files-found: error

@@ -21,3 +21,10 @@ selector still animates, and switching tabs doesn't clear a profile draft.
 Before a public release, verify native YouTube playback, controls, fullscreen
 return, and repositioning on a real Android phone. Flutter widget tests use a
 fake video surface and do not prove that a YouTube video plays on hardware.
+
+### Matching Watch and fullscreen
+
+- Mini, Watch, and fullscreen use the same tap-to-show controls whenever Pairzee displays the artwork preview. A live YouTube iframe still draws its own controls; no Pairzee overlay covers the iframe.
+- Watch's room actions sit above the video. Fullscreen centers the 16:9 frame with the close and rotation actions outside it. Exit returns to Watch if opened there, or to the original screen and mini-player otherwise.
+- Fullscreen requests landscape on entry. Auto-rotate releases the lock and follows the device setting; exit, interruption, and teardown release the orientation request. Android may ignore locks on large screens or in multi-window.
+- Android orientation calls and simulated portrait/landscape sizing, in-app return paths, and the 80% left/right mini-player tuck are covered by widget tests. Embedded player behavior, physical rotation, and touch latency still need a real handset.
