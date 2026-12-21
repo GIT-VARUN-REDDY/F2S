@@ -65,11 +65,11 @@ the video where the available live viewport is too small or temporarily
 tucked while paused. These are in-app controls; YouTube's native controls
 retain their own display timing.
 
-## 1.0.19: single control surface and native-safe drag
+## 1.0.19: only the video, direct dragging
 
-- The live floating player uses only the embedded YouTube controls. A small
-  handle above the video accepts a direct drag without interrupting taps or
-  scrubbing inside the Android WebView. No controls sit below the video.
+- No added controls, strip, or handle around the live video. A pan that
+  starts on the picture moves it; taps and drags starting in the bottom
+  64dp (the YouTube seek area) are left to the Android WebView.
 - A thumbnail takes direct drags on the artwork. Its tap controls stay within
   the rounded 16:9 frame and disappear after three idle seconds.
 - Paused or preview-only tiles tuck 80% into either edge and return on tap.

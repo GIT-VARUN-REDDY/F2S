@@ -15,6 +15,19 @@ import '../../core/youtube_share_intake.dart';
 import '../../theme/pairzee_theme.dart';
 import 'watch_mini_controls.dart';
 
+/// An ancestor of the Android platform view, not an overlay. Native taps
+/// win if this recognizer sees no pan. Leave the YouTube seek area alone.
+class _WatchVideoPan extends PanGestureRecognizer {
+  double? liveHeight;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) {
+    final height = liveHeight;
+    if (height != null && event.localPosition.dy >= height - 64) return false;
+    return super.isPointerAllowed(event);
+  }
+}
+
 /// A transparent overlay above the Navigator, so the same Watch surface can
 /// follow app tabs and sheets without moving or recreating the WebView.
 class PairzeeWatchLayer extends StatefulWidget {
@@ -1641,7 +1654,6 @@ function syncPlayer(playing,position,allowNativePlay=false) {
       required Offset Function(Offset) toOverlay,
       required Widget child,
       required bool liveDock,
-      required bool handle,
     }) {
       const parkedFraction = .8;
       final mayTuck = !(_miniLiveRequested && _playingHere &&
@@ -1740,23 +1752,31 @@ function syncPlayer(playing,position,allowNativePlay=false) {
         if (dismiss || parkLeft || parkRight) _syncPlayer();
       }
 
-      // An Android WebView owns its touch stream. The sibling grip has
-      // a Flutter-only hit target, so panning never steals YouTube controls.
-      return GestureDetector(
-        key: ValueKey(handle ? 'watch-mini-drag-grip' : 'watch-mini-drag-surface'),
+      final nativeVideo = liveDock || _miniDragWasLive;
+      return RawGestureDetector(
+        key: const ValueKey('watch-mini-drag-surface'),
         behavior: HitTestBehavior.opaque,
-        dragStartBehavior: DragStartBehavior.down,
-        onTap: handle ? null : _revealMiniControls,
-        onPanStart: (d) => startDrag(d.globalPosition),
-        onPanUpdate: (d) => updateDrag(d.globalPosition),
-        onPanEnd: (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond),
-        onPanCancel: () => finishDrag(null),
-        child: Semantics(
-          button: !handle,
-          label: handle ? 'Move mini-player'
-              : _miniParkedLeft != null ? 'Bring video back' : 'Show video controls',
-          hint: 'Drag to move. Slide a paused video past a side to tuck it away.',
-          child: child,
+        gestures: <Type, GestureRecognizerFactory>{
+          _WatchVideoPan: GestureRecognizerFactoryWithHandlers<_WatchVideoPan>(
+            _WatchVideoPan.new,
+            (pan) {
+              pan.liveHeight = nativeVideo ? tile.height : null;
+              pan.dragStartBehavior = DragStartBehavior.down;
+              pan.onStart = (d) => startDrag(d.globalPosition);
+              pan.onUpdate = (d) => updateDrag(d.globalPosition);
+              pan.onEnd = (d) => finishDrag(d.globalPosition, d.velocity.pixelsPerSecond);
+              pan.onCancel = () => finishDrag(null);
+            },
+          ),
+        },
+        child: nativeVideo ? child : GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _revealMiniControls,
+          child: Semantics(
+            button: true,
+            label: _miniParkedLeft != null ? 'Bring video back' : 'Show video controls',
+            child: child,
+          ),
         ),
       );
     }
@@ -1858,8 +1878,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
             final liveH = liveW * 9 / 16;
             // Match the artwork and live view: no size jump when playback changes.
             // Keep the thumbnail on windows too small for the live iframe.
-            const gripHeight = 38.0;
-            final fitsLive = screen.maxWidth >= liveW && room >= liveH + gripHeight;
+            final fitsLive = screen.maxWidth >= liveW && room >= liveH;
             final crossedEdge = _miniDragging && _miniOffset != null &&
                 (_miniOffset!.dx < 0 || _miniOffset!.dx + liveW > screen.maxWidth);
             final canPlayMini = !widget.obscured && fitsLive &&
@@ -1908,11 +1927,6 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                     ? screen.maxWidth - w * .2
                     : saved.dx.clamp(minX - slip, maxX + slip).toDouble();
             final position = Offset(x, saved.dy.clamp(safe, maxY).toDouble());
-            final showGrip = liveMini || _miniDragging && _miniDragWasLive;
-            final dockPosition = showGrip
-                ? Offset(position.dx, position.dy.clamp(safe + gripHeight, maxY).toDouble())
-                : position;
-            final surfacePosition = dockPosition - Offset(0, showGrip ? gripHeight : 0);
             final dropCenter = Offset(screen.maxWidth / 2, viewBottom - 26);
             final colors = PairzeeColors.of(context);
             final viewport = _watchPageBounds.currentContext?.findRenderObject();
@@ -1921,15 +1935,14 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                 overlayBox is RenderBox && overlayBox.hasSize
                 ? (overlayBox.globalToLocal(viewport.localToGlobal(Offset.zero)) &
                     viewport.size) : null;
-            Widget wrapMiniDrag(Widget child, {bool handle = false}) => dragSurface(
+            Widget wrapMiniDrag(Widget child) => dragSurface(
               context,
               child: child,
-              bounds: Rect.fromLTRB(minX, showGrip ? safe + gripHeight : safe, maxX, maxY),
-              position: dockPosition,
+              bounds: Rect.fromLTRB(minX, safe, maxX, maxY),
+              position: position,
               dropCenter: dropCenter,
               tile: Size(w, h),
               liveDock: liveMini,
-              handle: handle,
               toOverlay: (point) => overlayBox is RenderBox && overlayBox.hasSize
                   ? overlayBox.globalToLocal(point) : point,
             );
@@ -1952,7 +1965,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                   child: Align(
                     alignment: Alignment.topLeft,
                     child: TweenAnimationBuilder<Offset>(
-                      tween: Tween<Offset>(end: mini ? surfacePosition
+                      tween: Tween<Offset>(end: mini ? position
                           : fullscreen ? fullscreenPosition : Offset.zero),
                       duration: !mini || _miniDragging ||
                           MediaQuery.disableAnimationsOf(context)
@@ -1963,7 +1976,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                         showWhenUnlinked: false,
                         offset: liveMini
                             ? Offset(offset.dx.clamp(minX, maxX).toDouble(),
-                                offset.dy.clamp(safe, maxY - gripHeight).toDouble())
+                                offset.dy.clamp(safe, maxY).toDouble())
                             : offset,
                         child: child,
                       ),
@@ -1975,31 +1988,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                           type: MaterialType.transparency,
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             if (mini) ...[
-                              SizedBox(height: showGrip ? gripHeight : 0,
-                                child: showGrip ? Center(
-                                  child: wrapMiniDrag(
-                                    const SizedBox(
-                                      width: 72,
-                                      height: gripHeight,
-                                      child: Center(
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: Color(0xff252033),
-                                            borderRadius: BorderRadius.all(Radius.circular(10)),
-                                          ),
-                                          child: Padding(
-                                            padding: EdgeInsets.symmetric(horizontal: 12),
-                                            child: Icon(Icons.drag_handle_rounded,
-                                                color: Colors.white, size: 22),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    handle: true,
-                                  ),
-                                ) : null,
-                              ),
-                              ClipRRect(
+                              wrapMiniDrag(ClipRRect(
                                 key: const ValueKey('watch-rounded-player'),
                                 borderRadius: BorderRadius.circular(22),
                                 child: SizedBox(
@@ -2009,7 +1998,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                                   height: h,
                                   child: liveMini
                                       ? _playerFrame(context)
-                                      : wrapMiniDrag(Stack(
+                                      : Stack(
                                           fit: StackFit.expand,
                                           children: [
                                             _previewArtwork(_video),
@@ -2020,9 +2009,9 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                                                 canPlay: canPlayMini,
                                               ),
                                           ],
-                                        )),
+                                        ),
                                 ),
-                              ),
+                              )),
                             ] else ...[
                               ClipRRect(
                                 key: const ValueKey('watch-rounded-player'),
