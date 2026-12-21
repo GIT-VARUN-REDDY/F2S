@@ -25,7 +25,7 @@ class WatchMiniControls extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         // Keep Play as close to the physical center as the compact frame allows,
         // without overlapping the separate bottom control targets.
-        final bottom = (_targetSize * 3 - box.maxHeight)
+        final bottom = (_targetSize * 3 + 2 - box.maxHeight)
             .clamp(0.0, _targetSize)
             .toDouble();
         return Stack(
