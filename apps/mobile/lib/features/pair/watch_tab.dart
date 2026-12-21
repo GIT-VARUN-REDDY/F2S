@@ -1971,7 +1971,9 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                       offstage: !visible || nativeYouTube,
                       child: SizedBox(
                         width: w,
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
                             if (mini) ...[
                               SizedBox(height: showGrip ? gripHeight : 0,
                                 child: showGrip ? Center(
@@ -2047,6 +2049,7 @@ function syncPlayer(playing,position,allowNativePlay=false) {
                               ),
                             ],
                           ]),
+                        ),
                       ),
                     ),
                     ),

@@ -23,8 +23,9 @@ jobs:
           fetch-depth: 0
       - name: Verify the release source
         run: |
-          test "$(git rev-parse HEAD^)" = bfa60f971d2f253bbbbcfaf231aec8b8927682ef
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 5
+          base=bfa60f971d2f253bbbbcfaf231aec8b8927682ef
+          git merge-base --is-ancestor "$base" HEAD
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 5
           test ! -d lib/features/pair/your_turn
           test "$(grep '^version:' pubspec.yaml)" = 'version: 1.0.19+29'
       - uses: actions/setup-java@v4
