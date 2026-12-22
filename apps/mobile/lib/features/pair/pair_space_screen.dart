@@ -785,7 +785,9 @@ class _OurWorldHero extends StatelessWidget {
                     SizedBox(width: 66, height: 38, child: Stack(
                       children: [
                         PositionedDirectional(start: 28, child: AvatarBadge(
-                          name: partnerName, photoUrl: partnerPhoto, size: 38)),
+                          key: const ValueKey('world-partner-avatar'),
+                          name: partnerName, photoUrl: partnerPhoto, size: 38,
+                          isOnline: online, showPresence: online)),
                         PositionedDirectional(start: 0, child: AvatarBadge(
                           name: myName, photoUrl: myPhoto, size: 38)),
                       ],

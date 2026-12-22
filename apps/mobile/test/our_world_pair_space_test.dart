@@ -237,6 +237,22 @@ void main() {
         });
         await tester.pumpAndSettle();
         await capture('pair-space');
+        final partnerAvatar = find.byKey(const ValueKey('world-partner-avatar'));
+        expect(tester.widget<AvatarBadge>(partnerAvatar).showPresence, isFalse);
+        final state = states.last;
+        state.pair = state.pair!.copyWith(
+          partner: state.pair!.partner.copyWith(isOnline: true));
+        state.returnToPairHome();
+        await tester.pumpAndSettle();
+        expect(tester.widget<AvatarBadge>(partnerAvatar).showPresence, isTrue);
+        expect(find.textContaining('Online now'), findsOneWidget);
+        await capture('partner-online');
+        state.pair = state.pair!.copyWith(
+          partner: state.pair!.partner.copyWith(isOnline: false));
+        state.returnToPairHome();
+        await tester.pumpAndSettle();
+        expect(tester.widget<AvatarBadge>(partnerAvatar).showPresence, isFalse);
+        expect(find.textContaining('Offline'), findsOneWidget);
         // Entertainment is a single entry on the home, not a visible grid.
         expect(find.text('Hangout'), findsOneWidget);
         expect(find.text('Games'), findsNothing);
