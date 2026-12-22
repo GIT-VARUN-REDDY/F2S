@@ -7,7 +7,6 @@ import '../../../core/api_client.dart';
 import '../../../core/app_state.dart';
 import '../../../core/your_turn_round.dart';
 import '../../../theme/pairzee_theme.dart';
-import '../pair_surface.dart';
 
 /// Preview entry point. Mount only inside the opt-in Our World feature gate.
 class YourTurnCard extends StatelessWidget {
@@ -308,14 +307,15 @@ class _TurnContentState extends State<_TurnContent>
     final round = _round;
     final title = Theme.of(context).textTheme.titleLarge;
     final body = Theme.of(context).textTheme.bodyMedium;
+    final colors = PairzeeColors.of(context);
     return DecoratedBox(
-      decoration: pairCinematicGlass(PairzeeColors.of(context)),
+      decoration: BoxDecoration(color: colors.glassSolid, borderRadius: BorderRadius.circular(24)),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Your Turn', style: title),
+            Text('Today, together', style: title),
             const SizedBox(height: 6),
             if (_error != null) ...[
               Text(_error!, style: body, semanticsLabel: _error),
@@ -332,24 +332,24 @@ class _TurnContentState extends State<_TurnContent>
               if (round.canReveal) ...[
                 Text('Both halves are ready', style: title),
                 const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final (index, isMine) in [
-                      widget.drawsLeft,
-                      !widget.drawsLeft,
-                    ].indexed) ...[
-                      if (index > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: _preview(
-                          context,
-                          isMine ? 'Your half' : 'Their half',
-                          isMine ? round.ownDrawing! : round.partnerDrawing!,
-                        ),
+                AspectRatio(
+                  aspectRatio: 2.9,
+                  child: Semantics(
+                    image: true,
+                    label: 'Your completed shared picture',
+                    child: _DrawingSurface(
+                      key: const ValueKey('your-turn-combined-reveal'),
+                      ink: colors.activePillInk,
+                      strokes: combineYourTurnHalves(
+                        widget.drawsLeft ? round.ownDrawing! : round.partnerDrawing!,
+                        widget.drawsLeft ? round.partnerDrawing! : round.ownDrawing!,
                       ),
-                    ],
-                  ],
+                    ),
+                  ),
                 ),
+                const SizedBox(height: 6),
+                Text('Made by both of you', textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.ink2)),
               ] else if (round.submitted) ...[
                 Text(
                   'Your half is in. Check back after your pair sends theirs.',
@@ -386,13 +386,13 @@ class _TurnContentState extends State<_TurnContent>
               ] else ...[
                 Text(
                   widget.drawsLeft
-                      ? 'Draw the left half. Your pair draws the right half.'
-                      : 'Draw the right half. Your pair draws the left half.',
+                      ? 'Draw the left half.'
+                      : 'Draw the right half.',
                   style: body,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'See the whole picture after you both send your halves.',
+                  'The full picture appears when you both finish.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (round.partnerSubmitted)
@@ -422,8 +422,18 @@ class _TurnContentState extends State<_TurnContent>
   }
 }
 
+/// Each drawing uses coordinates local to its own half. Place the left and
+/// right strokes into a single shared normalized canvas without modifying them.
+List<List<Offset>> combineYourTurnHalves(YourTurnDrawing left, YourTurnDrawing right) => [
+  for (final stroke in left.strokes)
+    [for (final p in stroke) Offset(p.dx * .5, p.dy)],
+  for (final stroke in right.strokes)
+    [for (final p in stroke) Offset(.5 + p.dx * .5, p.dy)],
+];
+
 class _DrawingSurface extends StatelessWidget {
   const _DrawingSurface({
+    super.key,
     required this.ink,
     required this.strokes,
     this.onDown,
@@ -443,7 +453,7 @@ class _DrawingSurface extends StatelessWidget {
     final canvas = ClipRRect(
       borderRadius: BorderRadius.circular(13),
       child: ColoredBox(
-        color: colors.glassSolid,
+        color: colors.glass2,
         child: CustomPaint(
           painter: _DrawingPainter(ink, strokes),
           size: Size.infinite,

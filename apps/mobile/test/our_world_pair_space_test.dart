@@ -193,8 +193,8 @@ void main() {
           Offset point(double x, double y) =>
               rect.topLeft +
               Offset(rect.width * (rightHalf ? 1 - x : x), rect.height * y);
-          final gesture = await tester.startGesture(point(.96, .76));
-          for (final (x, y) in [(.32, .76), (.32, .46), (.96, .24)]) {
+          final gesture = await tester.startGesture(point(.985, .76));
+          for (final (x, y) in [(.32, .76), (.32, .46), (.985, .24)]) {
             await gesture.moveTo(point(x, y));
           }
           await gesture.up();
@@ -206,33 +206,34 @@ void main() {
         }
 
         await mount('ari', enabled: false);
-        expect(find.text('Your Turn'), findsNothing);
+        expect(find.text('Today, together'), findsNothing);
         expect(find.text('Vibe Together'), findsNothing);
 
         await mount('ari');
         expect(find.text('Our World'), findsOneWidget);
         expect(find.text(_prompt), findsOneWidget);
         expect(tester.getTopLeft(find.text('Our World')).dy,
-            lessThan(tester.getTopLeft(find.text('Your Turn')).dy));
-        expect(tester.getTopLeft(find.text('Your Turn')).dy,
+            lessThan(tester.getTopLeft(find.text('Today, together')).dy));
+        expect(tester.getTopLeft(find.text('Today, together')).dy,
             lessThan(tester.getTopLeft(find.text('Vibe Together')).dy));
         expect(
-          find.text('Draw the left half. Your pair draws the right half.'),
+          find.text('Draw the left half.'),
           findsOneWidget,
         );
         expect(
-          find.text('See the whole picture after you both send your halves.'),
+          find.text('The full picture appears when you both finish.'),
           findsOneWidget,
         );
-        final vibeButton = find.ancestor(
-        of: find.text('Vibe Together'),
-        matching: find.byType(FilledButton),
-      );
-      expect(vibeButton, findsOneWidget);
-      expect(find.descendant(of: vibeButton, matching: find.byType(Icon)),
-          findsNothing);
+        expect(find.text('Vibe Together'), findsOneWidget);
+        expect(find.text('Your shared stats'), findsNothing);
+        expect(tester.getSize(find.ancestor(of: find.text('Hangout'),
+          matching: find.byType(Material)).first).width,
+          closeTo(tester.getSize(find.ancestor(of: find.text('Vibe Together'),
+          matching: find.byType(Material)).first).width, .01));
         await settleCinematicArt(tester, {
           'assets/art/our-world-home.webp',
+          'assets/art/pair-cinematic-scene.webp',
+          'assets/art/pair-space.webp',
         });
         await tester.pumpAndSettle();
         await capture('pair-space');
@@ -248,7 +249,7 @@ void main() {
         expect(states.last.pairHangoutOpen, isTrue);
         expect(states.last.pairSubTab, 0);
         expect(find.text('Our World'), findsNothing);
-        expect(find.text('Your Turn'), findsNothing);
+        expect(find.text('Today, together'), findsNothing);
         expect(find.text('Games'), findsOneWidget);
         expect(find.text('Draw'), findsOneWidget);
         expect(find.text('Watch'), findsOneWidget);
@@ -281,7 +282,7 @@ void main() {
 
         await mount('nila');
         expect(
-          find.text('Draw the right half. Your pair draws the left half.'),
+          find.text('Draw the right half.'),
           findsOneWidget,
         );
         expect(find.text('Their half'), findsNothing);
@@ -289,13 +290,11 @@ void main() {
         expect(fixture.drawings.keys, containsAll(['ari', 'nila']));
         expect(fixture.round('nila').canReveal, isTrue);
         expect(find.text('Both halves are ready'), findsOneWidget);
-        expect(find.text('Their half'), findsOneWidget);
-        expect(
-          tester.getCenter(find.text('Their half')).dx,
-          lessThan(tester.getCenter(find.text('Your half')).dx),
-        );
+        expect(find.byKey(const ValueKey('your-turn-combined-reveal')), findsOneWidget);
+        expect(find.text('Their half'), findsNothing);
+        expect(find.text('Your half'), findsNothing);
         await Scrollable.ensureVisible(
-          tester.element(find.text('Your Turn')),
+          tester.element(find.text('Today, together')),
           alignment: .12,
         );
         await tester.pumpAndSettle();

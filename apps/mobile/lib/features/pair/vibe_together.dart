@@ -68,10 +68,12 @@ class VibeTogetherButton extends StatefulWidget {
     this.myMood,
     this.partnerMood,
     required this.onSelected,
+    this.entryBuilder,
   });
 
   final String? myMood, partnerMood;
   final ValueChanged<VibeActivity> onSelected;
+  final Widget Function(VoidCallback onTap)? entryBuilder;
 
   @override
   State<VibeTogetherButton> createState() => _VibeTogetherButtonState();
@@ -99,7 +101,7 @@ class _VibeTogetherButtonState extends State<VibeTogetherButton> {
   }
 
   @override
-  Widget build(BuildContext context) => FilledButton(
+  Widget build(BuildContext context) => widget.entryBuilder?.call(_open) ?? FilledButton(
     onPressed: _open,
     style: FilledButton.styleFrom(minimumSize: const Size(48, 50)),
     child: const Text('Vibe Together', textAlign: TextAlign.center),

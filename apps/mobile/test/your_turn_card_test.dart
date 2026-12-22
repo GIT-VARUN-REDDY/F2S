@@ -31,6 +31,16 @@ YourTurnRound round({
 );
 
 void main() {
+  test('combined canvas maps left and right without altering original points', () {
+    final left = YourTurnDrawing([[const Offset(0, .5), const Offset(1, .5)]]);
+    final right = YourTurnDrawing([[const Offset(0, .5), const Offset(1, .5)]]);
+    final composed = combineYourTurnHalves(left, right);
+    expect(composed[0], [const Offset(0, .5), const Offset(.5, .5)]);
+    expect(composed[1], [const Offset(.5, .5), const Offset(1, .5)]);
+    expect(left.strokes.single.last, const Offset(1, .5));
+    expect(right.strokes.single.first, const Offset(0, .5));
+  });
+
   test('ignores unsolicited partner artwork before both submissions', () {
     final r = YourTurnRound.fromEnvelope({
       'data': {
@@ -125,7 +135,8 @@ void main() {
     await tester.tap(find.text('Check again'));
     await tester.pumpAndSettle();
     expect(find.text('Both halves are ready'), findsOneWidget);
-    expect(find.text('Their half'), findsOneWidget);
+    expect(find.text('Their half'), findsNothing);
+    expect(find.byKey(const ValueKey('your-turn-combined-reveal')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     app.dispose();

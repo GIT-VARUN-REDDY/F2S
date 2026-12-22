@@ -366,6 +366,21 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     // Watch owns its fullscreen/mini-player Back behavior. For the other
     // Hangout activities, Android Back returns to the private home.
     final backToHome = widget.ourWorldEnabled && inHangout && tabIdx != 3;
+    Widget pairOptions(Color iconColor) => PopupMenuButton<String>(
+                      tooltip: 'Pair safety and options',
+                      icon: Icon(Icons.more_horiz_rounded, color: iconColor),
+                      onSelected: (v) async {
+                        if (v == 'report') await _openReportPartner(partner.id, partner.name);
+                        if (v == 'block') await _confirmBlock(partner.id, partner.name);
+                        if (v == 'unpair') await _confirmUnpair();
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(value: 'report', child: Text('Report $partnerFirst')),
+                        PopupMenuItem(value: 'block', child: Text('Block $partnerFirst', style: TextStyle(color: c.danger))),
+                        const PopupMenuDivider(),
+                        const PopupMenuItem(value: 'unpair', child: Text('End pair')),
+                      ],
+                    );
 
     return PopScope(
       canPop: !backToHome,
@@ -379,6 +394,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
           controller: _pairScroll,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
+            if (!widget.ourWorldEnabled) ...[
             DecoratedBox(
               decoration: pairCinematicGlass(c, radius: 24),
               child: Padding(
@@ -426,21 +442,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.ink2)),
                       ],
                     )),
-                    PopupMenuButton<String>(
-                      tooltip: 'Pair safety and options',
-                      icon: Icon(Icons.more_horiz_rounded, color: c.ink2),
-                      onSelected: (v) async {
-                        if (v == 'report') await _openReportPartner(partner.id, partner.name);
-                        if (v == 'block') await _confirmBlock(partner.id, partner.name);
-                        if (v == 'unpair') await _confirmUnpair();
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(value: 'report', child: Text('Report $partnerFirst')),
-                        PopupMenuItem(value: 'block', child: Text('Block $partnerFirst', style: TextStyle(color: c.danger))),
-                        const PopupMenuDivider(),
-                        const PopupMenuItem(value: 'unpair', child: Text('End pair')),
-                      ],
-                    ),
+                    pairOptions(c.ink2),
                   ],
                 ),
               ),
@@ -466,6 +468,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ],
             ]),
             const SizedBox(height: 9),
+            ],
             if (widget.ourWorldEnabled)
               Offstage(
                 offstage: inHangout,
@@ -475,17 +478,64 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     key: ValueKey(('our-world', me.id, pair.id)),
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _OurWorldHero(daysTogether: daysTogether.toInt()),
+                      _OurWorldHero(
+                        daysTogether: daysTogether.toInt(),
+                        myName: me.name,
+                        partnerName: partner.name,
+                        myPhoto: me.photos.firstOrNull?.thumb,
+                        partnerPhoto: partner.photos.firstOrNull?.thumb,
+                        online: partner.isOnline,
+                        options: pairOptions(Colors.white),
+                      ),
                       const SizedBox(height: 12),
-                      _HangoutEntry(onTap: () => _openActivity(0)),
-                      const SizedBox(height: 12),
+                      Row(children: [
+                        for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
+                          if (index > 0) const SizedBox(width: 8),
+                          Expanded(child: PairCanvasAction(
+                            compact: true,
+                            icon: switch (pill) {
+                              PairPill.voice => Icons.call_outlined,
+                              PairPill.video => Icons.videocam_outlined,
+                              _ => Icons.chat_bubble_outline_rounded,
+                            },
+                            label: pill.label,
+                            unread: pill == PairPill.chat && widget.appState.unreadChat > 0,
+                            onTap: switch (pill) {
+                              PairPill.voice => () => widget.onStartCall('audio'),
+                              PairPill.video => () => widget.onStartCall('video'),
+                              _ => _openChat,
+                            },
+                          )),
+                        ],
+                      ]),
+                      const SizedBox(height: 14),
                       widget.yourTurnBuilder?.call(context, widget.appState) ??
                           YourTurnCard(appState: widget.appState),
-                      const SizedBox(height: 10),
-                      VibeTogetherButton(
-                        myMood: me.mood,
-                        partnerMood: partner.mood,
-                        onSelected: (activity) => unawaited(_openVibe(activity)),
+                      const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: _WorldEntrance(
+                              title: 'Hangout',
+                              subtitle: 'Games · Draw · Watch',
+                              asset: 'assets/art/pair-cinematic-scene.webp',
+                              onTap: () => _openActivity(0),
+                            )),
+                            const SizedBox(width: 10),
+                            Expanded(child: VibeTogetherButton(
+                              myMood: me.mood,
+                              partnerMood: partner.mood,
+                              onSelected: (activity) => unawaited(_openVibe(activity)),
+                              entryBuilder: (onTap) => _WorldEntrance(
+                                title: 'Vibe Together',
+                                subtitle: 'Find something to do',
+                                asset: 'assets/art/pair-space.webp',
+                                onTap: onTap,
+                              ),
+                            )),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -578,6 +628,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 'emoji:send', {'emoji': emoji},
               ),
             ),
+            ],
+            if (!widget.ourWorldEnabled || (inHangout && tabIdx == 0)) ...[
             const SizedBox(height: 14),
             Semantics(
               header: true,
@@ -685,75 +737,77 @@ class _CinematicAvatar extends StatelessWidget {
 /// real pair creation date. The scene is atmospheric, not a claim that rooms
 /// or collectibles are already implemented.
 class _OurWorldHero extends StatelessWidget {
-  const _OurWorldHero({required this.daysTogether});
+  const _OurWorldHero({
+    required this.daysTogether, required this.myName, required this.partnerName,
+    required this.online, required this.options, this.myPhoto, this.partnerPhoto,
+  });
   final int daysTogether;
+  final String myName, partnerName;
+  final String? myPhoto, partnerPhoto;
+  final bool online;
+  final Widget options;
 
   @override
   Widget build(BuildContext context) {
-    final c = PairzeeColors.of(context);
     final text = Theme.of(context).textTheme;
     return ClipRRect(
       borderRadius: BorderRadius.circular(26),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: ExcludeSemantics(
-              child: Image.asset(
-                'assets/art/our-world-home.webp',
-                fit: BoxFit.cover,
-                alignment: Alignment.centerRight,
-                errorBuilder: (_, __, ___) => ColoredBox(
-                  color: c.isDark ? const Color(0xff33264f) : const Color(0xff69558f),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xf019142c), Color(0xd9261d40), Color(0x10261d40)],
-                  stops: [0, .48, 1],
-                ),
-              ),
-            ),
-          ),
+          Positioned.fill(child: Image.asset(
+            'assets/art/our-world-home.webp',
+            fit: BoxFit.cover,
+            alignment: Alignment.centerRight,
+            excludeFromSemantics: true,
+            errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xff33264f)),
+          )),
+          const Positioned.fill(child: DecoratedBox(
+            decoration: BoxDecoration(gradient: LinearGradient(
+              begin: Alignment.topCenter, end: Alignment.bottomCenter,
+              colors: [Color(0x9919142c), Color(0x18261d40), Color(0xe819142c)],
+              stops: [0, .30, 1],
+            )),
+          )),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 17, 14, 18),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 112),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'DAY $daysTogether TOGETHER',
-                    style: text.labelSmall?.copyWith(
-                      color: const Color(0xffe6dcff),
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Semantics(
-                    header: true,
-                    child: Text('Our World',
-                        style: text.headlineMedium?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          height: 1.03,
-                        )),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    'A little space for\njust the two of you.',
-                    style: text.bodyMedium?.copyWith(
-                      color: const Color(0xfff5efff),
-                      height: 1.3,
-                    ),
-                  ),
-                ],
-              ),
+            padding: const EdgeInsets.fromLTRB(15, 5, 7, 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(child: Text('Our World',
+                    style: text.labelLarge?.copyWith(color: Colors.white,
+                      letterSpacing: 2, fontWeight: FontWeight.w700))),
+                  options,
+                ]),
+                const SizedBox(height: 48),
+                Row(
+                  children: [
+                    SizedBox(width: 66, height: 38, child: Stack(
+                      children: [
+                        PositionedDirectional(start: 28, child: AvatarBadge(
+                          name: partnerName, photoUrl: partnerPhoto, size: 38)),
+                        PositionedDirectional(start: 0, child: AvatarBadge(
+                          name: myName, photoUrl: myPhoto, size: 38)),
+                      ],
+                    )),
+                    const SizedBox(width: 8),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${myName.split(' ').first} & ${partnerName.split(' ').first}',
+                          key: const ValueKey('pair-cinematic-title'),
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: text.headlineSmall?.copyWith(color: Colors.white,
+                            fontWeight: FontWeight.w800, height: 1.08)),
+                        const SizedBox(height: 3),
+                        Text('${online ? 'Online now' : 'Offline'} · Day $daysTogether together',
+                          style: text.bodySmall?.copyWith(color: const Color(0xffe6dfff), height: 1.25)),
+                      ],
+                    )),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -762,66 +816,47 @@ class _OurWorldHero extends StatelessWidget {
   }
 }
 
-/// One clear doorway to the entertainment area, instead of exposing its
-/// entire grid and tabs on the home screen.
-class _HangoutEntry extends StatelessWidget {
-  const _HangoutEntry({required this.onTap});
-
+/// Shared visual treatment for the two distinct entrances.
+class _WorldEntrance extends StatelessWidget {
+  const _WorldEntrance({
+    required this.title, required this.subtitle, required this.asset, required this.onTap,
+  });
+  final String title, subtitle, asset;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final text = Theme.of(context).textTheme;
-    return Semantics(
-      button: true,
-      label: 'Hangout: Watch, Games and Draw',
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(23),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(23),
-          onTap: onTap,
-          child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(23),
-              gradient: c.brandGrad,
+    return Material(
+      color: c.glassSolid,
+      borderRadius: BorderRadius.circular(21),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 1.9,
+              child: Image.asset(asset, fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                errorBuilder: (_, __, ___) => DecoratedBox(
+                  decoration: BoxDecoration(gradient: c.brandGrad))),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            child: Row(
-              children: [
-                Container(
-                  width: 43,
-                  height: 43,
-                  decoration: BoxDecoration(
-                    color: c.isDark ? Colors.black.withValues(alpha: .10)
-                        : Colors.white.withValues(alpha: .40),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Icon(Icons.sports_esports_rounded,
-                    color: c.onAccent, size: 23),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Hangout', style: text.titleLarge?.copyWith(
-                        color: c.onAccent,
-                        fontWeight: FontWeight.w800,
-                      )),
-                      const SizedBox(height: 3),
-                      Text('Watch · Games · Draw', style: text.bodySmall?.copyWith(
-                        color: c.onAccent.withValues(alpha: .87),
-                      )),
-                    ],
-                  ),
-                ),
-                Icon(Icons.arrow_forward_rounded,
-                  color: c.onAccent, size: 21),
-              ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.titleMedium?.copyWith(
+                    color: c.ink, fontWeight: FontWeight.w800, height: 1.1)),
+                  const SizedBox(height: 4),
+                  Text(subtitle, style: text.bodySmall?.copyWith(color: c.ink2, height: 1.2)),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -887,14 +922,14 @@ class PairCanvasAction extends StatelessWidget {
   const PairCanvasAction({
     super.key,
     required this.icon, required this.label, required this.onTap,
-    this.primary = false, this.unread = false,
+    this.primary = false, this.unread = false, this.compact = false,
     this.tint = const PairPillTint(),
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool primary, unread;
+  final bool primary, unread, compact;
   final PairPillTint tint;
 
   @override
@@ -911,16 +946,16 @@ class PairCanvasAction extends StatelessWidget {
       color: Colors.transparent,
       child: Ink(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          color: edited ? fill : null,
-          gradient: !edited ? glass.gradient : null,
-          border: glass.border,
+          borderRadius: BorderRadius.circular(compact ? 16 : 22),
+          color: compact ? c.glassSolid : edited ? fill : null,
+          gradient: !compact && !edited ? glass.gradient : null,
+          border: compact ? null : glass.border,
         ),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(22),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: BoxConstraints(minHeight: compact ? 44 : 52),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
               child: Column(
@@ -929,7 +964,7 @@ class PairCanvasAction extends StatelessWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Icon(icon, size: 23, color: color),
+                      Icon(icon, size: compact ? 20 : 23, color: color),
                       if (unread) const PositionedDirectional(
                         end: -5, top: -2, child: ChatUnreadDot(),
                       ),
