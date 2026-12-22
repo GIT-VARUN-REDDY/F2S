@@ -113,17 +113,26 @@ class _PairzeeSparkBarState extends State<PairzeeSparkBar>
     });
   }
 
-  void _addParticle() {
+  void _addParticle({Offset? point}) {
     final emoji = _heldEmoji;
     if (emoji == null) return;
     if (_particles.length >= 10) _particles.removeAt(0);
-    _particles.add((id: ++_particleId, point: _finger, emoji: emoji));
+    _particles.add((id: ++_particleId, point: point ?? _finger, emoji: emoji));
     _trailOverlay?.markNeedsBuild();
   }
 
   void _moveHold(String emoji, LongPressMoveUpdateDetails details) {
     if (_heldEmoji != emoji) return;
-    _finger = _inOverlay(details.globalPosition);
+    final next = _inOverlay(details.globalPosition);
+    final distance = (next - _finger).distance;
+    // A fast swipe should leave a continuous visual trail without extra sends.
+    if (distance > 16 && !MediaQuery.disableAnimationsOf(context)) {
+      final steps = (distance / 24).ceil().clamp(1, 6);
+      for (var i = 1; i <= steps; i++) {
+        _addParticle(point: Offset.lerp(_finger, next, i / steps)!);
+      }
+    }
+    _finger = next;
     _trailOverlay?.markNeedsBuild();
   }
 
@@ -154,7 +163,7 @@ class _PairzeeSparkBarState extends State<PairzeeSparkBar>
                       ),
                     ),
                     child: Center(child: Text(particle.emoji,
-                      style: pairzeeEmojiStyle.copyWith(fontSize: 26))),
+                      style: pairzeeEmojiStyle.copyWith(inherit: false, color: Colors.white, decoration: TextDecoration.none, fontSize: 26))),
                   ),
                 ),
             if (_heldEmoji != null)
@@ -164,7 +173,7 @@ class _PairzeeSparkBarState extends State<PairzeeSparkBar>
                   key: const ValueKey('spark-follow-finger'),
                   width: 48, height: 48,
                   child: Center(child: Text(_heldEmoji!,
-                    style: pairzeeEmojiStyle.copyWith(fontSize: 32))),
+                    style: pairzeeEmojiStyle.copyWith(inherit: false, color: Colors.white, decoration: TextDecoration.none, fontSize: 32))),
                 ),
               ),
           ]),

@@ -87,6 +87,14 @@ void main() {
     await gesture.moveBy(const Offset(92, -76));
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.getCenter(follower) - first, const Offset(92, -76));
+    final followerText = tester.widget<Text>(find.descendant(
+      of: follower, matching: find.byType(Text)));
+    expect(followerText.style?.inherit, isFalse);
+    expect(followerText.style?.decoration, TextDecoration.none);
+    expect(find.byWidgetPredicate((w) =>
+      w.key is ValueKey<String> &&
+      (w.key as ValueKey<String>).value.startsWith('spark-particle-')).evaluate().length,
+        greaterThan(2));
     await tester.pump(const Duration(milliseconds: 900));
     expect(sent.length, inInclusiveRange(3, 5));
     expect(sent.every((e) => e == '❤️'), isTrue);
