@@ -52,7 +52,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   final ScrollController _pairScroll = ScrollController();
 
   void _returnToWorld() {
-    widget.appState.setPairSubTab(0);
+    widget.appState.returnToPairHome();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_pairScroll.hasClients) return;
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -361,8 +361,18 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         ? (pair.stats.streakHolder == me.id ? ' · 🔥 ${pair.stats.streakCount} streak' : ' · 🔥 $partnerFirst ${pair.stats.streakCount}')
         : '';
     final tabIdx = widget.appState.pairSubTab;
+    final inHangout = !widget.ourWorldEnabled ||
+        widget.appState.pairHangoutOpen || tabIdx != 0;
+    // Watch owns its fullscreen/mini-player Back behavior. For the other
+    // Hangout activities, Android Back returns to the private home.
+    final backToHome = widget.ourWorldEnabled && inHangout && tabIdx != 3;
 
-    return Stack(
+    return PopScope(
+      canPop: !backToHome,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && backToHome) _returnToWorld();
+      },
+      child: Stack(
       children: [
         const Positioned.fill(child: PairSpaceGlassBackdrop()),
         ListView(
@@ -458,7 +468,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             const SizedBox(height: 9),
             if (widget.ourWorldEnabled)
               Offstage(
-                offstage: tabIdx != 0,
+                offstage: inHangout,
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Column(
@@ -466,6 +476,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _OurWorldHero(daysTogether: daysTogether.toInt()),
+                      const SizedBox(height: 12),
+                      _HangoutEntry(onTap: () => _openActivity(0)),
                       const SizedBox(height: 12),
                       widget.yourTurnBuilder?.call(context, widget.appState) ??
                           YourTurnCard(appState: widget.appState),
@@ -479,25 +491,28 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                   ),
                 ),
               ),
-            if (widget.ourWorldEnabled && tabIdx != 0)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: _returnToWorld,
-                  icon: const Icon(Icons.home_outlined),
-                  label: const Text('Back to Our World'),
-                ),
+            if (widget.ourWorldEnabled && inHangout) ...[
+              SizedBox(key: _gamesAnchor),
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: _returnToWorld,
+                    tooltip: 'Back to Our World',
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('Hangout',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                    ),
+                  ),
+                ],
               ),
-            if (widget.ourWorldEnabled && tabIdx == 0)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(3, 3, 3, 10),
-                child: Semantics(
-                  header: true,
-                  child: Text('Do something together',
-                      style: Theme.of(context).textTheme.titleLarge),
-                ),
-              ),
-            SizedBox(key: _gamesAnchor),
+              const SizedBox(height: 6),
+            ],
+            if (inHangout) ...[
+              if (!widget.ourWorldEnabled) SizedBox(key: _gamesAnchor),
             _CinematicPairArt(tab: tabIdx),
             const SizedBox(height: 9),
             PairActivityTabs(
@@ -538,6 +553,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                             : WatchTab(appState: widget.appState),
               ),
             ),
+            ],
+            if (!widget.ourWorldEnabled || !inHangout) ...[
             const SizedBox(height: 14),
             SameBrainCard(
               key: ValueKey((me.id, pair.id)),
@@ -613,6 +630,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     ),
                   ),
             const SizedBox(height: 12),
+            ],
           ],
         ),
 
@@ -635,6 +653,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         ),
 
       ],
+      ),
     );
   }
 }
@@ -738,6 +757,72 @@ class _OurWorldHero extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One clear doorway to the entertainment area, instead of exposing its
+/// entire grid and tabs on the home screen.
+class _HangoutEntry extends StatelessWidget {
+  const _HangoutEntry({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      label: 'Hangout: Watch, Games and Draw',
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(23),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(23),
+          onTap: onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(23),
+              gradient: c.brandGrad,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 43,
+                  height: 43,
+                  decoration: BoxDecoration(
+                    color: c.isDark ? Colors.black.withValues(alpha: .10)
+                        : Colors.white.withValues(alpha: .40),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Icon(Icons.sports_esports_rounded,
+                    color: c.onAccent, size: 23),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Hangout', style: text.titleLarge?.copyWith(
+                        color: c.onAccent,
+                        fontWeight: FontWeight.w800,
+                      )),
+                      const SizedBox(height: 3),
+                      Text('Watch · Games · Draw', style: text.bodySmall?.copyWith(
+                        color: c.onAccent.withValues(alpha: .87),
+                      )),
+                    ],
+                  ),
+                ),
+                Icon(Icons.arrow_forward_rounded,
+                  color: c.onAccent, size: 21),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -20,6 +20,18 @@ const _pairId = 'pair-preview';
 const _day = '2026-12-20';
 const _prompt = 'Draw a house.';
 
+class _PreviewSocket extends CaptureRoomSocket {
+  @override
+  void emitWithAck(String event, dynamic data,
+      {Function? ack, bool binary = false}) {
+    if (event == 'board:sync') {
+      ack?.call({'ok': true, 'data': <Map<String, dynamic>>[]});
+      return;
+    }
+    super.emitWithAck(event, data, ack: ack, binary: binary);
+  }
+}
+
 class _TwoPeople {
   final drawings = <String, YourTurnDrawing>{};
 
@@ -81,7 +93,7 @@ void main() {
         Future<void> mount(String id, {bool enabled = true}) async {
           final peer = _TwoPeople.partner(id);
           final state = AppState()
-            ..socket = CaptureRoomSocket()
+            ..socket = _PreviewSocket()
             ..socketConnected = true
             ..user = UserMe.fromJson({
               'id': id,
@@ -224,6 +236,44 @@ void main() {
         });
         await tester.pumpAndSettle();
         await capture('pair-space');
+        // Entertainment is a single entry on the home, not a visible grid.
+        expect(find.text('Hangout'), findsOneWidget);
+        expect(find.text('Games'), findsNothing);
+        expect(find.text('Draw'), findsNothing);
+        expect(find.text('Watch'), findsNothing);
+        expect(find.text('Play Together'), findsNothing);
+        await tester.ensureVisible(find.text('Hangout'));
+        await tester.tap(find.text('Hangout'));
+        await tester.pumpAndSettle();
+        expect(states.last.pairHangoutOpen, isTrue);
+        expect(states.last.pairSubTab, 0);
+        expect(find.text('Our World'), findsNothing);
+        expect(find.text('Your Turn'), findsNothing);
+        expect(find.text('Games'), findsOneWidget);
+        expect(find.text('Draw'), findsOneWidget);
+        expect(find.text('Watch'), findsOneWidget);
+        expect(find.text('Play Together'), findsOneWidget);
+        await settleCinematicArt(tester, {
+          'assets/art/pair-cinematic-scene.webp',
+        });
+        await tester.pumpAndSettle();
+        await capture('hangout');
+        await tester.ensureVisible(find.text('Draw'));
+        await tester.tap(find.text('Draw'));
+        await tester.pumpAndSettle();
+        expect(states.last.pairSubTab, 2);
+        expect(find.text('Our World'), findsNothing);
+        expect(find.text('Draw Together'), findsOneWidget);
+        await settleCinematicArt(tester, {
+          'assets/art/pair-cinematic-draw.webp',
+        });
+        await capture('hangout-draw');
+        // Android Back from Hangout returns home without ending the pair.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(states.last.pairHangoutOpen, isFalse);
+        expect(find.text('Our World'), findsOneWidget);
+        expect(find.text('Games'), findsNothing);
         await act(rightHalf: false);
         expect(find.text('Check again'), findsOneWidget);
         expect(find.text('Their half'), findsNothing);
@@ -263,14 +313,27 @@ void main() {
         await tester.tap(find.text('Open Watch'));
         await tester.pumpAndSettle();
         expect(states.last.pairSubTab, 3);
+        expect(states.last.pairHangoutOpen, isTrue);
         // Drawing and Watch stay uncluttered; the home can be reached directly.
-        await tester.scrollUntilVisible(find.text('Back to Our World'), -300,
+        await tester.scrollUntilVisible(find.byTooltip('Back to Our World'), -300,
             scrollable: find.byType(Scrollable).first);
-        await tester.tap(find.text('Back to Our World'));
+        await tester.tap(find.byTooltip('Back to Our World'));
         await tester.pumpAndSettle();
         expect(states.last.pairSubTab, 0);
+        expect(states.last.pairHangoutOpen, isFalse);
         expect(find.text('Our World'), findsOneWidget);
         expect(find.text('Both halves are ready'), findsOneWidget);
+        // A game notification must still open Hangout directly.
+        states.last.booted = true;
+        states.last.handleNotificationRoute('/pair/games', {
+          'type': 'game_invite',
+          'inviteId': 'fixture-invite',
+          'pairId': _pairId,
+        });
+        await tester.pumpAndSettle();
+        expect(states.last.pairHangoutOpen, isTrue);
+        expect(states.last.focusedGameInviteId, 'fixture-invite');
+        expect(find.text('Games'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
         for (final state in states) {
           state.dispose();

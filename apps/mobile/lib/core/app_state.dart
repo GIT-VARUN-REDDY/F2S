@@ -74,6 +74,8 @@ class AppState extends ChangeNotifier {
   int activeTab = 0;
   /// Sub-tab inside Pair Space: 0 = Games, 1 = Browser, 2 = Draw, 3 = Watch.
   int pairSubTab = 0;
+  // Pair Space home and Hangout are distinct, even when Games is selected.
+  bool pairHangoutOpen = false;
   bool chatSheetOpen = false;
   int unreadChat = 0;
   bool needsDiscoverTutorial = false;
@@ -537,6 +539,7 @@ class AppState extends ChangeNotifier {
     chatSheetOpen = false;
     activeTab = 0;
     pairSubTab = 0;
+    pairHangoutOpen = false;
     disconnectSocket();
     await ApiClient.clearTokens().catchError((_) {});
     try {
@@ -579,6 +582,7 @@ class AppState extends ChangeNotifier {
       _pendingIncomingCall = null;
       _pushChatRequested = false;
       pairSubTab = 0;
+      pairHangoutOpen = false;
     }
     pair = next;
     user = current.withPairId(next?.id);
@@ -745,7 +749,15 @@ class AppState extends ChangeNotifier {
   }
 
   void setPairSubTab(int idx) {
+    pairHangoutOpen = true;
     pairSubTab = idx;
+    focusedGameInviteId = null;
+    notifyListeners();
+  }
+
+  void returnToPairHome() {
+    pairHangoutOpen = false;
+    pairSubTab = 0;
     focusedGameInviteId = null;
     notifyListeners();
   }
@@ -870,6 +882,7 @@ class AppState extends ChangeNotifier {
         focusedGameInviteId = intent.gameInviteId;
         activeTab = 1;
         pairSubTab = 0;
+        pairHangoutOpen = true;
       case PushDestination.profile:
         activeTab = 2;
       case PushDestination.notifications:
@@ -1217,6 +1230,8 @@ class AppState extends ChangeNotifier {
     unreadChat = 0;
     chatSheetOpen = false;
     activeTab = 0;
+    pairSubTab = 0;
+    pairHangoutOpen = false;
     needsDiscoverTutorial = false;
     SharedPreferences.getInstance().then((p) => p.remove(_cachedUserKey));
     notifyListeners();
@@ -1236,6 +1251,8 @@ class AppState extends ChangeNotifier {
     unreadChat = 0;
     chatSheetOpen = false;
     activeTab = 0;
+    pairSubTab = 0;
+    pairHangoutOpen = false;
     needsDiscoverTutorial = false;
     SharedPreferences.getInstance().then((p) => p.remove(_cachedUserKey));
     notifyListeners();
