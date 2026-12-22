@@ -62,4 +62,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Send 🐼'), findsOneWidget);
   });
+  testWidgets('tap sends once; hold repeats below four per second and tracks finger',
+      (tester) async {
+    final sent = <String>[];
+    final holding = <bool>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Center(child: PairzeeSparkBar(
+        userId: 'one', onSend: sent.add, onHoldChanged: holding.add,
+      ))),
+    ));
+    await tester.pumpAndSettle();
+    final heart = find.byKey(const ValueKey('spark-send-❤️'));
+    await tester.tap(heart);
+    await tester.pump();
+    expect(sent, ['❤️']);
+    sent.clear();
+
+    final gesture = await tester.startGesture(tester.getCenter(heart));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(sent, ['❤️']);
+    final follower = find.byKey(const ValueKey('spark-follow-finger'));
+    expect(follower, findsOneWidget);
+    final first = tester.getCenter(follower);
+    await gesture.moveBy(const Offset(92, -76));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(follower) - first, const Offset(92, -76));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(sent.length, inInclusiveRange(3, 5));
+    expect(sent.every((e) => e == '❤️'), isTrue);
+    await gesture.up();
+    await tester.pump();
+    final stopped = sent.length;
+    await tester.pump(const Duration(seconds: 2));
+    expect(sent.length, stopped);
+    expect(follower, findsNothing);
+    expect(holding, [true, false]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cancelled or account-switched hold stops immediately', (tester) async {
+    final sent = <String>[];
+    Widget app(String account) => MaterialApp(home: Scaffold(
+      body: Center(child: PairzeeSparkBar(userId: account, onSend: sent.add)),
+    ));
+    await tester.pumpWidget(app('one'));
+    await tester.pumpAndSettle();
+    final heart = find.byKey(const ValueKey('spark-send-❤️'));
+    final first = await tester.startGesture(tester.getCenter(heart));
+    await tester.pump(const Duration(milliseconds: 600));
+    await first.cancel();
+    await tester.pump(const Duration(seconds: 1));
+    expect(sent, ['❤️']);
+    final next = await tester.startGesture(tester.getCenter(heart));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpWidget(app('two'));
+    await tester.pump(const Duration(seconds: 1));
+    await next.up();
+    expect(sent, ['❤️', '❤️']);
+    expect(find.byKey(const ValueKey('spark-follow-finger')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
 }

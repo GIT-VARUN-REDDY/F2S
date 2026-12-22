@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -51,30 +53,177 @@ abstract final class SparkPreferences {
 }
 
 class PairzeeSparkBar extends StatefulWidget {
-  const PairzeeSparkBar({super.key, required this.userId, required this.onSend});
+  const PairzeeSparkBar({
+    super.key, required this.userId, required this.onSend,
+    this.canSend = true, this.onHoldChanged,
+  });
 
   final String? userId;
+  final bool canSend;
+  final ValueChanged<bool>? onHoldChanged;
   final ValueChanged<String> onSend;
 
   @override
   State<PairzeeSparkBar> createState() => _PairzeeSparkBarState();
 }
 
-class _PairzeeSparkBarState extends State<PairzeeSparkBar> {
+class _PairzeeSparkBarState extends State<PairzeeSparkBar>
+    with WidgetsBindingObserver {
   List<String> _custom = const [];
   bool _ready = false;
   bool _saving = false;
   int _scope = 0;
+  String? _heldEmoji;
+  Offset _finger = Offset.zero;
+  OverlayEntry? _trailOverlay;
+  Timer? _holdTimer, _fadeTimer;
+  int _particleId = 0;
+  final _particles = <({int id, Offset point, String emoji})>[];
+
+  // 300 ms between network sends deliberately stays below the server's
+  // 4-per-second limiter; local particles are smoother without extra traffic.
+  static const _trailInterval = Duration(milliseconds: 75);
+  static const _trailLifetime = Duration(milliseconds: 650);
+
+  Offset _inOverlay(Offset global) {
+    final render = Overlay.of(context, rootOverlay: true).context.findRenderObject();
+    return render is RenderBox ? render.globalToLocal(global) : global;
+  }
+
+  void _startHold(String emoji, LongPressStartDetails details) {
+    if (_heldEmoji != null || !widget.canSend || widget.userId == null) return;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    _removeOverlay();
+    _heldEmoji = emoji;
+    _finger = _inOverlay(details.globalPosition);
+    widget.onHoldChanged?.call(true);
+    _particles.clear();
+    _trailOverlay = OverlayEntry(builder: _buildTrail);
+    Overlay.of(context, rootOverlay: true).insert(_trailOverlay!);
+    _addParticle();
+    widget.onSend(emoji);
+    _holdTimer = Timer.periodic(_trailInterval, (timer) {
+      if (!mounted || !widget.canSend || widget.userId == null || _heldEmoji != emoji) {
+        _stopHold(immediate: true);
+        return;
+      }
+      _addParticle();
+      if (timer.tick % 4 == 0) widget.onSend(emoji);
+    });
+  }
+
+  void _addParticle() {
+    final emoji = _heldEmoji;
+    if (emoji == null) return;
+    if (_particles.length >= 10) _particles.removeAt(0);
+    _particles.add((id: ++_particleId, point: _finger, emoji: emoji));
+    _trailOverlay?.markNeedsBuild();
+  }
+
+  void _moveHold(String emoji, LongPressMoveUpdateDetails details) {
+    if (_heldEmoji != emoji) return;
+    _finger = _inOverlay(details.globalPosition);
+    _trailOverlay?.markNeedsBuild();
+  }
+
+  Widget _buildTrail(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: RepaintBoundary(
+          child: Stack(fit: StackFit.expand, children: [
+            if (!reduced)
+              for (final particle in _particles)
+                Positioned(
+                  key: ValueKey('spark-particle-${particle.id}'),
+                  left: particle.point.dx - 20,
+                  top: particle.point.dy - 45,
+                  width: 40, height: 40,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: _trailLifetime,
+                    builder: (context, value, child) => Transform.translate(
+                      offset: Offset(
+                        (particle.id.isEven ? 16 : -16) * value,
+                        -56 * value,
+                      ),
+                      child: Opacity(
+                        opacity: (1 - value).clamp(0.0, 1.0),
+                        child: Transform.scale(scale: 1 - .35 * value, child: child),
+                      ),
+                    ),
+                    child: Center(child: Text(particle.emoji,
+                      style: pairzeeEmojiStyle.copyWith(fontSize: 26))),
+                  ),
+                ),
+            if (_heldEmoji != null)
+              Positioned(
+                left: _finger.dx - 24, top: _finger.dy - 48,
+                child: SizedBox(
+                  key: const ValueKey('spark-follow-finger'),
+                  width: 48, height: 48,
+                  child: Center(child: Text(_heldEmoji!,
+                    style: pairzeeEmojiStyle.copyWith(fontSize: 32))),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _removeOverlay() {
+    final entry = _trailOverlay;
+    _trailOverlay = null;
+    if (entry != null) {
+      entry.remove();
+      entry.dispose();
+    }
+    _particles.clear();
+  }
+
+  void _stopHold({bool immediate = false}) {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    final wasHolding = _heldEmoji != null;
+    _heldEmoji = null;
+    if (wasHolding) widget.onHoldChanged?.call(false);
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    if (immediate) {
+      _removeOverlay();
+    } else if (_trailOverlay != null) {
+      _trailOverlay!.markNeedsBuild();
+      _fadeTimer = Timer(_trailLifetime, _removeOverlay);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _stopHold(immediate: true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stopHold(immediate: true);
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void didUpdateWidget(covariant PairzeeSparkBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId || !widget.canSend) {
+      _stopHold(immediate: true);
+    }
     if (oldWidget.userId != widget.userId) _load();
   }
 
@@ -144,11 +293,29 @@ class _PairzeeSparkBarState extends State<PairzeeSparkBar> {
           scrollDirection: Axis.horizontal,
           child: Row(children: [
             for (final emoji in [...kEmojiBursts, ..._custom])
-              IconButton(
-                key: ValueKey('spark-send-$emoji'),
-                tooltip: 'Send $emoji',
-                onPressed: () => widget.onSend(emoji),
-                icon: Text(emoji, style: pairzeeEmojiStyle.copyWith(fontSize: 20)),
+              Tooltip(
+                message: 'Send $emoji',
+                triggerMode: TooltipTriggerMode.manual,
+                child: Listener(
+                  onPointerCancel: (_) {
+                    if (_heldEmoji == emoji) _stopHold();
+                  },
+                  child: GestureDetector(
+                onLongPressStart: widget.canSend ? (d) => _startHold(emoji, d) : null,
+                onLongPressMoveUpdate: (d) => _moveHold(emoji, d),
+                onLongPressEnd: (_) {
+                  if (_heldEmoji == emoji) _stopHold();
+                },
+                onLongPressCancel: () {
+                  if (_heldEmoji == emoji) _stopHold();
+                },
+                child: IconButton(
+                  key: ValueKey('spark-send-$emoji'),
+                  onPressed: widget.canSend ? () => widget.onSend(emoji) : null,
+                  icon: Text(emoji, style: pairzeeEmojiStyle.copyWith(fontSize: 20)),
+                ),
+              ),
+              ),
               ),
           ]),
         ),

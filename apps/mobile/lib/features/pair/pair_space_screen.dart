@@ -48,6 +48,7 @@ class PairSpaceScreen extends StatefulWidget {
 class _PairSpaceScreenState extends State<PairSpaceScreen> {
   final List<({String id, String emoji})> _bursts = [];
   StreamSubscription? _burstSub;
+  bool _holdingSpark = false;
   final GlobalKey _gamesAnchor = GlobalKey();
   final ScrollController _pairScroll = ScrollController();
 
@@ -140,10 +141,14 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     super.initState();
     _burstSub = widget.appState.onEmojiBurst.listen((raw) {
       if (!mounted) return;
+      if (_holdingSpark && raw['from'] == widget.appState.user?.id) return;
       final id = '${raw['id'] ?? DateTime.now().microsecondsSinceEpoch}';
       final emoji = SparkPreferences.parse(raw['emoji']);
       if (emoji == null) return;
-      setState(() => _bursts.add((id: id, emoji: emoji)));
+      setState(() {
+        if (_bursts.length >= 24) _bursts.removeAt(0);
+        _bursts.add((id: id, emoji: emoji));
+      });
       Timer(const Duration(seconds: 2), () {
         if (mounted) setState(() => _bursts.removeWhere((b) => b.id == id));
       });
@@ -623,10 +628,16 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 ),
               ),
             PairzeeSparkBar(
+              key: ValueKey((me.id, pair.id, 'spark-bar')),
               userId: widget.appState.user?.id,
-              onSend: (emoji) => widget.appState.socket?.emit(
-                'emoji:send', {'emoji': emoji},
-              ),
+              canSend: widget.appState.socketConnected && widget.appState.socket?.connected == true,
+              onHoldChanged: (holding) => _holdingSpark = holding,
+              onSend: (emoji) {
+                final app = widget.appState;
+                if (app.user?.id != me.id || app.pair?.id != pair.id ||
+                    !app.socketConnected || app.socket?.connected != true) return;
+                app.socket!.emit('emoji:send', {'emoji': emoji});
+              },
             ),
             ],
             if (!widget.ourWorldEnabled || (inHangout && tabIdx == 0)) ...[

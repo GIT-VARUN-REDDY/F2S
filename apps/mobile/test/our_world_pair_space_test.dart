@@ -10,6 +10,7 @@ import 'package:pairzee/core/growth.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/core/your_turn_round.dart';
 import 'package:pairzee/features/pair/pair_space_screen.dart';
+import 'package:pairzee/features/pair/watch_tab.dart';
 import 'package:pairzee/features/pair/your_turn/your_turn_card.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,6 +22,15 @@ const _day = '2026-12-20';
 const _prompt = 'Draw a house.';
 
 class _PreviewSocket extends CaptureRoomSocket {
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #timeout) return this;
+    if (invocation.memberName == #emitWithAckAsync) {
+      return Future<dynamic>.value({'ok': true, 'data': {'updatedAt': 0}});
+    }
+    return super.noSuchMethod(invocation);
+  }
+
   @override
   void emitWithAck(String event, dynamic data,
       {Function? ack, bool binary = false}) {
@@ -95,6 +105,7 @@ void main() {
           final state = AppState()
             ..socket = _PreviewSocket()
             ..socketConnected = true
+            ..activeTab = 1
             ..user = UserMe.fromJson({
               'id': id,
               'pairId': _pairId,
@@ -118,8 +129,11 @@ void main() {
                 debugShowCheckedModeBanner: false,
                 key: ValueKey((id, enabled)),
                 theme: buildPairzeeTheme(brightness),
+                builder: (_, child) => PairzeeWatchLayer(child: child!),
                 home: Scaffold(
-                  body: ListenableBuilder(
+                  body: WatchNavigationHost(
+                    appState: state,
+                    page: ListenableBuilder(
                     listenable: state,
                     builder: (context, child) => PairSpaceScreen(
                       appState: state,
@@ -143,6 +157,7 @@ void main() {
                         },
                       ),
                     ),
+                  ),
                   ),
                 ),
               ),
@@ -253,6 +268,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<AvatarBadge>(partnerAvatar).showPresence, isFalse);
         expect(find.textContaining('Offline'), findsOneWidget);
+        final spark = find.byKey(const ValueKey('spark-send-❤️'));
+        await tester.ensureVisible(spark);
+        final held = await tester.startGesture(tester.getCenter(spark));
+        await tester.pump(const Duration(milliseconds: 600));
+        await held.moveBy(const Offset(110, -185));
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(find.byKey(const ValueKey('spark-follow-finger')), findsOneWidget);
+        await capture('spark-hold');
+        await held.up();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('spark-follow-finger')), findsNothing);
+
         // Entertainment is a single entry on the home, not a visible grid.
         expect(find.text('Hangout'), findsOneWidget);
         expect(find.text('Games'), findsNothing);
@@ -329,6 +356,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(states.last.pairSubTab, 3);
         expect(states.last.pairHangoutOpen, isTrue);
+        expect(find.text('Find on YouTube'), findsOneWidget);
+        await settleCinematicArt(tester, {
+          'assets/art/pair-cinematic-watch.webp',
+        });
+        await tester.pumpAndSettle();
+        await capture('hangout-watch');
         // Drawing and Watch stay uncluttered; the home can be reached directly.
         await tester.scrollUntilVisible(find.byTooltip('Back to Our World'), -300,
             scrollable: find.byType(Scrollable).first);
