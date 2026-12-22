@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,32 +20,52 @@ class AppUpdateInfo {
   final String notes;
 }
 
+enum UpdateCheckStatus { updateAvailable, upToDate, dismissed, unavailable }
+
+class UpdateCheckResult {
+  const UpdateCheckResult(this.status, {this.update, this.message});
+  final UpdateCheckStatus status;
+  final AppUpdateInfo? update;
+  final String? message;
+}
+
 class UpdateService {
   static const _channel = MethodChannel('app.pairzee/security');
   static const _dismissKey = 'pairzee.dismissed_update_version';
   static const _releaseApi = 'https://api.github.com/repos/GIT-VARUN-REDDY/pairzee-app/releases/latest';
 
+  static final _stableVersion = RegExp(r'^[vV]?\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$');
+
+  static Future<String> _installedVersion() async {
+    final res = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
+    final value = res?['versionName'];
+    if (value is! String || !_stableVersion.hasMatch(value.trim())) {
+      throw const FormatException('Unknown installed version');
+    }
+    return value;
+  }
+
+  /// Profile display can show a placeholder; update checks must not guess.
   static Future<String> currentVersion() async {
     try {
-      final res = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
-      return (res?['versionName'] as String?) ?? '1.0.0';
+      return await _installedVersion();
     } catch (_) {
-      return '1.0.0';
+      return 'Unknown';
     }
   }
 
-  static List<int> _parseSemver(String raw) {
-    final cleaned = raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first.split('-').first;
-    final parts = cleaned.split('.').map((p) => int.tryParse(p) ?? 0).toList();
-    while (parts.length < 3) {
-      parts.add(0);
-    }
-    return parts.take(3).toList();
+  static List<int>? _parseSemver(String raw) {
+    final value = raw.trim();
+    if (!_stableVersion.hasMatch(value)) return null;
+    final parts = value.replaceFirst(RegExp(r'^[vV]'), '').split('+').first
+        .split('.').map(int.tryParse).toList();
+    return parts.any((v) => v == null) ? null : parts.cast<int>();
   }
 
   static bool isNewerVersion(String remoteTag, String installedVersion) {
     final r = _parseSemver(remoteTag);
     final c = _parseSemver(installedVersion);
+    if (r == null || c == null) return false;
     for (int i = 0; i < 3; i++) {
       if (r[i] > c[i]) return true;
       if (r[i] < c[i]) return false;
@@ -52,60 +73,118 @@ class UpdateService {
     return false;
   }
 
-  static Future<AppUpdateInfo?> checkForUpdate({bool ignoreDismissed = false}) async {
-    try {
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 7),
-        receiveTimeout: const Duration(seconds: 8),
-        headers: {'Accept': 'application/vnd.github+json'},
-      ));
-      final res = await dio.get<Map<String, dynamic>>(_releaseApi);
-      final data = res.data;
-      if (data == null || data['draft'] == true) return null;
+  static Future<Map<String, dynamic>> _loadRelease() async {
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 7),
+      receiveTimeout: const Duration(seconds: 8),
+      headers: {'Accept': 'application/vnd.github+json'},
+    ));
+    final res = await dio.get<Map<String, dynamic>>(_releaseApi);
+    if (res.data == null) throw const FormatException('Empty release response');
+    return res.data!;
+  }
 
-      final tag = (data['tag_name'] as String?) ?? '';
-      if (tag.isEmpty) return null;
-
-      final current = await currentVersion();
-      if (!isNewerVersion(tag, current)) return null;
-
-      final cleanVersion = tag.replaceFirst(RegExp(r'^[vV]'), '');
-      if (!ignoreDismissed) {
-        final prefs = await SharedPreferences.getInstance();
-        if (prefs.getString(_dismissKey) == cleanVersion) return null;
+  static String? _verifiedAsset(Object? assets, String tag) {
+    if (assets is! List) return null;
+    for (final asset in assets.whereType<Map>()) {
+      if (asset['name'] != 'pairzee.apk' || asset['state'] != 'uploaded' ||
+          asset['size'] is! int || (asset['size'] as int) <= 0) {
+        continue;
       }
-
-      final assets = (data['assets'] as List?)?.whereType<Map<String, dynamic>>() ?? const [];
-      String? url;
-      for (final a in assets) {
-        if (a['name'] == 'pairzee.apk') {
-          url = a['browser_download_url'] as String?;
-          break;
-        }
+      final raw = asset['browser_download_url'];
+      final uri = raw is String ? Uri.tryParse(raw) : null;
+      if (uri == null || uri.scheme != 'https' || uri.host != 'github.com' ||
+          uri.userInfo.isNotEmpty || uri.hasPort || uri.hasQuery || uri.hasFragment) {
+        continue;
       }
-      if (url == null || !url.startsWith('https://')) return null;
-
-      final body = ((data['body'] as String?) ?? '').trim();
-      return AppUpdateInfo(
-        version: cleanVersion,
-        downloadUrl: url,
-        notes: body.isNotEmpty ? body : 'Bug fixes, speed improvements, and new features.',
-      );
-    } catch (_) {
-      return null;
+      final path = uri.pathSegments;
+      if (path.length == 6 &&
+          path[0].toLowerCase() == 'git-varun-reddy' && path[1] == 'pairzee-app' &&
+          path[2] == 'releases' && path[3] == 'download' && path[4] == tag &&
+          path[5] == 'pairzee.apk') {
+        return uri.toString();
+      }
     }
+    return null;
+  }
+
+  static Future<UpdateCheckResult> checkForUpdate({
+    bool ignoreDismissed = false,
+    Future<Map<String, dynamic>> Function()? loadRelease,
+    Future<String> Function()? loadInstalledVersion,
+    Future<String?> Function()? loadDismissedVersion,
+  }) async {
+    Map<String, dynamic> data;
+    try {
+      data = await (loadRelease ?? _loadRelease)();
+    } catch (_) {
+      return const UpdateCheckResult(UpdateCheckStatus.unavailable,
+        message: 'Couldn’t check for updates. Check your connection and try again.');
+    }
+
+    final rawTag = data['tag_name'];
+    if (rawTag is! String || _parseSemver(rawTag) == null ||
+        data['draft'] != false || data['prerelease'] != false) {
+      return const UpdateCheckResult(UpdateCheckStatus.unavailable,
+        message: 'Couldn’t read the latest Pairzee release. Try again later.');
+    }
+    final tag = rawTag.trim();
+    final url = _verifiedAsset(data['assets'], tag);
+    if (url == null) {
+      return const UpdateCheckResult(UpdateCheckStatus.unavailable,
+        message: 'The latest release doesn’t have a valid Android installer yet.');
+    }
+
+    final String current;
+    try {
+      current = await (loadInstalledVersion ?? _installedVersion)();
+      if (_parseSemver(current) == null) throw const FormatException('Unknown version');
+    } catch (_) {
+      return const UpdateCheckResult(UpdateCheckStatus.unavailable,
+        message: 'Couldn’t read your installed version. Try reopening Pairzee.');
+    }
+    if (!isNewerVersion(tag, current)) {
+      return const UpdateCheckResult(UpdateCheckStatus.upToDate);
+    }
+
+    final version = tag.replaceFirst(RegExp(r'^[vV]'), '');
+    if (!ignoreDismissed) {
+      try {
+        final dismissed = loadDismissedVersion != null
+            ? await loadDismissedVersion()
+            : (await SharedPreferences.getInstance()).getString(_dismissKey);
+        if (dismissed == version) return const UpdateCheckResult(UpdateCheckStatus.dismissed);
+      } catch (_) {
+        // Failure to read a preference must not hide a valid update.
+      }
+    }
+    final rawNotes = data['body'];
+    final body = rawNotes is String ? rawNotes.trim() : '';
+    return UpdateCheckResult(UpdateCheckStatus.updateAvailable, update: AppUpdateInfo(
+      version: version, downloadUrl: url,
+      notes: body.isNotEmpty ? body : 'Bug fixes and improvements.',
+    ));
   }
 
   static Future<void> checkAndPrompt(BuildContext context, {bool manual = false}) async {
-    final info = await checkForUpdate(ignoreDismissed: manual);
-    if (!context.mounted) return;
-    if (info == null) {
+    if (!kReleaseMode) {
       if (manual) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You are on the latest version of Pairzee.')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('This test build doesn’t install updates from the public app.'),
+        ));
       }
       return;
     }
-    await showUpdateSheet(context, info);
+    final result = await checkForUpdate(ignoreDismissed: manual);
+    if (!context.mounted) return;
+    if (result.update case final info?) {
+      await showUpdateSheet(context, info);
+    } else if (manual) {
+      final message = result.status == UpdateCheckStatus.upToDate
+          ? 'You are on the latest version of Pairzee.'
+          : (result.message ?? 'Couldn’t confirm the latest version.');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   static Future<void> showUpdateSheet(BuildContext context, AppUpdateInfo info) async {

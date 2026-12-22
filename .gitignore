@@ -16,3 +16,6 @@ apps/mobile/.dart_tool/
 apps/mobile/release/
 apps/mobile/build/
 apps/mobile/android/app/google-services.json
+
+# Local Firebase config for the isolated Android push QA build.
+/apps/mobile/android/app/src/debug/google-services.json

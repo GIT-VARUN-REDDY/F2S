@@ -1,0 +1,153 @@
+name: Pairzee Android QA
+on:
+  push:
+    branches: ['dot/pairzee-android-combined']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 10s --health-timeout 5s --health-retries 8
+    env:
+      PAIRZEE_TEST_MONGO: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w @f2s/api
+      - run: npm run build -w @f2s/api
+      - run: node --import tsx --test apps/api/test/*.test.ts
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install the pinned Flutter SDK and Android components
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter --no-version-check pub get
+      - run: dart analyze --no-fatal-warnings
+      - run: flutter --no-version-check test --no-pub
+      - name: Build and verify the local-backend APK
+        run: |
+          flutter --no-version-check build apk --debug --no-pub --dart-define=API_URL=http://127.0.0.1:4000
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/app/outputs/flutter-apk/app-debug.apk
+          mkdir -p qa-output
+          cp build/app/outputs/flutter-apk/app-debug.apk qa-output/Pairzee-Android-QA.apk
+          (cd qa-output; sha256sum Pairzee-Android-QA.apk > SHA256SUMS.txt)
+      - name: Confirm release fails without its signing key
+        working-directory: apps/mobile/android
+        run: |
+          if ./gradlew :app:verifyPairzeeReleaseSigning --console=plain > "$RUNNER_TEMP/pairzee-signing-check" 2>&1; then
+            echo "Release signing unexpectedly accepted an unconfigured runner"
+            exit 1
+          fi
+          grep -q 'Pairzee release signing is not configured' "$RUNNER_TEMP/pairzee-signing-check" ||
+            { cat "$RUNNER_TEMP/pairzee-signing-check"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-Android-QA
+          path: apps/mobile/qa-output/
+          if-no-files-found: error
+          retention-days: 14
+
+  push-qa:
+    if: github.ref == 'refs/heads/dot/pairzee-android-combined' && vars.PAIRZEE_PUSH_QA_ENABLED == 'true'
+    environment: pairzee-push-qa
+    needs: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      CI: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+      PAIRZEE_PUSH_QA: '1'
+      PAIRZEE_PUSH_QA_API_URL: ${{ vars.PAIRZEE_PUSH_QA_API_URL }}
+      PAIRZEE_PUSH_QA_FIREBASE_PROJECT: ${{ vars.PAIRZEE_PUSH_QA_FIREBASE_PROJECT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate isolated Firebase and staging setup
+        env:
+          ANDROID_FIREBASE_CONFIG: ${{ secrets.PAIRZEE_PUSH_QA_GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 ../../scripts/prepare-push-qa.py
+          curl --fail --silent --show-error --max-time 45 "${PAIRZEE_PUSH_QA_API_URL%/}/api/push/key" |
+            python3 -c 'import json,sys; assert json.load(sys.stdin).get("fcmEnabled") is True, "Staging Firebase sender not enabled"'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Flutter and Android SDK
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter --no-version-check pub get
+      - name: Build and verify Firebase test APK
+        run: |
+          flutter --no-version-check build apk --debug --no-pub --dart-define="API_URL=${PAIRZEE_PUSH_QA_API_URL%/}"
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          "$sdk/apksigner" verify "$apk"
+          "$sdk/aapt2" dump badging "$apk" > "$RUNNER_TEMP/push-qa-badging"
+          grep -q "^package: name='app.pairzee.pairzee.pushqa'" "$RUNNER_TEMP/push-qa-badging"
+          "$sdk/aapt2" dump resources "$apk" > "$RUNNER_TEMP/push-qa-resources"
+          grep -Eq '(^|[ :])string/google_app_id([[:space:]]|$)' "$RUNNER_TEMP/push-qa-resources"
+          grep -Eq '(^|[ :])string/gcm_defaultSenderId([[:space:]]|$)' "$RUNNER_TEMP/push-qa-resources"
+          mkdir -p push-qa-output
+          cp "$apk" push-qa-output/Pairzee-Push-QA.apk
+          (cd push-qa-output; sha256sum Pairzee-Push-QA.apk > SHA256SUMS.txt)
+      - name: Remove local Firebase config
+        if: always()
+        run: rm -f android/app/src/debug/google-services.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-Push-QA
+          path: apps/mobile/push-qa-output/
+          if-no-files-found: error
+          retention-days: 7

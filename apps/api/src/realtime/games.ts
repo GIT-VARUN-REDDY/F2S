@@ -5,6 +5,7 @@ import {
   PONG,
   battleshipEngine,
   checkersEngine,
+  checkersLegalMoves,
   chessEngine,
   connect4Engine,
   createPong,
@@ -14,10 +15,13 @@ import {
   mancalaEngine,
   redactBattleship,
   reversiEngine,
+  reversiLegalMoves,
   setPongDir,
   stepPong,
   ticTacToeEngine,
   type BattleshipState,
+  type CheckersState,
+  type ReversiState,
   type Engine,
   type GameInviteDTO,
   type GameSnapshot,
@@ -35,7 +39,7 @@ import { serializePair } from '../lib/pairing';
 import { sendPush } from '../lib/push';
 import { Pair } from '../models/Pair';
 import { User } from '../models/User';
-import { emitToPair, emitToUser, isUserOnline, onPairEnded, type PairzeeServer } from './bus';
+import { emitToPair, emitToUser, onPairEnded, type PairzeeServer } from './bus';
 import { pairCtx, userRoom, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
@@ -48,12 +52,15 @@ interface Session {
   state: AnyState;
   startedAt: number;
   round: number;
+  priorSeries: Series;
   status: 'playing' | 'over';
   recorded: boolean;
   timers: NodeJS.Timeout[];
   lastTick: number;
   missed: number;
 }
+
+type Series = NonNullable<GameSnapshot['series']>;
 
 interface Invite extends GameInviteDTO {
   /** The person being invited. */
@@ -95,14 +102,43 @@ const moveSchemas = {
   battleship: z.object({ cell: z.number().int().min(0).max(48) }),
 } as const;
 
+function boardState(s: Session, viewerIdx: PlayerIdx) {
+  switch (s.type) {
+    case 'battleship':
+      return redactBattleship(s.state as BattleshipState, viewerIdx);
+    case 'reversi': {
+      const state = s.state as ReversiState;
+      return { ...state, legalCells: s.status === 'playing' ? reversiLegalMoves(state.board, state.turn) : [] };
+    }
+    case 'checkers': {
+      const state = s.state as CheckersState;
+      return { ...state, legalMoves: s.status === 'playing' ? checkersLegalMoves(state) : [] };
+    }
+    default:
+      return s.state;
+  }
+}
+
+function seriesScore(s: Session): Series {
+  const wins: [number, number] = [...s.priorSeries.wins];
+  let draws = s.priorSeries.draws;
+  if (s.status === 'over') {
+    const result = s.state as Outcome;
+    if (result.draw) draws += 1;
+    else if (result.winner !== null) wins[result.winner] += 1;
+  }
+  return { wins, draws };
+}
+
 const snapshotFor = (s: Session, viewerIdx: PlayerIdx): GameSnapshot =>
   ({
     type: s.type,
     players: s.players,
     startedAt: s.startedAt,
     round: s.round,
+    series: seriesScore(s),
     status: s.status,
-    state: s.type === 'battleship' ? redactBattleship(s.state as BattleshipState, viewerIdx) : s.state,
+    state: boardState(s, viewerIdx),
   }) as GameSnapshot;
 
 function broadcastState(pairId: string, s: Session) {
@@ -201,13 +237,16 @@ function startPong(io: PairzeeServer, pairId: string, s: Session) {
   );
 }
 
-function begin(io: PairzeeServer, pairId: string, type: GameType, players: [string, string], round: number): Session {
+function begin(io: PairzeeServer, pairId: string, type: GameType, players: [string, string], round: number,
+  priorSeries: Series = { wins: [0, 0], draws: 0 },
+): Session {
   const s: Session = {
     type,
     players,
     state: freshState(type),
     startedAt: Date.now(),
     round,
+    priorSeries,
     status: 'playing',
     recorded: false,
     timers: [],
@@ -300,18 +339,18 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
 
         emitToPair(ctx.pairId, 'chat:message', messageDto);
         emitToUser(ctx.partnerId, 'game:invite', { game, by: ctx.userId, at });
-        if (!(await isUserOnline(ctx.partnerId))) {
-          const sender = await User.findById(ctx.userId).select('name').lean();
-          void sendPush(ctx.partnerId, {
-            title: `${sender?.name ?? 'Your pair'} invited you to ${GAME_META[game].label}`,
-            body: 'Open Pairzee to join the match.',
-            url: '/pair',
-            tag: 'game-invite',
-            channelId: 'games',
-            data: { type: 'game_invite', game, by: ctx.userId, pairId: ctx.pairId },
-          }).catch(() => undefined);
-        }
         succeed(ack);
+        void sendPush(ctx.partnerId, {
+          title: 'New Pairzee game invite',
+          body: 'Open Pairzee to join the match.',
+          url: '/pair',
+          tag: `game:${messageId}`,
+          eventId: messageId,
+          channelId: 'games',
+          expiresAt: at + INVITE_TTL_MS,
+          data: { type: 'game_invite', game, pairId: ctx.pairId, inviteId: messageId },
+        }, () => invites.get(ctx.pairId)?.messageId === messageId,
+        { webOnlyIfOffline: true }).catch(() => logger.warn('Game invite push dispatch failed'));
       },
       1,
     ),
@@ -389,7 +428,9 @@ export function registerGames(io: PairzeeServer, socket: PairzeeSocket) {
         if (!ctx || !s) return fail(ack, 'There is no game to replay');
         if (s.status !== 'over') return fail(ack, 'The game is still going');
         stopTimers(s);
-        begin(io, ctx.pairId, s.type, [s.players[1], s.players[0]], s.round + 1);
+        const { wins, draws } = seriesScore(s);
+        begin(io, ctx.pairId, s.type, [s.players[1], s.players[0]], s.round + 1,
+          { wins: [wins[1], wins[0]], draws });
         succeed(ack);
       },
       0,

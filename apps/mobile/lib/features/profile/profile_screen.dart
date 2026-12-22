@@ -322,10 +322,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             children: [
                               Icon(Icons.location_on_rounded, size: 14, color: c.ember),
                               const SizedBox(width: 4),
-                              Text(
+                              Flexible(child: Text(
                                 u.city.isNotEmpty ? '${u.city}${u.lat != null ? ' · GPS enabled' : ''}' : 'GPS location active',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: c.ink2, fontSize: 12, fontWeight: FontWeight.w600),
-                              ),
+                              )),
                             ],
                           ),
                         ),
@@ -411,7 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(99),
-                                        gradient: active ? LinearGradient(colors: [accent.withValues(alpha: 0.25), c.ember.withValues(alpha: 0.18)]) : null,
+                                        gradient: active ? (c.isDark ? LinearGradient(colors: [accent.withValues(alpha: 0.25), c.ember.withValues(alpha: 0.18)]) : c.brandGrad) : null,
                                         color: active ? null : c.glass2,
                                         border: Border.all(
                                           color: active ? accent : c.edgeStrong,

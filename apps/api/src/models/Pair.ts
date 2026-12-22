@@ -47,6 +47,7 @@ export interface IPairRequest {
   from: Types.ObjectId;
   to: Types.ObjectId;
   message: string;
+  growthInvite: boolean;
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
   respondedAt?: Date | null;
   expiresAt: Date;
@@ -61,6 +62,7 @@ const pairRequestSchema = new Schema<IPairRequest>(
     from: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     to: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     message: { type: String, default: '', maxlength: 140 },
+    growthInvite: { type: Boolean, default: false },
     status: { type: String, enum: ['pending', 'accepted', 'declined', 'cancelled'], default: 'pending' },
     respondedAt: { type: Date, default: null },
     expiresAt: { type: Date, default: () => new Date(Date.now() + FOURTEEN_DAYS) },

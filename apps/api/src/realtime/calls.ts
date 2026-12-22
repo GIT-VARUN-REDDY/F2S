@@ -1,14 +1,22 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { CallEndReason, CallMode } from '@f2s/shared';
 import { postSystemMessage } from '../lib/messages';
 import { sendPush } from '../lib/push';
+import { env } from '../config/env';
+import { hasFcmDevice } from '../models/FcmDevice';
 import { User } from '../models/User';
 import { emitToPair, emitToUser, isUserOnline, onPairEnded, type PairzeeServer } from './bus';
-import { pairCtx, pairIdOf, userRoom, type PairzeeSocket } from './context';
+import { pairCtx, pairIdOf, userRoom, type PairCtx, type PairzeeSocket } from './context';
 import { createLimiter } from './limit';
 import { fail, guarded, succeed } from './util';
 
 interface Call {
+  id: string;
+  pushTimer: NodeJS.Timeout | null;
+  ringShown: boolean;
+  pushStarted: boolean;
+  ringExpiresAt: number;
   mode: CallMode;
   from: string;
   to: string;
@@ -18,6 +26,7 @@ interface Call {
 }
 
 const RING_MS = 45_000;
+const RING_PUSH_GRACE_MS = 1_500;
 const RING_DISCONNECT_GRACE_MS = 10_000;
 const ACTIVE_DISCONNECT_GRACE_MS = 120_000;
 
@@ -25,6 +34,13 @@ const ACTIVE_DISCONNECT_GRACE_MS = 120_000;
 const calls = new Map<string, Call>();
 const disconnectTimers = new Map<string, NodeJS.Timeout>();
 const signalLimiter = createLimiter(160, 400);
+
+function participantCall(ctx: PairCtx): Call | undefined {
+  const call = calls.get(ctx.pairId);
+  if (!call) return;
+  if ((call.from === ctx.userId && call.to === ctx.partnerId) ||
+      (call.to === ctx.userId && call.from === ctx.partnerId)) return call;
+}
 
 const clearDisconnectTimer = (pairId: string, userId?: string) => {
   if (userId) {
@@ -78,12 +94,29 @@ function summary(c: Call, reason: CallEndReason, sec: number): string {
   }
 }
 
+function clearPushTimer(call: Call) {
+  if (call.pushTimer) clearTimeout(call.pushTimer);
+  call.pushTimer = null;
+}
+
+function dismissNativeRing(pairId: string, call: Call) {
+  if (!call.pushStarted || call.ringExpiresAt <= Date.now()) return;
+  void sendPush(call.to, {
+    title: '', body: '', url: '/pair',
+    channelId: 'calls', nativeCall: 'dismiss',
+    eventId: call.id, expiresAt: call.ringExpiresAt + 2_000,
+    data: { pairId, callId: call.id },
+  }).catch(() => undefined);
+}
+
 function endCall(pairId: string, reason: CallEndReason, by: string | null) {
   const c = calls.get(pairId);
   if (!c) return;
   if (c.timer) clearTimeout(c.timer);
+  clearPushTimer(c);
   clearDisconnectTimer(pairId);
   calls.delete(pairId);
+  dismissNativeRing(pairId, c);
   const durationSec = c.startedAt ? Math.round((Date.now() - c.startedAt) / 1000) : 0;
   emitToPair(pairId, 'call:ended', { reason, by, durationSec });
   void postSystemMessage(pairId, summary(c, reason, durationSec)).catch(() => undefined);
@@ -93,6 +126,10 @@ export function initCalls() {
   onPairEnded((pairId) => {
     const c = calls.get(pairId);
     if (c?.timer) clearTimeout(c.timer);
+    if (c) {
+      clearPushTimer(c);
+      dismissNativeRing(pairId, c);
+    }
     clearDisconnectTimer(pairId);
     calls.delete(pairId);
   });
@@ -100,11 +137,6 @@ export function initCalls() {
 
 export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
   const userId = socket.data.userId;
-  if (socket.data.initialPairId) clearDisconnectTimer(socket.data.initialPairId, userId);
-  void socket.data.ready.then(() => {
-    const pid = pairIdOf(socket);
-    if (pid) clearDisconnectTimer(pid, userId);
-  });
 
   socket.on(
     'call:invite',
@@ -118,14 +150,28 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
         if (calls.has(ctx.pairId)) return fail(ack, 'A call is already in progress');
         const online = await isUserOnline(ctx.partnerId);
         if (!online) {
-          const target = await User.findById(ctx.partnerId).select('+fcmTokens +pushSubscriptions settings').lean();
+          const target = await User.findById(ctx.partnerId).select('+pushSubscriptions settings').lean();
           const canWake = Boolean(
-            target && !target.settings?.dnd && ((target.fcmTokens?.length ?? 0) > 0 || (target.pushSubscriptions?.length ?? 0) > 0),
+            target && !target.settings?.dnd && (
+              (env.fcmEnabled && await hasFcmDevice(ctx.partnerId)) ||
+              (env.pushEnabled && (target.pushSubscriptions?.length ?? 0) > 0)
+            ),
           );
           if (!canWake) return fail(ack, 'Your pair is offline right now');
         }
 
+        // Online/push lookups yield. Claim the pair only after checking again so a
+        // crossed invite cannot overwrite another call or leave a stale ring timeout.
+        if (!socket.connected || pairIdOf(socket) !== ctx.pairId) return fail(ack, 'You need a pair to call');
+        if (calls.has(ctx.pairId)) return fail(ack, 'A call is already in progress');
+
+        const ringExpiresAt = Date.now() + RING_MS;
         const call: Call = {
+          id: randomUUID(),
+          pushTimer: null,
+          ringShown: false,
+          pushStarted: false,
+          ringExpiresAt,
           mode: parsed.data.mode,
           from: ctx.userId,
           to: ctx.partnerId,
@@ -133,22 +179,86 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
           startedAt: null,
           timer: null,
         };
-        call.timer = setTimeout(() => endCall(ctx.pairId, 'missed', null), RING_MS);
+        call.timer = setTimeout(() => {
+          if (calls.get(ctx.pairId) === call) endCall(ctx.pairId, 'missed', null);
+        }, RING_MS);
+        call.timer.unref();
         calls.set(ctx.pairId, call);
 
-        emitToUser(ctx.partnerId, 'call:incoming', { mode: call.mode, from: ctx.userId });
-        if (!online) {
-          const caller = await User.findById(ctx.userId).select('name').lean();
-          void sendPush(ctx.partnerId, {
-            title: `${caller?.name ?? 'Your pair'} is ${call.mode === 'video' ? 'video ' : ''}calling`,
+        // Acknowledge before the callee can accept; push is a best-effort wakeup.
+        succeed(ack);
+        emitToUser(ctx.partnerId, 'call:incoming', { mode: call.mode, from: ctx.userId, callId: call.id });
+        const shouldPush = () =>
+          calls.get(ctx.pairId) === call && call.state === 'ringing' && !call.ringShown
+          && Date.now() < ringExpiresAt;
+        const pushIfUnshown = async () => {
+          if (!shouldPush()) return;
+          call.pushStarted = true;
+          await sendPush(ctx.partnerId, {
+            title: 'Incoming Pairzee call',
             body: 'Open Pairzee to answer.',
             url: '/pair',
-            tag: 'call',
+            tag: `call:${call.id}`,
+            eventId: call.id,
             channelId: 'calls',
-            data: { type: 'call', mode: call.mode, from: ctx.userId, pairId: ctx.pairId },
-          }).catch(() => undefined);
+            nativeCall: 'ring',
+            expiresAt: ringExpiresAt,
+            // `from` is a reserved FCM key; caller identity comes from authenticated signaling.
+            data: { type: 'call', mode: call.mode, pairId: ctx.pairId, callId: call.id },
+          }, shouldPush);
+        };
+        if (online) {
+          call.pushTimer = setTimeout(() => {
+            call.pushTimer = null;
+            void pushIfUnshown().catch(() => undefined);
+          }, RING_PUSH_GRACE_MS);
+          call.pushTimer.unref();
+        } else {
+          void pushIfUnshown().catch(() => undefined);
         }
+      },
+      1,
+    ),
+  );
+
+  socket.on('call:ring-shown', guarded('call:ring-shown', async (raw: unknown) => {
+    const parsed = z.object({ callId: z.string().uuid() }).safeParse(raw);
+    if (!parsed.success) return;
+    await socket.data.ready;
+    const pairId = pairIdOf(socket);
+    const call = pairId && calls.get(pairId);
+    // Only the intended callee can confirm this specific active ring.
+    if (!call || call.id !== parsed.data.callId || call.to !== userId || call.state !== 'ringing') return;
+    call.ringShown = true;
+    clearPushTimer(call);
+  }));
+
+  socket.on(
+    'call:respond-native',
+    guarded(
+      'call:respond-native',
+      async (raw: unknown, ack: unknown) => {
+        const parsed = z.object({ callId: z.string().uuid(), answer: z.boolean() }).strict().safeParse(raw);
+        if (!parsed.success) return fail(ack, 'Invalid call response');
+        const ctx = await pairCtx(socket);
+        const call = ctx && participantCall(ctx);
+        if (!ctx || !call || call.to !== ctx.userId || call.state !== 'ringing' ||
+            call.id !== parsed.data.callId || Date.now() >= call.ringExpiresAt) {
+          return fail(ack, 'This call is no longer available');
+        }
+        if (!parsed.data.answer) {
+          succeed(ack);
+          endCall(ctx.pairId, 'declined', ctx.userId);
+          return;
+        }
+        if (call.timer) clearTimeout(call.timer);
+        clearPushTimer(call);
+        call.timer = null;
+        call.state = 'active';
+        dismissNativeRing(ctx.pairId, call);
+        call.startedAt = Date.now();
         succeed(ack);
+        emitToUser(call.from, 'call:accepted');
       },
       1,
     ),
@@ -160,15 +270,18 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
       'call:accept',
       async (ack: unknown) => {
         const ctx = await pairCtx(socket);
-        const call = ctx && calls.get(ctx.pairId);
+        const call = ctx && participantCall(ctx);
         if (!ctx || !call || call.to !== ctx.userId || call.state !== 'ringing') return fail(ack, 'This call is no longer available');
         if (call.timer) clearTimeout(call.timer);
+        clearPushTimer(call);
         call.timer = null;
         call.state = 'active';
+        dismissNativeRing(ctx.pairId, call);
         call.startedAt = Date.now();
-        // The caller creates the WebRTC offer once it hears this.
-        emitToUser(call.from, 'call:accepted');
+        // Queue the callee's acknowledgement before prompting the caller to offer.
+        // Clients still need to queue signals while initializing native WebRTC.
         succeed(ack);
+        emitToUser(call.from, 'call:accepted');
       },
       0,
     ),
@@ -178,7 +291,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     'call:end',
     guarded('call:end', async () => {
       const ctx = await pairCtx(socket);
-      const call = ctx && calls.get(ctx.pairId);
+      const call = ctx && participantCall(ctx);
       if (!ctx || !call) return;
       const reason: CallEndReason =
         call.state === 'active' ? 'ended' : call.from === ctx.userId ? 'cancelled' : 'declined';
@@ -191,8 +304,8 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     guarded('call:signal', async (raw: unknown) => {
       if (!signalLimiter.take(socket.id)) return;
       const ctx = await pairCtx(socket);
-      const call = ctx && calls.get(ctx.pairId);
-      if (!ctx || !call) return;
+      const call = ctx && participantCall(ctx);
+      if (!ctx || call?.state !== 'active') return;
       const parsed = signalSchema.safeParse(raw);
       if (!parsed.success) return;
       emitToUser(ctx.partnerId, 'call:signal', parsed.data);
@@ -204,7 +317,7 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     guarded('call:media', async (raw: unknown) => {
       const ctx = await pairCtx(socket);
       const parsed = mediaSchema.safeParse(raw);
-      if (!ctx || !calls.has(ctx.pairId) || !parsed.success) return;
+      if (!ctx || participantCall(ctx)?.state !== 'active' || !parsed.success) return;
       emitToUser(ctx.partnerId, 'call:media', parsed.data);
     }),
   );
@@ -215,23 +328,44 @@ export function registerCalls(io: PairzeeServer, socket: PairzeeSocket) {
     const activeCall = calls.get(pairId);
     if (!activeCall || (activeCall.from !== userId && activeCall.to !== userId)) return;
 
+    // A briefly offline callee may still open a push and answer during the
+    // normal ring window. Only a vanished caller cancels an unanswered ring.
+    if (activeCall.state === 'ringing' && activeCall.to === userId) return;
     const grace = activeCall.state === 'active' ? ACTIVE_DISCONNECT_GRACE_MS : RING_DISCONNECT_GRACE_MS;
     const key = `${pairId}:${userId}`;
     clearDisconnectTimer(pairId, userId);
     const t = setTimeout(() => {
-      disconnectTimers.delete(key);
-      const call = calls.get(pairId);
-      if (!call || (call.from !== userId && call.to !== userId)) return;
       void io
         .in(userRoom(userId))
         .fetchSockets()
         .then((left) => {
-          if (left.length === 0) endCall(pairId, call.state === 'active' ? 'disconnected' : 'cancelled', userId);
+          // A reconnect, a second disconnect, or a replacement call can race the
+          // async room query; only this timer and this call may end the session.
+          if (disconnectTimers.get(key) !== t) return;
+          disconnectTimers.delete(key);
+          if (calls.get(pairId) !== activeCall || left.length !== 0) return;
+          endCall(pairId, activeCall.state === 'active' ? 'disconnected' : 'cancelled', userId);
+        })
+        .catch(() => {
+          if (disconnectTimers.get(key) === t) disconnectTimers.delete(key);
         });
     }, grace);
     t.unref();
     disconnectTimers.set(key, t);
   });
+
+  // Attach handlers first, then replay an unanswered invite only to the new
+  // socket (including a cold app launch from a push notification).
+  void socket.data.ready.then(() => {
+    if (!socket.connected) return;
+    const pairId = pairIdOf(socket);
+    if (!pairId) return;
+    clearDisconnectTimer(pairId, userId);
+    const call = calls.get(pairId);
+    if (call?.state === 'ringing' && call.to === userId) {
+      socket.emit('call:incoming', { mode: call.mode, from: call.from, callId: call.id });
+    }
+  }).catch(() => undefined);
 
   socket.on('disconnect', () => signalLimiter.drop(socket.id));
 }

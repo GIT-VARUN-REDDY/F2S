@@ -26,9 +26,9 @@ notificationsRouter.get(
       Notification.countDocuments({ user: me, readAt: null }),
     ]);
     const actorIds = [...new Set(rows.flatMap((r) => (r.actor ? [String(r.actor)] : [])))];
-    const actors = await User.find({ _id: { $in: actorIds } })
-      .select('name photos verification')
-      .lean();
+    const actors = actorIds.length
+      ? await User.find({ _id: { $in: actorIds } }).select('name photos verification').lean()
+      : [];
     const byId = new Map(actors.map((a) => [String(a._id), a]));
 
     const body: NotificationList = {

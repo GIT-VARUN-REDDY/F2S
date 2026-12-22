@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ageFromDob, idSchema, pairRequestSchema, type PairRequestDTO } from '@f2s/shared';
 import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors';
-import { blockedWith } from '../lib/discover';
+import { isBlockedBetween } from '../lib/discover';
 import { notify } from '../lib/notify';
 import { acceptRequest, endPair, serializePair } from '../lib/pairing';
 import { toLite } from '../lib/serialize';
@@ -19,8 +19,10 @@ pairsRouter.use(requireAuth);
 
 const MAX_PENDING_OUTGOING = 20;
 const idParams = z.object({ id: idSchema });
+const unexpiredGrowthRequest = () => ({ $or: [{ growthInvite: { $ne: true } }, { expiresAt: { $gt: new Date() } }] });
 
 async function toRequestDTOs(rows: IPairRequest[], viewerId: string): Promise<PairRequestDTO[]> {
+  if (rows.length === 0) return [];
   const otherIds = rows.map((r) => (String(r.from) === viewerId ? r.to : r.from));
   const users = await User.find({ _id: { $in: otherIds } })
     .select('name dob city photos verification')
@@ -66,7 +68,9 @@ pairsRouter.get(
   '/requests',
   asyncHandler(async (req, res) => {
     const me = req.user!._id;
-    const rows = await PairRequest.find({ status: 'pending', $or: [{ from: me }, { to: me }] })
+    const rows = await PairRequest.find({ status: 'pending', $and: [
+      { $or: [{ from: me }, { to: me }] }, unexpiredGrowthRequest(),
+    ] })
       .sort({ createdAt: -1 })
       .limit(60)
       .lean();
@@ -89,12 +93,14 @@ pairsRouter.post(
     if (to === me) throw badRequest("You can't pair with yourself");
     if (user.pairId) throw conflict('You already have a pair. Unpair first to meet someone new.', 'ALREADY_PAIRED');
 
-    const target = await User.findOne({ _id: to, onboarded: true, discoverable: true }).select('_id pairId').lean();
-    const blocked = await blockedWith(user._id);
-    if (!target || blocked.some((b) => String(b) === to)) throw notFound('That profile is not available');
+    const [target, blocked] = await Promise.all([
+      User.findOne({ _id: to, onboarded: true, discoverable: true }).select('_id pairId').lean(),
+      isBlockedBetween(user._id, to),
+    ]);
+    if (!target || blocked) throw notFound('That profile is not available');
     if (target.pairId) throw conflict('They just paired with someone else', 'TARGET_PAIRED');
 
-    const reverse = await PairRequest.findOne({ from: to, to: me, status: 'pending' }).select('_id').lean();
+    const reverse = await PairRequest.findOne({ from: to, to: me, status: 'pending', ...unexpiredGrowthRequest() }).select('_id').lean();
     if (reverse) {
       const pair = await acceptRequest(String(reverse._id), me);
       await Notification.updateMany(

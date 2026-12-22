@@ -13,7 +13,7 @@ import { asyncHandler, notFound, badRequest } from '../lib/errors';
 import { decodeCursor, encodeCursor } from '../lib/cursor';
 import {
   PROFILE_FIELDS,
-  blockedWith,
+  isBlockedBetween,
   buildEligibleFilter,
   hydrateProfiles,
   viewerCtx,
@@ -78,10 +78,10 @@ discoverRouter.get(
     const viewer = req.user!;
     const today = new Date().toISOString().slice(0, 10);
 
+    const { filter } = await buildEligibleFilter(viewer, {});
     if (viewer.dailyPick?.date === today) {
       // Re-check today's pick against the viewer's current gender and "I want to meet":
       // changing either mid-day must not keep showing someone who no longer matches.
-      const { filter } = await buildEligibleFilter(viewer, {});
       const still = await User.findOne({ $and: [filter, { _id: viewer.dailyPick.userId }] })
         .select(PROFILE_FIELDS)
         .lean();
@@ -90,7 +90,6 @@ discoverRouter.get(
       }
     }
 
-    const { filter } = await buildEligibleFilter(viewer, {});
     const pool = await User.find(filter).sort({ lastActiveAt: -1 }).limit(80).select(PROFILE_FIELDS).lean();
     if (pool.length === 0) return res.json({ profile: null });
 
@@ -119,9 +118,11 @@ discoverRouter.post(
     const { userId, action } = req.body as z.infer<typeof swipeSchema>;
     if (userId === String(viewer._id)) throw badRequest("You can't react to yourself");
 
-    const target = await User.findOne({ _id: userId, onboarded: true }).select('_id pairId').lean();
-    const blocked = await blockedWith(viewer._id);
-    if (!target || blocked.some((b) => String(b) === userId)) throw notFound('Profile not found');
+    const [target, blocked] = await Promise.all([
+      User.findOne({ _id: userId, onboarded: true }).select('_id pairId').lean(),
+      isBlockedBetween(viewer._id, userId),
+    ]);
+    if (!target || blocked) throw notFound('Profile not found');
 
     const previous = await Swipe.findOneAndUpdate(
       { from: viewer._id, to: userId },
@@ -159,9 +160,9 @@ discoverRouter.post(
 
     const [user, blocked] = await Promise.all([
       User.findOne({ _id: last.to, onboarded: true, discoverable: true, pairId: null }).select(PROFILE_FIELDS).lean(),
-      blockedWith(viewer._id),
+      isBlockedBetween(viewer._id, last.to),
     ]);
-    if (!user || blocked.some((b) => String(b) === String(user._id))) return res.json({ profile: null });
+    if (!user || blocked) return res.json({ profile: null });
     res.json({ profile: (await hydrateProfiles(viewer, [user]))[0] });
   }),
 );

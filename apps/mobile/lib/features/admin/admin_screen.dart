@@ -258,7 +258,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                                 const SizedBox(width: 10),
                                                 Expanded(
                                                   child: FilledButton(
-                                                    style: FilledButton.styleFrom(backgroundColor: c.danger),
+                                                    style: FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.isDark ? c.onAccent : Colors.white, backgroundBuilder: (_, __, child) => child!),
                                                     onPressed: _busyId == rid ? null : () => _reviewReport(rid, true),
                                                     child: const Text('Hide user'),
                                                   ),

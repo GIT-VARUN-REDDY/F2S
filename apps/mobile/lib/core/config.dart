@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AppConfig {
   static const String defaultApiUrl = String.fromEnvironment(
     'API_URL',
-    defaultValue: 'https://f2s-3xfa.onrender.com',
+    defaultValue: 'https://pairzee-api.onrender.com',
   );
 
   static const String defaultGoogleClientId = String.fromEnvironment(
@@ -20,6 +20,7 @@ class AppConfig {
     defaultValue: '70946e32be811c127dc7706acf2cfd685eaf67773d099ba83fe525ce54d91986',
   );
 
+  static const String _retiredPairzeeApiUrl = 'https://f2s-3xfa.onrender.com';
   static const String _prefApiKey = 'pairzee.api_url';
   static const String _prefThemeKey = 'pairzee.theme_mode';
 
@@ -28,9 +29,15 @@ class AppConfig {
 
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
+    _apiUrl = defaultApiUrl;
     final saved = prefs.getString(_prefApiKey);
     if (saved != null && saved.trim().isNotEmpty) {
       final candidate = normalizeBaseUrl(saved);
+      // The old official host no longer serves Pairzee. Leave other overrides alone.
+      if (candidate == _retiredPairzeeApiUrl && candidate != defaultApiUrl) {
+        await prefs.remove(_prefApiKey);
+        return;
+      }
       if (!kReleaseMode || candidate.startsWith('https://')) {
         _apiUrl = candidate;
       }

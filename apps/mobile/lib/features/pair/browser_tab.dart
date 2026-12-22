@@ -197,7 +197,9 @@ class _SharedBrowserTabState extends State<SharedBrowserTab> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                IconButton.filledTonal(
+                PairzeeAccentIconButton(
+                  tooltip: 'Send text',
+                  tonal: true,
                   onPressed: () {
                     if (_typeCtrl.text.isNotEmpty) _sock?.emit('input:text', {'text': _typeCtrl.text});
                     _typeCtrl.clear();

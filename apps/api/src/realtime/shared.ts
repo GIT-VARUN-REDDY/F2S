@@ -37,10 +37,17 @@ const blankWatch = (): WatchState => ({
   serverTime: Date.now(),
 });
 
-/** Position now, extrapolated from the last update while playing. */
-const positionNow = (w: WatchState) => (w.playing ? w.position + (Date.now() - w.updatedAt) / 1000 : w.position);
+const MAX_WATCH_POSITION = 60 * 60 * 24;
 
-const positionSchema = z.object({ position: z.number().min(0).max(60 * 60 * 24) });
+/** Position now, extrapolated from the last update while playing. */
+const positionNow = (w: WatchState, now = Date.now()) =>
+  Math.min(MAX_WATCH_POSITION, w.position + (w.playing ? Math.max(0, now - w.updatedAt) / 1000 : 0));
+
+const watchLoadSchema = z.object({ videoId: z.string().max(2048).optional(), url: z.string().max(2048).optional() });
+const positionSchema = z.object({
+  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/).optional(),
+  position: z.number().min(0).max(MAX_WATCH_POSITION).optional(),
+});
 
 export function initShared() {
   onPairEnded((pairId) => {
@@ -136,50 +143,63 @@ export function registerShared(socket: PairzeeSocket) {
   /* ---- watch together ---- */
   const publish = (pairId: string, w: WatchState) => {
     watches.set(pairId, w);
-    emitToPair(pairId, 'watch:state', { ...w, serverTime: Date.now() });
+    const update = { ...w, serverTime: Date.now() };
+    emitToPair(pairId, 'watch:state', update);
+    return update;
   };
 
-  socket.on(
-    'watch:sync',
-    guarded(
-      'watch:sync',
-      async (ack: unknown) => {
-        const ctx = await pairCtx(socket);
-        if (!ctx) return fail(ack, 'You need a pair');
-        succeed(ack, { ...(watches.get(ctx.pairId) ?? blankWatch()), serverTime: Date.now() });
-      },
-      0,
-    ),
+  const syncWatch = guarded('watch:sync', async (ack: unknown) => {
+    const ctx = await pairCtx(socket);
+    if (!ctx) return fail(ack, 'You need a pair');
+    succeed(ack, { ...(watches.get(ctx.pairId) ?? blankWatch()), serverTime: Date.now() });
+  }, 0);
+  // Accept both the standard ack-only form and older Android's null payload.
+  socket.on('watch:sync', (rawOrAck: unknown, ack?: unknown) =>
+    syncWatch(typeof rawOrAck === 'function' ? rawOrAck : ack),
   );
 
   socket.on(
     'watch:load',
-    guarded('watch:load', async (raw: { videoId?: unknown }) => {
-      if (!watchLimiter.take(socket.id)) return;
+    guarded('watch:load', async (raw: unknown, ack?: unknown) => {
+      if (!watchLimiter.take(socket.id)) return fail(ack, 'Please wait before using watch controls again.');
       const ctx = await pairCtx(socket);
-      const id = typeof raw?.videoId === 'string' ? parseYouTubeId(raw.videoId) : null;
-      if (!ctx || !id) return;
-      publish(ctx.pairId, { videoId: id, playing: true, position: 0, updatedAt: Date.now(), by: ctx.userId, serverTime: Date.now() });
-    }),
+      if (!ctx) return fail(ack, 'You need a pair');
+      const parsed = watchLoadSchema.safeParse(raw);
+      const id = parsed.success ? parseYouTubeId((parsed.data.videoId ?? parsed.data.url ?? '').trim()) : null;
+      if (!id) return fail(ack, 'Enter a valid YouTube video link or ID.');
+      const now = Date.now();
+      const updatedAt = Math.max(now, (watches.get(ctx.pairId)?.updatedAt ?? 0) + 1);
+      const next = publish(ctx.pairId, { videoId: id, playing: true, position: 0, updatedAt, by: ctx.userId, serverTime: now });
+      succeed(ack, next);
+    }, 1),
   );
 
   const transport = (event: 'watch:play' | 'watch:pause' | 'watch:seek') =>
-    guarded(event, async (raw: unknown) => {
-      if (!watchLimiter.take(socket.id)) return;
+    guarded(event, async (raw: unknown, ack?: unknown) => {
+      if (!watchLimiter.take(socket.id)) return fail(ack, 'Please wait before using watch controls again.');
       const ctx = await pairCtx(socket);
+      if (!ctx) return fail(ack, 'You need a pair');
       const parsed = positionSchema.safeParse(raw);
-      const cur = ctx && watches.get(ctx.pairId);
-      if (!ctx || !cur?.videoId || !parsed.success) return;
+      if (!parsed.success || (event === 'watch:seek' && parsed.data.position === undefined)) {
+        return fail(ack, 'Choose a valid playback position.');
+      }
+      const cur = watches.get(ctx.pairId);
+      if (!cur?.videoId) return fail(ack, 'Load a video first.');
+      if (parsed.data.videoId && parsed.data.videoId !== cur.videoId) {
+        return fail(ack, 'Your pair switched videos. Try again on the current video.');
+      }
+      const now = Date.now();
       const playing = event === 'watch:play' ? true : event === 'watch:pause' ? false : cur.playing;
-      publish(ctx.pairId, {
+      const next = publish(ctx.pairId, {
         videoId: cur.videoId,
         playing,
-        position: parsed.data.position,
-        updatedAt: Date.now(),
+        position: parsed.data.position ?? positionNow(cur, now),
+        updatedAt: Math.max(now, cur.updatedAt + 1),
         by: ctx.userId,
-        serverTime: Date.now(),
+        serverTime: now,
       });
-    });
+      succeed(ack, next);
+    }, 1);
   socket.on('watch:play', transport('watch:play'));
   socket.on('watch:pause', transport('watch:pause'));
   socket.on('watch:seek', transport('watch:seek'));

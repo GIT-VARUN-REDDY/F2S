@@ -1,4 +1,6 @@
 import { destroyFolder } from '../config/cloudinary';
+import { FcmDevice } from '../models/FcmDevice';
+import { GrowthInvite } from '../models/Growth';
 import { Notification } from '../models/Content';
 import { PairRequest } from '../models/Pair';
 import { Block, RefreshToken, Report, Swipe } from '../models/Social';
@@ -17,6 +19,8 @@ export async function deleteAccount(user: Pick<UserDoc, '_id' | 'pairId'>) {
     Report.deleteMany({ reporter: id }),
     Notification.deleteMany({ $or: [{ user: id }, { actor: id }] }),
     RefreshToken.deleteMany({ user: id }),
+    FcmDevice.deleteMany({ user: id }),
+    GrowthInvite.deleteMany({ owner: id }),
     destroyFolder(`f2s/profiles/${id}`),
     destroyFolder(`f2s/selfies/${id}`),
   ]);

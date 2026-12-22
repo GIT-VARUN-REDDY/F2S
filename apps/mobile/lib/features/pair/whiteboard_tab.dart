@@ -52,6 +52,17 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
   StreamSubscription? _sub1;
   StreamSubscription? _sub2;
   StreamSubscription? _sub3;
+  late final AppLifecycleListener _lifecycle;
+  int _syncGeneration = 0;
+  bool _online = false;
+  bool _ready = false;
+  String? _syncError;
+  (String?, String?)? _scope;
+
+  (String?, String?) get _currentScope => (widget.appState.user?.id, widget.appState.user?.pairId);
+  bool get _canDraw => _ready && widget.appState.drawConnected &&
+      _scope == _currentScope && _currentScope.$2 != null;
+
 
   static const _palette = [
     '#f6f5ff',
@@ -66,40 +77,79 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
   @override
   void initState() {
     super.initState();
-    _sync();
     _sub1 = widget.appState.onBoardStroke.listen((chunk) {
-      if (!mounted) return;
+      if (!mounted || !_canDraw) return;
       setState(() => _applyChunk(chunk));
     });
     _sub2 = widget.appState.onBoardUndo.listen((raw) {
-      if (!mounted) return;
+      if (!mounted || !_canDraw) return;
       final id = raw['id'] as String?;
       if (id != null) setState(() => _strokes.removeWhere((s) => s.id == id));
     });
     _sub3 = widget.appState.onBoardClear.listen((_) {
-      if (mounted) setState(() => _strokes.clear());
+      if (mounted && _canDraw) {
+        setState(() {
+          _strokes.clear();
+          _active = null;
+        });
+      }
     });
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (_online) unawaited(_sync());
+    });
+    widget.appState.addListener(_connectionChanged);
+    _connectionChanged();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    widget.appState.removeListener(_connectionChanged);
+    _syncGeneration++;
     _sub1?.cancel();
     _sub2?.cancel();
     _sub3?.cancel();
     super.dispose();
   }
 
-  void _sync() {
-    widget.appState.socket?.emitWithAck('board:sync', null, ack: (resp) {
-      if (!mounted || resp is! Map || resp['ok'] != true) return;
-      final list = (resp['data'] as List?) ?? [];
+  void _connectionChanged() {
+    final scope = _currentScope;
+    final online = widget.appState.drawConnected && scope.$2 != null;
+    if (!mounted || (online == _online && scope == _scope)) return;
+    _syncGeneration++;
+    setState(() {
+      if (_scope != scope) _strokes.clear();
+      _scope = scope;
+      _online = online;
+      _ready = false;
+      _syncError = null;
+      _active = null;
+    });
+    if (online) unawaited(_sync());
+  }
+
+  Future<void> _sync() async {
+    if (!mounted || !_online || _scope != _currentScope) return;
+    final revision = ++_syncGeneration;
+    setState(() {
+      _ready = false;
+      _syncError = null;
+      _active = null;
+    });
+    try {
+      final snapshot = await widget.appState.syncDrawBoard();
+      if (!mounted || revision != _syncGeneration || !_online || _scope != _currentScope) return;
       setState(() {
         _strokes.clear();
-        for (final item in list.whereType<Map<String, dynamic>>()) {
+        for (final item in snapshot) {
           _applyChunk(item);
         }
+        _ready = true;
       });
-    });
+    } catch (_) {
+      if (!mounted || revision != _syncGeneration) return;
+      setState(() => _syncError = 'Could not restore Draw.');
+    }
   }
 
   void _applyChunk(Map<String, dynamic> c) {
@@ -126,7 +176,8 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
   }
 
   void _emitStroke(_Stroke s, List<Offset> pts, {bool done = false}) {
-    widget.appState.socket?.emit('board:stroke', {
+    if (!_canDraw) return;
+    widget.appState.sendDrawEvent('board:stroke', {
       'id': s.id,
       'color': s.colorHex,
       'size': s.size,
@@ -145,6 +196,16 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (!_canDraw)
+            Row(
+              children: [
+                Expanded(child: Text(!_online
+                    ? 'Draw is offline. Editing is paused.'
+                    : _syncError ?? 'Restoring shared canvas…')),
+                if (_syncError != null)
+                  TextButton(onPressed: _sync, child: const Text('Retry')),
+              ],
+            ),
           // Colors section
           Wrap(
             spacing: 8,
@@ -171,11 +232,11 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
               }),
               ActionChip(
                 label: const Text('Undo'),
-                onPressed: () => widget.appState.socket?.emit('board:undo'),
+                onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:undo') : null,
               ),
               ActionChip(
                 label: const Text('Clear'),
-                onPressed: () => widget.appState.socket?.emit('board:clear'),
+                onPressed: _canDraw ? () => widget.appState.sendDrawEvent('board:clear') : null,
               ),
               ActionChip(
                 label: const Text('Save PNG'),
@@ -252,8 +313,9 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: GestureDetector(
-                      onTapDown: _mode == 'fill'
+                      onTapDown: _canDraw && _mode == 'fill'
                           ? (d) {
+                              if (!_canDraw) return;
                               final pt = toNorm(d.localPosition);
                               final s = _Stroke(
                                 id: '${DateTime.now().microsecondsSinceEpoch}',
@@ -268,9 +330,10 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                               _emitStroke(s, [pt], done: true);
                             }
                           : null,
-                      onPanStart: _mode == 'fill'
+                      onPanStart: !_canDraw || _mode == 'fill'
                           ? null
                           : (d) {
+                              if (!_canDraw) return;
                               final pt = toNorm(d.localPosition);
                               final s = _Stroke(
                                 id: '${DateTime.now().microsecondsSinceEpoch}',
@@ -287,18 +350,20 @@ class _WhiteboardTabState extends State<WhiteboardTab> {
                               });
                               _emitStroke(s, [pt]);
                             },
-                      onPanUpdate: _mode == 'fill'
+                      onPanUpdate: !_canDraw || _mode == 'fill'
                           ? null
                           : (d) {
+                              if (!_canDraw) return;
                               final s = _active;
                               if (s == null) return;
                               final pt = toNorm(d.localPosition);
                               setState(() => s.points.add(pt));
                               _emitStroke(s, [pt]);
                             },
-                      onPanEnd: _mode == 'fill'
+                      onPanEnd: !_canDraw || _mode == 'fill'
                           ? null
                           : (_) {
+                              if (!_canDraw) return;
                               final s = _active;
                               if (s != null && s.points.isNotEmpty) {
                                 _emitStroke(s, [s.points.last], done: true);

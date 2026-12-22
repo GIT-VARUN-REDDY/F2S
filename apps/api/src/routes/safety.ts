@@ -64,9 +64,10 @@ safetyRouter.post(
 
     await Block.updateOne({ blocker: me, blocked: userId }, { $setOnInsert: { blocker: me, blocked: userId } }, { upsert: true });
 
-    if (user.pairId) {
-      const pair = await Pair.findById(user.pairId).select('members').lean();
-      if (pair?.members.some((m) => String(m) === userId)) await endPair(user.pairId, String(me));
+    const current = await User.findById(me).select('pairId').lean();
+    if (current?.pairId) {
+      const pair = await Pair.findById(current.pairId).select('members').lean();
+      if (pair?.members.some((m) => String(m) === userId)) await endPair(current.pairId, String(me));
     }
     await Promise.all([
       PairRequest.updateMany(

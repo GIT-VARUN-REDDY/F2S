@@ -1,0 +1,152 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pairzee/core/app_state.dart';
+import 'package:pairzee/core/models.dart';
+import 'package:pairzee/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUpAll(() async {
+    final engineArtifacts =
+        File(Platform.resolvedExecutable).parent.parent.parent;
+    final fonts = Platform.environment['PAIRZEE_SCREENSHOT_FONT_DIR'] ??
+        '${engineArtifacts.path}/material_fonts';
+    if (!File('$fonts/Roboto-Regular.ttf').existsSync()) return;
+    final roboto = FontLoader('Roboto');
+    for (final weight in ['Regular', 'Medium', 'Bold', 'Black']) {
+      roboto.addFont(File('$fonts/Roboto-$weight.ttf')
+          .readAsBytes()
+          .then((bytes) => ByteData.sublistView(bytes)));
+    }
+    await roboto.load();
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(File('$fonts/MaterialIcons-Regular.otf')
+          .readAsBytes()
+          .then((bytes) => ByteData.sublistView(bytes)));
+    await icons.load();
+  });
+
+  testWidgets('phone layouts, auth navigation and signed-in exit', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'pairzee.discover_tutorial.fixture': true,
+    });
+    final state = AppState();
+    final surface = GlobalKey();
+
+    Future<void> capture(String name) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: name);
+      final output = Platform.environment['PAIRZEE_SCREENSHOT_DIR'];
+      if (output == null) return;
+      await tester.runAsync(() async {
+        final boundary = surface.currentContext!.findRenderObject()!
+            as RenderRepaintBoundary;
+        final frame = await boundary.toImage(pixelRatio: 2);
+        try {
+          final data = await frame.toByteData(format: ui.ImageByteFormat.png);
+          await Directory(output).create(recursive: true);
+          await File('$output/$name.png')
+              .writeAsBytes(data!.buffer.asUint8List());
+        } finally {
+          frame.dispose();
+        }
+      });
+    }
+
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: surface,
+        child: PairzeeApp(appState: state, checkForUpdates: false),
+      ),
+    );
+    await capture('01-startup');
+    state.booted = true;
+    state.setTab(0);
+    await capture('02-sign-in');
+    await tester.tap(find.text('Forgot password?'));
+    await capture('02b-password-recovery');
+    expect(find.text('Send link'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Get started free'));
+    await capture('03-sign-up');
+    expect(find.text('Create account'), findsWidgets);
+
+    state.user = UserMe.fromJson({'id': 'fixture', 'name': 'Ari'});
+    state.setTab(0);
+    for (final (step, label) in [
+      (1, 'basics'),
+      (2, 'photos'),
+      (3, 'interests'),
+      (4, 'location'),
+    ]) {
+      await capture('03$step-$label');
+      if (step < 4) await tester.tap(find.text('Continue'));
+    }
+
+    state.user = UserMe.fromJson({
+      'id': 'fixture',
+      'name': 'Ari',
+      'email': 'fixture@example.com',
+      'onboarded': true,
+      'city': 'A city name long enough to need truncation on a narrow phone',
+    });
+    state.setTab(1);
+    await capture('04-pair-space-locked');
+    expect(find.text('Your Pair Space is locked'), findsOneWidget);
+    state.setTab(2);
+    await capture('05-profile');
+    await tester.tap(find.text('Settings'));
+    await capture('05b-profile-settings');
+    state.setTab(0);
+    await capture('06-discover');
+    expect(find.text('Filters'), findsOneWidget);
+    await tester.tap(find.text('Filters'));
+    await capture('07-discover-filters');
+    expect(find.text('Reset filters'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    state.pair = PairDto.fromJson({
+      'id': 'example-pair',
+      'partner': {'id': 'partner', 'name': 'Nila', 'isOnline': true},
+    }, 'fixture');
+    state.setTab(1);
+    await capture('08-pair-space-games');
+    state.setPairSubTab(2);
+    await capture('09-pair-space-draw');
+    state.setPairSubTab(3);
+    await capture('10-pair-space-watch');
+    state.pair = null;
+    state.user = null;
+    state.sessionError =
+        'Could not reconnect to Pairzee. Check your connection and try again.';
+    state.setTab(0);
+    await capture('11-connection-retry');
+    expect(find.text('Try again'), findsOneWidget);
+    tester.view.physicalSize = const Size(320, 700);
+    state.sessionError = null;
+    state.themeMode = ThemeMode.dark;
+    state.setTab(0);
+    await capture('12-compact-dark-sign-in');
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Drain deferred I/O cleanup from the test binding's blocked HTTP requests.
+    await tester.pump(const Duration(seconds: 35));
+    await tester.pump();
+  });
+}

@@ -5,8 +5,12 @@ import { destroyFolder } from '../config/cloudinary';
 import { Message } from '../models/Content';
 import { Pair, PairRequest, type IPair } from '../models/Pair';
 import { User } from '../models/User';
+import { Block } from '../models/Social';
+import { GrowthRound } from '../models/Growth';
 import { emitToUser, joinPairRoom, leavePairRoom, runPairEndedHooks } from '../realtime/bus';
 import { conflict, notFound } from './errors';
+import { recordGrowthPair } from './growth';
+import { clearPreviewChat } from './chat-delivery';
 import { postSystemMessage } from './messages';
 import { notify } from './notify';
 import { isOnlineNow, photoDTO } from './serialize';
@@ -45,7 +49,7 @@ export async function serializePair(pair: PairLike, viewerId: string): Promise<P
 }
 
 /** Creates the pair, claiming both users atomically; rolls back if either was taken in the meantime. */
-export async function createPair(aId: Types.ObjectId | string, bId: Types.ObjectId | string) {
+export async function createPair(aId: Types.ObjectId | string, bId: Types.ObjectId | string, growthRequest?: Types.ObjectId) {
   const pair = await Pair.create({ members: [aId, bId] });
 
   const claimA = await User.updateOne({ _id: aId, pairId: null }, { $set: { pairId: pair._id } });
@@ -60,6 +64,17 @@ export async function createPair(aId: Types.ObjectId | string, bId: Types.Object
     throw conflict('One of you is already paired', 'ALREADY_PAIRED');
   }
 
+  if (growthRequest) {
+    const [eligible, blocked] = await Promise.all([
+      User.countDocuments({ _id: { $in: [aId, bId] }, onboarded: true, discoverable: true, emailVerified: true }),
+      Block.exists({ $or: [{ blocker: aId, blocked: bId }, { blocker: bId, blocked: aId }] }),
+    ]);
+    if (eligible !== 2 || blocked) {
+      await User.updateMany({ _id: { $in: [aId, bId] }, pairId: pair._id }, { $set: { pairId: null } });
+      await Pair.deleteOne({ _id: pair._id });
+      throw notFound('That request is no longer available', 'REQUEST_GONE');
+    }
+  }
   await PairRequest.updateMany(
     { status: 'pending', $or: [{ from: { $in: [aId, bId] } }, { to: { $in: [aId, bId] } }] },
     { $set: { status: 'cancelled', respondedAt: new Date() } },
@@ -70,20 +85,22 @@ export async function createPair(aId: Types.ObjectId | string, bId: Types.Object
     emitToUser(id, 'pair:started', await serializePair(pair.toObject(), id));
   }
   await postSystemMessage(pair._id, "You're paired! Say hi, then pick a game or open the shared browser. 👋");
+  await recordGrowthPair(pair._id, pair.createdAt, growthRequest);
   return pair;
 }
 
 /** Accepts a pending request addressed to `acceptorId` and creates the pair. */
 export async function acceptRequest(requestId: string, acceptorId: string) {
   const req = await PairRequest.findOneAndUpdate(
-    { _id: requestId, to: acceptorId, status: 'pending' },
+    { _id: requestId, to: acceptorId, status: 'pending',
+      $or: [{ growthInvite: { $ne: true } }, { expiresAt: { $gt: new Date() } }] },
     { $set: { status: 'accepted', respondedAt: new Date() } },
     { new: true },
   );
   if (!req) throw notFound('That request is no longer available', 'REQUEST_GONE');
 
   try {
-    const pair = await createPair(req.from, req.to);
+    const pair = await createPair(req.from, req.to, req.growthInvite ? req._id : undefined);
     await notify(req.from, 'pair_accepted', {
       actorId: acceptorId,
       data: { pairId: String(pair._id) },
@@ -114,6 +131,8 @@ export async function endPair(pairId: Types.ObjectId | string, byUserId: string 
 
   await User.updateMany({ _id: { $in: pair.members }, pairId: pair._id }, { $set: { pairId: null } });
   await Message.deleteMany({ pair: pair._id });
+  await GrowthRound.deleteMany({ pair: pair._id });
+  await clearPreviewChat(String(pair._id));
   void destroyFolder(`f2s/chat/${pair._id}`);
   runPairEndedHooks(String(pair._id));
 

@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'api_client.dart';
+import 'push_registration.dart';
 
 @pragma('vm:entry-point')
 Future<void> pairzeeFcmBackgroundHandler(RemoteMessage message) async {
@@ -16,14 +17,19 @@ Future<void> pairzeeFcmBackgroundHandler(RemoteMessage message) async {
 }
 
 class PushService {
-  static final FlutterLocalNotificationsPlugin _local = FlutterLocalNotificationsPlugin();
-  static bool _initialized = false;
+  static final FlutterLocalNotificationsPlugin _local =
+      FlutterLocalNotificationsPlugin();
   static bool _fcmReady = false;
-  static String? _fcmToken;
+  static final _registration = PushRegistration(
+    initialize: _init,
+    hasSession: () => ApiClient.hasSession,
+    loadToken: () => FirebaseMessaging.instance.getToken(),
+    register: ApiClient.registerFcmToken,
+  );
   static void Function(String url, Map<String, dynamic> data)? onTapRoute;
 
   static bool get fcmReady => _fcmReady;
-  static String? get currentToken => _fcmToken;
+  static String? get currentToken => _registration.token;
 
   static const _channels = <AndroidNotificationChannel>[
     AndroidNotificationChannel(
@@ -65,45 +71,51 @@ class PushService {
   ];
 
   static Future<void> init() async {
-    if (_initialized) return;
-    _initialized = true;
+    await _registration.ready();
+  }
 
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-    await _local.initialize(
-      const InitializationSettings(android: androidInit),
-      onDidReceiveNotificationResponse: (resp) {
-        if (resp.payload == null || resp.payload!.isEmpty) return;
-        try {
-          final parsed = jsonDecode(resp.payload!) as Map<String, dynamic>;
-          onTapRoute?.call((parsed['url'] as String?) ?? '/', parsed);
-        } catch (_) {}
-      },
-    );
-
-    final androidPlugin = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    if (androidPlugin != null) {
-      await androidPlugin.requestNotificationsPermission();
-      for (final ch in _channels) {
-        await androidPlugin.createNotificationChannel(ch);
-      }
-    }
-
+  static Future<bool> _init() async {
     try {
+      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      await _local.initialize(
+        const InitializationSettings(android: androidInit),
+        onDidReceiveNotificationResponse: (resp) {
+          if (resp.payload == null || resp.payload!.isEmpty) return;
+          try {
+            final parsed = jsonDecode(resp.payload!) as Map<String, dynamic>;
+            onTapRoute?.call((parsed['url'] as String?) ?? '/', parsed);
+          } catch (_) {}
+        },
+      );
+
+      final androidPlugin = _local.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin != null) {
+        await androidPlugin.requestNotificationsPermission();
+        for (final ch in _channels) {
+          await androidPlugin.createNotificationChannel(ch);
+        }
+      }
+
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp();
       }
-      _fcmReady = true;
       FirebaseMessaging.onBackgroundMessage(pairzeeFcmBackgroundHandler);
-      await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
-      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
+      await FirebaseMessaging.instance
+          .requestPermission(alert: true, badge: true, sound: true);
+      await FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(
+              alert: true, badge: true, sound: true);
 
       FirebaseMessaging.onMessage.listen((msg) {
         final notif = msg.notification;
-        final title = notif?.title ?? (msg.data['title'] as String?) ?? 'Pairzee';
+        final title =
+            notif?.title ?? (msg.data['title'] as String?) ?? 'Pairzee';
         final body = notif?.body ?? (msg.data['body'] as String?) ?? '';
         final ch = (msg.data['channelId'] as String?) ?? 'general';
         if (title.isNotEmpty) {
-          unawaited(showLocal(title: title, body: body, channelId: ch, payload: msg.data));
+          unawaited(showLocal(
+              title: title, body: body, channelId: ch, payload: msg.data));
         }
       });
 
@@ -116,25 +128,29 @@ class PushService {
         onTapRoute?.call((initial.data['url'] as String?) ?? '/', initial.data);
       }
 
-      FirebaseMessaging.instance.onTokenRefresh.listen((token) {
-        _fcmToken = token;
-        if (ApiClient.hasSession) unawaited(ApiClient.registerFcmToken(token).catchError((_) {}));
-      });
+      FirebaseMessaging.instance.onTokenRefresh.listen(
+        (token) =>
+            unawaited(_registration.refresh(token).catchError((Object error) {
+          debugPrint('Pairzee push: token refresh could not be registered');
+        })),
+        onError: (Object error) {
+          debugPrint('Pairzee push: Firebase token stream reported an error');
+        },
+      );
+      _fcmReady = true;
+      return true;
     } catch (e) {
       _fcmReady = false;
-      debugPrint('FCM not active yet (bundle google-services.json to enable background wakeup): $e');
+      debugPrint('Pairzee push: initialization failed (${e.runtimeType})');
+      return false;
     }
   }
 
-  static Future<void> syncTokenWithApi() async {
-    if (!_fcmReady || !ApiClient.hasSession) return;
+  static Future<void> syncTokenWithApi({bool Function()? stillCurrent}) async {
     try {
-      _fcmToken ??= await FirebaseMessaging.instance.getToken();
-      if (_fcmToken != null && _fcmToken!.isNotEmpty) {
-        await ApiClient.registerFcmToken(_fcmToken!);
-      }
-    } catch (_) {
-      // Best effort.
+      await _registration.sync(stillCurrent: stillCurrent);
+    } catch (e) {
+      debugPrint('Pairzee push: device registration failed (${e.runtimeType})');
     }
   }
 
@@ -147,7 +163,9 @@ class PushService {
     final details = AndroidNotificationDetails(
       channelId,
       channelId,
-      importance: channelId == 'calls' || channelId == 'pair_requests' ? Importance.max : Importance.high,
+      importance: channelId == 'calls' || channelId == 'pair_requests'
+          ? Importance.max
+          : Importance.high,
       priority: Priority.high,
     );
     await _local.show(
@@ -159,4 +177,3 @@ class PushService {
     );
   }
 }
-
