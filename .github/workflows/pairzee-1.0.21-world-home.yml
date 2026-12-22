@@ -25,7 +25,7 @@ jobs:
         run: |
           base=30ff39a608c8e1b3d4ac0d2675e5a06e3362f4d6
           git merge-base --is-ancestor "$base" HEAD
-          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 11
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 12
           test -f lib/features/pair/your_turn/your_turn_card.dart
           test -f lib/features/pair/vibe_together.dart
           test "$(grep '^version:' pubspec.yaml)" = 'version: 1.0.21+31'

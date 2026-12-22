@@ -530,7 +530,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                               entryBuilder: (onTap) => _WorldEntrance(
                                 title: 'Mood Picks',
                                 subtitle: 'Bored? Pick something.',
-                                asset: 'assets/art/pair-space.webp',
+                                asset: 'assets/art/mood-picks.webp',
                                 onTap: onTap,
                               ),
                             )),

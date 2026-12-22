@@ -233,7 +233,7 @@ void main() {
         await settleCinematicArt(tester, {
           'assets/art/our-world-home.webp',
           'assets/art/pair-cinematic-scene.webp',
-          'assets/art/pair-space.webp',
+          'assets/art/mood-picks.webp',
         });
         await tester.pumpAndSettle();
         await capture('pair-space');
