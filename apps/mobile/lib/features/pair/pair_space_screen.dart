@@ -635,7 +635,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               onSend: (emoji) {
                 final app = widget.appState;
                 if (app.user?.id != me.id || app.pair?.id != pair.id ||
-                    !app.socketConnected || app.socket?.connected != true) return;
+                    !app.socketConnected || app.socket?.connected != true) {
+                  return;
+                }
                 app.socket!.emit('emoji:send', {'emoji': emoji});
               },
             ),
