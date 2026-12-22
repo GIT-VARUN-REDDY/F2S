@@ -198,7 +198,12 @@ void main() {
         expect(find.text('Vibe Together'), findsNothing);
 
         await mount('ari');
+        expect(find.text('Our World'), findsOneWidget);
         expect(find.text(_prompt), findsOneWidget);
+        expect(tester.getTopLeft(find.text('Our World')).dy,
+            lessThan(tester.getTopLeft(find.text('Your Turn')).dy));
+        expect(tester.getTopLeft(find.text('Your Turn')).dy,
+            lessThan(tester.getTopLeft(find.text('Vibe Together')).dy));
         expect(
           find.text('Draw the left half. Your pair draws the right half.'),
           findsOneWidget,
@@ -215,7 +220,7 @@ void main() {
       expect(find.descendant(of: vibeButton, matching: find.byType(Icon)),
           findsNothing);
         await settleCinematicArt(tester, {
-          'assets/art/pair-cinematic-scene.webp',
+          'assets/art/our-world-home.webp',
         });
         await tester.pumpAndSettle();
         await capture('pair-space');
@@ -258,6 +263,14 @@ void main() {
         await tester.tap(find.text('Open Watch'));
         await tester.pumpAndSettle();
         expect(states.last.pairSubTab, 3);
+        // Drawing and Watch stay uncluttered; the home can be reached directly.
+        await tester.scrollUntilVisible(find.text('Back to Our World'), -300,
+            scrollable: find.byType(Scrollable).first);
+        await tester.tap(find.text('Back to Our World'));
+        await tester.pumpAndSettle();
+        expect(states.last.pairSubTab, 0);
+        expect(find.text('Our World'), findsOneWidget);
+        expect(find.text('Both halves are ready'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
         for (final state in states) {
           state.dispose();

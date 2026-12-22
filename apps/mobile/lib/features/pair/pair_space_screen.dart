@@ -49,6 +49,20 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   final List<({String id, String emoji})> _bursts = [];
   StreamSubscription? _burstSub;
   final GlobalKey _gamesAnchor = GlobalKey();
+  final ScrollController _pairScroll = ScrollController();
+
+  void _returnToWorld() {
+    widget.appState.setPairSubTab(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pairScroll.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _pairScroll.jumpTo(0);
+      } else {
+        unawaited(_pairScroll.animateTo(0,
+          duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic));
+      }
+    });
+  }
 
   void _openActivity(int tab) {
     widget.appState.setPairSubTab(tab);
@@ -139,6 +153,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   @override
   void dispose() {
     _burstSub?.cancel();
+    _pairScroll.dispose();
     super.dispose();
   }
 
@@ -351,6 +366,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
       children: [
         const Positioned.fill(child: PairSpaceGlassBackdrop()),
         ListView(
+          controller: _pairScroll,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             DecoratedBox(
@@ -440,6 +456,48 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ],
             ]),
             const SizedBox(height: 9),
+            if (widget.ourWorldEnabled)
+              Offstage(
+                offstage: tabIdx != 0,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    key: ValueKey(('our-world', me.id, pair.id)),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _OurWorldHero(daysTogether: daysTogether.toInt()),
+                      const SizedBox(height: 12),
+                      widget.yourTurnBuilder?.call(context, widget.appState) ??
+                          YourTurnCard(appState: widget.appState),
+                      const SizedBox(height: 10),
+                      VibeTogetherButton(
+                        myMood: me.mood,
+                        partnerMood: partner.mood,
+                        onSelected: (activity) => unawaited(_openVibe(activity)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (widget.ourWorldEnabled && tabIdx != 0)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: _returnToWorld,
+                  icon: const Icon(Icons.home_outlined),
+                  label: const Text('Back to Our World'),
+                ),
+              ),
+            if (widget.ourWorldEnabled && tabIdx == 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(3, 3, 3, 10),
+                child: Semantics(
+                  header: true,
+                  child: Text('Do something together',
+                      style: Theme.of(context).textTheme.titleLarge),
+                ),
+              ),
+            SizedBox(key: _gamesAnchor),
             _CinematicPairArt(tab: tabIdx),
             const SizedBox(height: 9),
             PairActivityTabs(
@@ -448,34 +506,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               cinematic: true,
             ),
             const SizedBox(height: 9),
-            if (widget.ourWorldEnabled && tabIdx == 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Column(
-                  key: ValueKey(('our-world', me.id, pair.id)),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(3, 4, 3, 8),
-                        child: Text(
-                          'Our World',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
-                    widget.yourTurnBuilder?.call(context, widget.appState) ??
-                        YourTurnCard(appState: widget.appState),
-                    const SizedBox(height: 8),
-                    VibeTogetherButton(
-                      myMood: me.mood,
-                      partnerMood: partner.mood,
-                      onSelected: (activity) => unawaited(_openVibe(activity)),
-                    ),
-                  ],
-                ),
-              ),
             ResumeChessCard(
               key: ValueKey((me.id, pair.id, partner.id)),
               appState: widget.appState,
@@ -484,7 +514,6 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               partnerId: partner.id,
               onResume: _resumeChess,
             ),
-            SizedBox(key: _gamesAnchor),
             AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -628,6 +657,87 @@ class _CinematicAvatar extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(2),
         child: AvatarBadge(name: name, photoUrl: photo, size: 65),
+      ),
+    );
+  }
+}
+
+/// A shared home, not a reward ledger: the only progress shown is the
+/// real pair creation date. The scene is atmospheric, not a claim that rooms
+/// or collectibles are already implemented.
+class _OurWorldHero extends StatelessWidget {
+  const _OurWorldHero({required this.daysTogether});
+  final int daysTogether;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PairzeeColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ExcludeSemantics(
+              child: Image.asset(
+                'assets/art/our-world-home.webp',
+                fit: BoxFit.cover,
+                alignment: Alignment.centerRight,
+                errorBuilder: (_, __, ___) => ColoredBox(
+                  color: c.isDark ? const Color(0xff33264f) : const Color(0xff69558f),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xf019142c), Color(0xd9261d40), Color(0x10261d40)],
+                  stops: [0, .48, 1],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 17, 14, 18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 112),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'DAY $daysTogether TOGETHER',
+                    style: text.labelSmall?.copyWith(
+                      color: const Color(0xffe6dcff),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Semantics(
+                    header: true,
+                    child: Text('Our World',
+                        style: text.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          height: 1.03,
+                        )),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    'A little space for\njust the two of you.',
+                    style: text.bodyMedium?.copyWith(
+                      color: const Color(0xfff5efff),
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
