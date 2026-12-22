@@ -529,7 +529,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                               onSelected: (activity) => unawaited(_openVibe(activity)),
                               entryBuilder: (onTap) => _WorldEntrance(
                                 title: 'Mood Picks',
-                                subtitle: 'Ideas for both moods',
+                                subtitle: 'Bored? Pick something.',
                                 asset: 'assets/art/pair-space.webp',
                                 onTap: onTap,
                               ),
