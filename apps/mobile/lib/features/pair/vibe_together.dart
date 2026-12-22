@@ -104,7 +104,7 @@ class _VibeTogetherButtonState extends State<VibeTogetherButton> {
   Widget build(BuildContext context) => widget.entryBuilder?.call(_open) ?? FilledButton(
     onPressed: _open,
     style: FilledButton.styleFrom(minimumSize: const Size(48, 50)),
-    child: const Text('Vibe Together', textAlign: TextAlign.center),
+    child: const Text('Mood Picks', textAlign: TextAlign.center),
   );
 }
 
@@ -191,7 +191,7 @@ class _VibeSheetState extends State<_VibeSheet> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Close Vibe Together',
+                    tooltip: 'Close Mood Picks',
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
                   ),

@@ -49,7 +49,7 @@ void main() {
             ),
           ),
         );
-        await tester.tap(find.text('Vibe Together'));
+        await tester.tap(find.text('Mood Picks'));
         await tester.pumpAndSettle();
         expect(
           find.text('An idea based on your current mood.'),
@@ -70,11 +70,11 @@ void main() {
         expect(find.text('My mood: Sad'), findsOneWidget);
         expect(find.text('Start a gentle conversation'), findsOneWidget);
         expect(selected, isEmpty);
-        await tester.ensureVisible(find.byTooltip('Close Vibe Together'));
-        await tester.tap(find.byTooltip('Close Vibe Together'));
+        await tester.ensureVisible(find.byTooltip('Close Mood Picks'));
+        await tester.tap(find.byTooltip('Close Mood Picks'));
         await tester.pumpAndSettle();
         expect(selected, isEmpty);
-        await tester.tap(find.text('Vibe Together'));
+        await tester.tap(find.text('Mood Picks'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Open Games'));
         await tester.tap(find.text('Open Games'));

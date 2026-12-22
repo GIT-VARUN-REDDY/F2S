@@ -207,7 +207,7 @@ void main() {
 
         await mount('ari', enabled: false);
         expect(find.text('Today, together'), findsNothing);
-        expect(find.text('Vibe Together'), findsNothing);
+        expect(find.text('Mood Picks'), findsNothing);
 
         await mount('ari');
         expect(find.text('Our World'), findsOneWidget);
@@ -215,7 +215,7 @@ void main() {
         expect(tester.getTopLeft(find.text('Our World')).dy,
             lessThan(tester.getTopLeft(find.text('Today, together')).dy));
         expect(tester.getTopLeft(find.text('Today, together')).dy,
-            lessThan(tester.getTopLeft(find.text('Vibe Together')).dy));
+            lessThan(tester.getTopLeft(find.text('Mood Picks')).dy));
         expect(
           find.text('Draw the left half.'),
           findsOneWidget,
@@ -224,11 +224,11 @@ void main() {
           find.text('The full picture appears when you both finish.'),
           findsOneWidget,
         );
-        expect(find.text('Vibe Together'), findsOneWidget);
+        expect(find.text('Mood Picks'), findsOneWidget);
         expect(find.text('Your shared stats'), findsNothing);
         expect(tester.getSize(find.ancestor(of: find.text('Hangout'),
           matching: find.byType(Material)).first).width,
-          closeTo(tester.getSize(find.ancestor(of: find.text('Vibe Together'),
+          closeTo(tester.getSize(find.ancestor(of: find.text('Mood Picks'),
           matching: find.byType(Material)).first).width, .01));
         await settleCinematicArt(tester, {
           'assets/art/our-world-home.webp',
@@ -316,8 +316,8 @@ void main() {
         await tester.pumpAndSettle();
         await capture('both-halves');
 
-        await tester.ensureVisible(find.text('Vibe Together'));
-        await tester.tap(find.text('Vibe Together'));
+        await tester.ensureVisible(find.text('Mood Picks'));
+        await tester.tap(find.text('Mood Picks'));
         await tester.pumpAndSettle();
         expect(
           find.text('An idea based on both current moods.'),
