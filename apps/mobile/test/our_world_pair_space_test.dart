@@ -278,6 +278,10 @@ void main() {
         expect(find.textContaining('Offline'), findsOneWidget);
         final spark = find.byKey(const ValueKey('spark-send-❤️'));
         await tester.ensureVisible(spark);
+        // The additional streak row makes the spark strip scroll just below
+        // the initial viewport. Complete the scroll layout before holding it.
+        await tester.pumpAndSettle();
+        expect(spark.hitTestable(), findsOneWidget);
         final held = await tester.startGesture(tester.getCenter(spark));
         await tester.pump(const Duration(milliseconds: 600));
         await held.moveBy(const Offset(110, -185));
