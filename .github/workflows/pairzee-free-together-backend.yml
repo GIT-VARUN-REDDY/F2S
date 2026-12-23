@@ -37,4 +37,4 @@ jobs:
       - run: npm run typecheck -w @f2s/api
       - run: npm run build -w @f2s/api
       - run: npm run test -w @f2s/api
-      - run: npm run typecheck -w @f2s/web
+      # Public web is not built or deployed from this isolated API branch.
