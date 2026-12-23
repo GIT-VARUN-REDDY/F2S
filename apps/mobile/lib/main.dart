@@ -17,6 +17,7 @@ import 'features/pair/watch_tab.dart';
 import 'features/profile/profile_photo_gate.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/shell/pairzee_opening_screen.dart';
+import 'features/shell/pairzee_bottom_nav.dart';
 import 'theme/pairzee_theme.dart';
 import 'theme/appearance_colors.dart';
 
@@ -92,13 +93,16 @@ class _PairzeeAppState extends State<PairzeeApp> {
   Widget build(BuildContext context) {
     final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return MaterialApp(
-      themeAnimationDuration:
-          reduce ? Duration.zero : const Duration(milliseconds: 210),
+      themeAnimationDuration: reduce
+          ? Duration.zero
+          : const Duration(milliseconds: 210),
       title: 'Pairzee',
       navigatorKey: widget.checkForUpdates && kReleaseMode
-          ? UpdateService.navigatorKey : null,
-      scaffoldMessengerKey:
-          widget.checkForUpdates ? UpdateService.messengerKey : null,
+          ? UpdateService.navigatorKey
+          : null,
+      scaffoldMessengerKey: widget.checkForUpdates
+          ? UpdateService.messengerKey
+          : null,
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: _lightTheme,
@@ -202,7 +206,8 @@ class _RootGateState extends State<_RootGate> {
         final u = widget.appState.user;
         final Widget screen;
         if (!widget.appState.booted ||
-            (_openingMotionPending && !MediaQuery.disableAnimationsOf(context)) ||
+            (_openingMotionPending &&
+                !MediaQuery.disableAnimationsOf(context)) ||
             (u == null && widget.appState.recoveringSession)) {
           screen = const PairzeeOpeningScreen(key: ValueKey('splash'));
         } else if (widget.appState.sessionError case final message?) {
@@ -317,6 +322,26 @@ class _MainShellState extends State<_MainShell> {
     final tab = paired && appState.activeTab == 0 ? 1 : appState.activeTab;
     if (tab != 2) _lastMainTab = tab;
     void closeSettings() => appState.setTab(paired ? 1 : _lastMainTab);
+    final navIndex = tab == 2
+        ? 2
+        : (tab == 1 &&
+              (!paired || appState.pairHangoutOpen || appState.pairSubTab != 0))
+        ? 1
+        : 0;
+    void selectDestination(int destination) {
+      if (destination == navIndex) return;
+      if (destination == 2) {
+        appState.setTab(2);
+      } else if (destination == 0) {
+        if (paired) appState.returnToPairHome();
+        appState.setTab(paired ? 1 : 0);
+      } else {
+        if (paired && !appState.pairHangoutOpen) {
+          appState.setPairSubTab(0);
+        }
+        appState.setTab(1);
+      }
+    }
 
     final shell = Stack(
       children: [
@@ -403,9 +428,7 @@ class _MainShellState extends State<_MainShell> {
                                   }
                                 } on ApiError catch (error) {
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(
-                                      context,
-                                    ).showSnackBar(
+                                    ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(content: Text(error.message)),
                                     );
                                   }
@@ -448,8 +471,7 @@ class _MainShellState extends State<_MainShell> {
                                   children: [
                                     Icon(
                                       u.dnd
-                                          ? Icons
-                                                .notifications_active_outlined
+                                          ? Icons.notifications_active_outlined
                                           : Icons.do_not_disturb_on_outlined,
                                       size: 18,
                                       color: c.ink2,
@@ -519,9 +541,15 @@ class _MainShellState extends State<_MainShell> {
                     ),
                   ),
                 ),
+          bottomNavigationBar: _watchFullscreen
+              ? null
+              : PairzeeBottomNav(
+                  selected: navIndex,
+                  onSelected: selectDestination,
+                ),
           body: SafeArea(
             top: false,
-            bottom: !_watchFullscreen,
+            bottom: false,
             left: false,
             right: false,
             child: Column(
@@ -567,6 +595,7 @@ class _MainShellState extends State<_MainShell> {
                           1 => PairSpaceScreen(
                             appState: appState,
                             watchDocked: true,
+                            bottomNavigation: true,
                             onStartCall: (mode) =>
                                 callKey.currentState?.startCall(mode),
                           ),
@@ -585,8 +614,7 @@ class _MainShellState extends State<_MainShell> {
                                             id,
                                             mutualLikeOnly: true,
                                           );
-                                      final paired =
-                                          response['paired'] == true;
+                                      final paired = response['paired'] == true;
                                       if (paired) {
                                         await appState.refreshSession();
                                       }

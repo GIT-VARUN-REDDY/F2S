@@ -27,6 +27,7 @@ class PairSpaceScreen extends StatefulWidget {
     required this.appState,
     required this.onStartCall,
     this.watchDocked = false,
+    this.bottomNavigation = false,
     this.ourWorldEnabled = const bool.fromEnvironment(
       'PAIRZEE_OUR_WORLD_PREVIEW',
     ),
@@ -37,6 +38,7 @@ class PairSpaceScreen extends StatefulWidget {
   final AppState appState;
   final void Function(String mode) onStartCall;
   final bool watchDocked;
+  final bool bottomNavigation;
   final bool ourWorldEnabled;
   final Widget Function(BuildContext, AppState)? yourTurnBuilder;
   final Future<GrowthStatus> Function() loadGrowth;
@@ -50,6 +52,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   final List<({String id, String emoji})> _bursts = [];
   StreamSubscription? _burstSub;
   bool _holdingSpark = false;
+  bool? _lastHangout;
   final GlobalKey _gamesAnchor = GlobalKey();
   final ScrollController _pairScroll = ScrollController();
 
@@ -369,6 +372,14 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
     final tabIdx = widget.appState.pairSubTab;
     final inHangout = !widget.ourWorldEnabled ||
         widget.appState.pairHangoutOpen || tabIdx != 0;
+    // Bottom-tab changes keep the single Watch host alive, but start each
+    // destination at its own top rather than inheriting a deep scroll offset.
+    if (widget.bottomNavigation && _lastHangout != inHangout) {
+      _lastHangout = inHangout;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pairScroll.hasClients) _pairScroll.jumpTo(0);
+      });
+    }
     // Watch owns its fullscreen/mini-player Back behavior. For the other
     // Hangout activities, Android Back returns to the private home.
     final backToHome = widget.ourWorldEnabled && inHangout && tabIdx != 3;
@@ -568,7 +579,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         child: widget.yourTurnBuilder?.call(context, widget.appState) ??
                             YourTurnCard(appState: widget.appState),
                       ),
-                      Padding(
+                      if (!widget.bottomNavigation) Padding(
                         padding: EdgeInsets.only(bottom: 8 + 3 * roomy),
                         child: IntrinsicHeight(
                           child: Row(
@@ -608,7 +619,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               SizedBox(key: _gamesAnchor),
               Row(
                 children: [
-                  IconButton(
+                  if (!widget.bottomNavigation) IconButton(
                     onPressed: _returnToWorld,
                     tooltip: 'Back to Our World',
                     icon: const Icon(Icons.arrow_back_rounded),
@@ -623,6 +634,21 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                 ],
               ),
               const SizedBox(height: 6),
+              if (widget.bottomNavigation) ...[
+                VibeTogetherButton(
+                  myMood: me.mood,
+                  partnerMood: partner.mood,
+                  onSelected: (activity) => unawaited(_openVibe(activity)),
+                  entryBuilder: (onTap) => _WorldEntrance(
+                    horizontal: true,
+                    title: 'Bored? Pick a mood',
+                    subtitle: 'Find something to do together.',
+                    asset: 'assets/art/mood-picks.webp',
+                    onTap: onTap,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
             ],
             if (inHangout) ...[
               if (!widget.ourWorldEnabled) SizedBox(key: _gamesAnchor),
@@ -948,7 +974,9 @@ class _WorldEntrance extends StatelessWidget {
   const _WorldEntrance({
     required this.title, required this.subtitle, required this.asset, required this.onTap,
     this.roomy = 0,
+    this.horizontal = false,
   });
+  final bool horizontal;
   final String title, subtitle, asset;
   final double roomy;
   final VoidCallback onTap;
@@ -963,7 +991,30 @@ class _WorldEntrance extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Column(
+        child: horizontal
+            ? Row(
+                children: [
+                  SizedBox(width: 112, height: 94,
+                    child: Image.asset(asset, fit: BoxFit.cover,
+                      excludeFromSemantics: true)),
+                  const SizedBox(width: 12),
+                  Expanded(child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: text.titleMedium?.copyWith(
+                          color: c.ink, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        Text(subtitle, style: text.bodySmall?.copyWith(color: c.ink2)),
+                      ],
+                    ),
+                  )),
+                  Icon(Icons.chevron_right_rounded, color: c.ink2),
+                  const SizedBox(width: 8),
+                ],
+              )
+            : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AspectRatio(

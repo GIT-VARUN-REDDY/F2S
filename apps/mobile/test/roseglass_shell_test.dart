@@ -51,7 +51,10 @@ void main() {
       );
       await step();
       final shell = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(shell.bottomNavigationBar, isNull);
+      expect(shell.bottomNavigationBar, isNotNull);
+      expect(find.byKey(const ValueKey('bottom-nav-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('bottom-nav-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('bottom-nav-2')), findsOneWidget);
       final header = find.byKey(const ValueKey('shell-top-header'));
       expect(header, findsOneWidget);
       expect(
@@ -101,6 +104,19 @@ void main() {
         expect(state.activeTab, 1);
       }
 
+      await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
+      await step();
+      expect(state.activeTab, 2);
+      await tester.tap(find.byKey(const ValueKey('bottom-nav-0')));
+      await step();
+      expect(state.activeTab, paired ? 1 : 0);
+      await tester.tap(find.byKey(const ValueKey('bottom-nav-1')));
+      await step();
+      expect(state.activeTab, 1);
+      if (paired) expect(state.pairHangoutOpen, isTrue);
+      await tester.tap(find.byKey(const ValueKey('bottom-nav-0')));
+      await step();
+      if (paired) expect(state.pairHangoutOpen, isFalse);
       expect(tester.takeException(), isNull);
       await step();
       await tester.pumpWidget(const SizedBox());
