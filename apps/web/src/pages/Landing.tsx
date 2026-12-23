@@ -141,10 +141,10 @@ export default function Landing() {
                 className="btn btn--primary btn--lg"
               >
                 <Icon name="download" />
-                Download Android 1.0.21 (.apk)
+                Download Android 1.0.23 (.apk)
               </a>
             </div>
-            <p className="hero__note">On 1.0.12 through 1.0.20? Install this update without uninstalling. On 1.0.10? It installs separately.</p>
+            <p className="hero__note">On 1.0.12 through 1.0.22? Install this update without uninstalling. On 1.0.10? It installs separately.</p>
             <p className="hero__note"><a href={LEGACY_APK_URL} download="pairzee.apk">Download the original 1.0.10 APK</a></p>
             <p className="hero__note">Android only. Free to join in the app. Ages 18+.</p>
           </div>
@@ -227,7 +227,7 @@ export default function Landing() {
             <div className="cta__actions">
               <a href={APK_URL} download={APK_FILENAME} className="btn btn--primary btn--lg">
                 <Icon name="download" />
-                Download Android 1.0.21 (.apk)
+                Download Android 1.0.23 (.apk)
               </a>
             </div>
           </div>
