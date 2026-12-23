@@ -11,6 +11,7 @@ import 'features/calls/call_alert_access.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/discover/mutual_likes_banner.dart';
 import 'features/notifications/notifications_sheet.dart';
+import 'features/notifications/home_notification_button.dart';
 import 'features/pair/pair_space_screen.dart';
 import 'features/pair/partner_activity_notch.dart';
 import 'features/pair/watch_tab.dart';
@@ -287,9 +288,6 @@ class _RootGateState extends State<_RootGate> {
   }
 }
 
-// A transparent header keeps the full-bleed Pair Space surface unobstructed.
-const double _headerHeight = 72;
-
 class _MainShell extends StatefulWidget {
   const _MainShell({required this.appState, required this.callKey});
   final AppState appState;
@@ -304,6 +302,7 @@ class _MainShellState extends State<_MainShell> {
   final _nativeCallPip = ValueNotifier<bool>(false);
   bool _watchFullscreen = false;
   int _lastMainTab = 0;
+  final _profileKey = GlobalKey<ProfileScreenState>();
 
   @override
   void dispose() {
@@ -316,12 +315,14 @@ class _MainShellState extends State<_MainShell> {
   Widget build(BuildContext context) {
     final appState = widget.appState;
     final callKey = widget.callKey;
-    final c = PairzeeColors.of(context);
     final u = appState.user!;
     final paired = u.pairId != null || appState.pair != null;
     final tab = paired && appState.activeTab == 0 ? 1 : appState.activeTab;
     if (tab != 2) _lastMainTab = tab;
-    void closeSettings() => appState.setTab(paired ? 1 : _lastMainTab);
+    void closeSettings() {
+      if (_profileKey.currentState?.backToOverview() ?? false) return;
+      appState.setTab(paired ? 1 : _lastMainTab);
+    }
     final navIndex = tab == 2
         ? 2
         : (tab == 1 &&
@@ -329,7 +330,10 @@ class _MainShellState extends State<_MainShell> {
         ? 1
         : 0;
     void selectDestination(int destination) {
-      if (destination == navIndex) return;
+      if (destination == navIndex) {
+        if (destination == 2) _profileKey.currentState?.backToOverview();
+        return;
+      }
       if (destination == 2) {
         appState.setTab(2);
       } else if (destination == 0) {
@@ -347,200 +351,6 @@ class _MainShellState extends State<_MainShell> {
       children: [
         Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: _watchFullscreen
-              ? null
-              : PreferredSize(
-                  preferredSize: const Size.fromHeight(_headerHeight),
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
-                      child: Row(
-                        key: const ValueKey('shell-top-header'),
-                        children: [
-                          if (tab == 2)
-                            IconButton(
-                              tooltip: 'Back from Settings',
-                              onPressed: closeSettings,
-                              icon: const Icon(Icons.arrow_back_rounded),
-                            ),
-                          const Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: AlignmentDirectional.centerStart,
-                                child: PairzeeLogo(
-                                  key: ValueKey('navbar-brand'),
-                                  height: 34,
-                                  wordGap: 5,
-                                ),
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: appState.unreadNotifs == 0
-                                ? 'Notifications'
-                                : 'Notifications, ${appState.unreadNotifs} unread',
-                            onPressed: () =>
-                                showNotificationsSheet(context, appState),
-                            icon: Badge(
-                              isLabelVisible: appState.unreadNotifs > 0,
-                              backgroundColor: c.ember,
-                              textColor: c.foregroundOn(c.ember),
-                              label: Text(
-                                appState.unreadNotifs > 99
-                                    ? '99+'
-                                    : '${appState.unreadNotifs}',
-                              ),
-                              child: Icon(
-                                Icons.notifications_outlined,
-                                size: 25,
-                                color: c.ink,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          PopupMenuButton<String>(
-                            tooltip: 'Account options',
-                            offset: const Offset(0, 48),
-                            color: c.glassSolid,
-                            surfaceTintColor: Colors.transparent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                            onSelected: (v) async {
-                              if (v == 'settings') {
-                                appState.setTab(2);
-                              } else if (v == 'primary') {
-                                appState.setTab(tab == 0 ? 1 : 0);
-                              } else if (v == 'appearance') {
-                                appState.setThemeMode(
-                                  c.isDark ? ThemeMode.light : ThemeMode.dark,
-                                );
-                              } else if (v == 'dnd') {
-                                try {
-                                  final next = await ApiClient.setSettings(
-                                    dnd: !u.dnd,
-                                  );
-                                  if (appState.user?.id == u.id) {
-                                    appState.setUser(next);
-                                  }
-                                } on ApiError catch (error) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(error.message)),
-                                    );
-                                  }
-                                }
-                              } else if (v == 'logout') {
-                                await appState.logout();
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              if (!paired && tab != 2)
-                                PopupMenuItem(
-                                  value: 'primary',
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        tab == 0
-                                            ? Icons.link
-                                            : Icons.explore_outlined,
-                                        size: 18,
-                                        color: c.ink2,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        tab == 0 ? 'Pair Space' : 'Discover',
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              PopupMenuItem(
-                                value: 'appearance',
-                                child: Text(
-                                  c.isDark
-                                      ? 'Use light theme'
-                                      : 'Use dark theme',
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'dnd',
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      u.dnd
-                                          ? Icons.notifications_active_outlined
-                                          : Icons.do_not_disturb_on_outlined,
-                                      size: 18,
-                                      color: c.ink2,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      u.dnd
-                                          ? 'Turn off Do Not Disturb'
-                                          : 'Do Not Disturb',
-                                      style: TextStyle(
-                                        color: c.ink,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuDivider(height: 8),
-                              PopupMenuItem(
-                                value: 'settings',
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.settings_outlined,
-                                      size: 18,
-                                      color: c.ink2,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    const Text('Settings'),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'logout',
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.logout_rounded,
-                                      size: 18,
-                                      color: c.danger,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      'Sign out',
-                                      style: TextStyle(
-                                        color: c.danger,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            child: SizedBox.square(
-                              dimension: 48,
-                              child: Center(
-                                child: AvatarBadge(
-                                  name: u.name,
-                                  photoUrl: u.photos.firstOrNull?.thumb,
-                                  size: 40,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
           bottomNavigationBar: _watchFullscreen
               ? null
               : PairzeeBottomNav(
@@ -548,7 +358,7 @@ class _MainShellState extends State<_MainShell> {
                   onSelected: selectDestination,
                 ),
           body: SafeArea(
-            top: false,
+            top: !_watchFullscreen,
             bottom: false,
             left: false,
             right: false,
@@ -558,6 +368,15 @@ class _MainShellState extends State<_MainShell> {
                   visible: !_watchFullscreen,
                   child: const CallAlertAccess(),
                 ),
+                if (!_watchFullscreen && navIndex == 0 &&
+                    (tab == 0 || appState.pair == null))
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+                      child: HomeNotificationButton(appState: appState),
+                    ),
+                  ),
                 Expanded(
                   child: WatchNavigationHost(
                     appState: appState,
@@ -596,10 +415,11 @@ class _MainShellState extends State<_MainShell> {
                             appState: appState,
                             watchDocked: true,
                             bottomNavigation: true,
+                            showHomeNotifications: navIndex == 0,
                             onStartCall: (mode) =>
                                 callKey.currentState?.startCall(mode),
                           ),
-                          2 => ProfileScreen(appState: appState),
+                          2 => ProfileScreen(key: _profileKey, appState: appState),
                           _ => DiscoverScreen(
                             appState: appState,
                             mutualLikesBanner:
@@ -636,7 +456,7 @@ class _MainShellState extends State<_MainShell> {
           Positioned(
             left: 12,
             right: 12,
-            top: MediaQuery.paddingOf(context).top + _headerHeight,
+            top: MediaQuery.paddingOf(context).top + 62,
             child: PartnerActivityNotch(
               appState: appState,
               obscured: _callObscuresWatch,

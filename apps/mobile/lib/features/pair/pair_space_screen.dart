@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../../theme/pairzee_artwork.dart';
 import '../../theme/pairzee_theme.dart';
 import '../growth/same_brain_card.dart';
+import '../notifications/home_notification_button.dart';
 import 'pending_pair_requests.dart';
 import '../profile/mood_orb.dart';
 import 'chat_sheet.dart';
@@ -28,6 +29,7 @@ class PairSpaceScreen extends StatefulWidget {
     required this.onStartCall,
     this.watchDocked = false,
     this.bottomNavigation = false,
+    this.showHomeNotifications = false,
     this.ourWorldEnabled = const bool.fromEnvironment(
       'PAIRZEE_OUR_WORLD_PREVIEW',
     ),
@@ -39,6 +41,7 @@ class PairSpaceScreen extends StatefulWidget {
   final void Function(String mode) onStartCall;
   final bool watchDocked;
   final bool bottomNavigation;
+  final bool showHomeNotifications;
   final bool ourWorldEnabled;
   final Widget Function(BuildContext, AppState)? yourTurnBuilder;
   final Future<GrowthStatus> Function() loadGrowth;
@@ -503,6 +506,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ],
                     )),
                     pairOptions(c.ink2),
+                    if (widget.showHomeNotifications)
+                      HomeNotificationButton(appState: widget.appState),
                   ],
                 ),
               ),
@@ -548,6 +553,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                           partnerPhoto: partner.photos.firstOrNull?.thumb,
                           online: partner.isOnline,
                           options: pairOptions(Colors.white),
+                          notification: widget.showHomeNotifications
+                              ? HomeNotificationButton(appState: widget.appState, onArtwork: true)
+                              : null,
                         ),
                       ),
                       Padding(
@@ -888,7 +896,7 @@ class _PairHomeFillState extends State<_PairHomeFill> {
 class _OurWorldHero extends StatelessWidget {
   const _OurWorldHero({
     required this.daysTogether, required this.myName, required this.partnerName,
-    required this.online, required this.options, this.myPhoto, this.partnerPhoto,
+    required this.online, required this.options, this.notification, this.myPhoto, this.partnerPhoto,
     this.roomy = 0,
   });
   final int daysTogether;
@@ -897,6 +905,7 @@ class _OurWorldHero extends StatelessWidget {
   final String? myPhoto, partnerPhoto;
   final bool online;
   final Widget options;
+  final Widget? notification;
 
   @override
   Widget build(BuildContext context) {
@@ -929,6 +938,10 @@ class _OurWorldHero extends StatelessWidget {
                     style: text.labelLarge?.copyWith(color: Colors.white,
                       letterSpacing: 2, fontWeight: FontWeight.w700))),
                   options,
+                  if (notification != null) ...[
+                    const SizedBox(width: 4),
+                    notification!,
+                  ],
                 ]),
                 SizedBox(height: 36 + 54 * roomy),
                 Row(

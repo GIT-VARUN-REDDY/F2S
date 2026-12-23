@@ -54,9 +54,7 @@ class PairzeeBottomNav extends StatelessWidget {
                     child: DecoratedBox(
                       key: const ValueKey('bottom-nav-selection'),
                       decoration: BoxDecoration(
-                        color: c.isDark
-                            ? Color.lerp(c.glassSolid, c.tide, .23)
-                            : Color.lerp(c.glassSolid, c.tide, .15),
+                        gradient: c.activePillGrad,
                         borderRadius: BorderRadius.circular(28),
                       ),
                     ),
@@ -81,7 +79,7 @@ class PairzeeBottomNav extends StatelessWidget {
                                     child: Icon(
                                       i == selected ? activeIcons[i] : icons[i],
                                       size: 25,
-                                      color: i == selected ? c.ink : c.ink3,
+                                      color: i == selected ? c.activePillInk : c.ink3,
                                     ),
                                   ),
                                 ),

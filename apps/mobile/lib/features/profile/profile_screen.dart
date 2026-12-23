@@ -15,6 +15,7 @@ import '../../core/update_service.dart';
 import '../../theme/pairzee_theme.dart';
 import '../admin/admin_screen.dart';
 import 'mood_card.dart';
+import 'mood_orb.dart';
 import 'appearance_studio.dart';
 import 'primary_profile_photo.dart';
 
@@ -23,11 +24,13 @@ class ProfileScreen extends StatefulWidget {
   final AppState appState;
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  State<ProfileScreen> createState() => ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  int _tab = 1; // 0 = Profile settings, 1 = General settings
+class ProfileScreenState extends State<ProfileScreen> {
+  int _tab = 1; // 1 overview, 0 profile, 2 mood, 3 notifications, 4 privacy, 5 help
+  final _scroll = ScrollController();
+  late final Future<String> _version;
   bool _busy = false;
   late TextEditingController _nameCtrl;
   late TextEditingController _bioCtrl;
@@ -45,6 +48,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _version = UpdateService.currentVersion();
     final u = widget.appState.user!;
     _nameCtrl = TextEditingController(text: u.name)
       ..addListener(() => setState(() {}));
@@ -71,6 +75,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _nameCtrl.dispose();
     _bioCtrl.dispose();
     _cityCtrl.dispose();
@@ -438,222 +443,317 @@ class _ProfileScreenState extends State<ProfileScreen> {
     passCtrl.dispose();
   }
 
+
+  void _openSection(int section) {
+    if (_tab == section) return;
+    FocusScope.of(context).unfocus();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _tab = section);
+  }
+
+  /// The shell uses this to return from a Settings detail before leaving Settings.
+  bool backToOverview() {
+    if (_tab == 1) return false;
+    _openSection(1);
+    return true;
+  }
+
+  Widget _surface(Widget child, {EdgeInsetsGeometry padding = EdgeInsets.zero}) {
+    final c = PairzeeColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: c.isDark
+            ? Color.alphaBlend(c.ember.withValues(alpha: .055), c.glassSolid)
+            : c.glass2,
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+
+  double get _roomy => ((MediaQuery.sizeOf(context).height - 700) / 160).clamp(0.0, 1.0).toDouble();
+
+  Widget _label(String label) => Padding(
+    padding: EdgeInsets.fromLTRB(4, 10 + 5 * _roomy, 4, 6),
+    child: Semantics(
+      header: true,
+      child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        fontWeight: FontWeight.w700, letterSpacing: 1.5,
+        color: PairzeeColors.of(context).ink2,
+      )),
+    ),
+  );
+
+  Widget _row(IconData icon, String title, VoidCallback action, {Widget? detail}) =>
+      ListTile(
+        dense: true, minTileHeight: 48 + 5 * _roomy,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+        leading: Icon(icon, size: 22),
+        title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (detail != null) ...[detail, const SizedBox(width: 4)],
+          const Icon(Icons.chevron_right_rounded, size: 21),
+        ]),
+        onTap: action,
+      );
+
+  Widget _divider() => Divider(
+    height: 1, indent: 48, endIndent: 14,
+    color: PairzeeColors.of(context).edge.withValues(alpha: .35),
+  );
+
+  Widget _profileCard(UserMe u) {
+    final c = PairzeeColors.of(context);
+    return _surface(
+      Row(children: [
+        Tooltip(
+          message: 'Change profile photo',
+          child: InkWell(
+            key: const ValueKey('change-primary-profile-photo'),
+            customBorder: const CircleBorder(),
+            onTap: _busy ? null : _replacePrimaryPhoto,
+            child: AvatarBadge(name: u.name, photoUrl: u.photos.firstOrNull?.thumb, size: 48),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Flexible(child: Text(u.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge)),
+            if (u.verificationStatus == 'verified') ...[
+              const SizedBox(width: 4),
+              Icon(Icons.verified_rounded, color: c.ember, size: 16),
+            ],
+          ]),
+          Text(_dirty(u) ? 'Unsaved profile changes' : 'Your profile',
+              style: TextStyle(color: c.ink3, fontSize: 13)),
+        ])),
+        const SizedBox(width: 6),
+        Flexible(child: TextButton(
+          key: const ValueKey('settings-edit-profile'),
+          style: TextButton.styleFrom(
+            foregroundColor: c.activePillInk,
+            backgroundColor: c.activePillGrad.colors.first,
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(48, 44),
+          ),
+          onPressed: () => _openSection(0),
+          child: const Text('Edit profile', textAlign: TextAlign.center),
+        )),
+      ]),
+      padding: EdgeInsets.all(12 + 4 * _roomy),
+    );
+  }
+
+  Widget _moodSummary() {
+    final c = PairzeeColors.of(context);
+    return ListenableBuilder(listenable: widget.appState, builder: (_, _) {
+      final mood = widget.appState.user?.mood;
+      final item = moodForId(mood);
+      return _surface(
+        ListTile(
+          key: const ValueKey('settings-mood'),
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 3 + 4 * _roomy),
+          leading: SizedBox.square(
+            dimension: 48,
+            child: FittedBox(child: PartnerMoodOrb(mood: mood)),
+          ),
+          title: const Text('Your mood', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(item == null ? 'Share how you feel' : '${item.emoji}  ${item.label}',
+            style: TextStyle(color: c.ink3)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => _openSection(2),
+        ),
+      );
+    });
+  }
+
+  Widget _themePreview(Brightness brightness) {
+    final c = PairzeeColors.of(context);
+    final dark = brightness == Brightness.dark;
+    final selected = Theme.of(context).brightness == brightness;
+    final label = dark ? 'Dark' : 'Light';
+    final previewBg = dark ? const Color(0xFF18151F) : const Color(0xFFF1EAF9);
+    final previewInk = dark ? const Color(0xFF685981) : const Color(0xFFD7C3EB);
+    return Expanded(
+      child: Semantics(
+        selected: selected, button: true, label: '$label theme',
+        child: InkWell(
+          key: ValueKey('settings-theme-$label'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            widget.appState.setThemeMode(dark ? ThemeMode.dark : ThemeMode.light);
+            if (mounted) setState(() {});
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Stack(clipBehavior: Clip.none, children: [
+                Container(
+                  width: 49, height: 65,
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: previewBg, borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                        color: selected ? c.ember : previewInk,
+                        width: selected ? 2 : 1),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      Container(width: 8, height: 8, decoration: BoxDecoration(
+                        color: previewInk, shape: BoxShape.circle)),
+                      const Spacer(),
+                      Container(width: 6, height: 6, decoration: BoxDecoration(
+                        color: previewInk, shape: BoxShape.circle)),
+                    ]),
+                    const SizedBox(height: 5),
+                    Container(height: 8, decoration: BoxDecoration(
+                      color: previewInk, borderRadius: BorderRadius.circular(3))),
+                    const SizedBox(height: 4),
+                    Expanded(child: Container(
+                      decoration: BoxDecoration(color: previewInk.withValues(alpha: .55),
+                          borderRadius: BorderRadius.circular(4)),
+                      alignment: Alignment.center,
+                      child: const PartnerMoodOrb(mood: null),
+                    )),
+                  ]),
+                ),
+                if (selected) Positioned(
+                  top: -3, right: -5,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: c.ember, shape: BoxShape.circle),
+                    child: Padding(padding: const EdgeInsets.all(2),
+                      child: Icon(Icons.check_rounded, size: 12, color: c.foregroundOn(c.ember))),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Text(label, style: TextStyle(color: c.ink, fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _appearance() => _surface(
+    Row(children: [
+      _themePreview(Brightness.light),
+      _themePreview(Brightness.dark),
+      const SizedBox(width: 4),
+      Expanded(flex: 2, child: TextButton(
+        key: const ValueKey('settings-all-themes'),
+        onPressed: () => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => AppearanceStudio(
+              initial: widget.appState.appearance,
+              initialBrightness: Theme.of(context).brightness,
+              onSave: widget.appState.saveAppearance,
+            ),
+          ),
+        ),
+        child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Flexible(child: Text('All themes', textAlign: TextAlign.center)),
+          Icon(Icons.chevron_right_rounded, size: 20),
+        ]),
+      )),
+    ]),
+    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10 + 6 * _roomy),
+  );
+
+  Widget _overview(UserMe u) {
+    final c = PairzeeColors.of(context);
+    return Column(
+      key: const ValueKey('settings'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Settings', style: Theme.of(context).textTheme.headlineLarge),
+        const SizedBox(height: 12),
+        _profileCard(u),
+        const SizedBox(height: 10),
+        _moodSummary(),
+        _label('APPEARANCE'),
+        _appearance(),
+        _label('PREFERENCES'),
+        _surface(Column(children: [
+          _row(Icons.notifications_none_rounded, 'Notifications', () => _openSection(3)),
+          _divider(),
+          _row(Icons.shield_outlined, 'Privacy & safety', () => _openSection(4)),
+        ])),
+        _label('ABOUT'),
+        _surface(Column(children: [
+          _row(Icons.system_update_rounded, 'Check for updates',
+              () => UpdateService.checkAndPrompt(context, manual: true),
+              detail: FutureBuilder<String>(future: _version, builder: (_, snapshot) =>
+                Text(snapshot.data == 'Unknown' ? '—' : snapshot.data ?? '—',
+                  style: TextStyle(color: c.ink3, fontSize: 12)))),
+          _divider(),
+          _row(Icons.help_outline_rounded, 'Help & support', () => _openSection(5)),
+                                        if (u.role == 'admin')
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    Icons.shield_outlined,
+                                    color: c.ember,
+                                  ),
+                                  title: const Text('Moderator'),
+                                  subtitle: const Text(
+                                    'Analytics, verifications, and safety reports',
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                  ),
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => AdminScreen(
+                                        appState: widget.appState,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+        ])),
+        const SizedBox(height: 10),
+        Center(child: TextButton(
+          onPressed: widget.appState.logout,
+          child: const Text('Sign out', style: TextStyle(fontWeight: FontWeight.w700)),
+        )),
+      ],
+    );
+  }
+
+  Widget _detailHeader(String title) => Row(children: [
+    IconButton(
+      tooltip: 'Back to Settings',
+      icon: const Icon(Icons.arrow_back_rounded),
+      onPressed: backToOverview,
+    ),
+    Expanded(child: Text(title, style: Theme.of(context).textTheme.headlineMedium)),
+  ]);
+
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
     final u = widget.appState.user!;
     final isDirty = _tab == 0 && _dirty(u);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-
+    final title = switch (_tab) {
+      0 => 'Edit profile', 2 => 'Your mood', 3 => 'Notifications',
+      4 => 'Privacy & safety', 5 => 'Help & support', _ => 'Settings',
+    };
     return Stack(
       children: [
         ListView(
-          padding: EdgeInsets.fromLTRB(16, 6, 16, isDirty ? 96 : 28),
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(16, 6, 16, isDirty ? 96 : 18),
           children: [
-            DecoratedBox(
-              key: const ValueKey('profile-editorial-hero'),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(27),
-                gradient: c.quietGlassGrad,
-                border: Border.all(color: c.edgeStrong),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(17, 19, 16, 20),
-                child: Row(
-                  children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'SETTINGS',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: c.ink2,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.2,
-                                  ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                u.name,
-                                style: Theme.of(context).textTheme.headlineLarge,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (u.verificationStatus == 'verified') ...[
-                              const SizedBox(width: 6),
-                              Icon(
-                                Icons.verified_rounded,
-                                color: c.ember,
-                                size: 18,
-                              ),
-                            ],
-                          ],
-                        ),
-                        Text(
-                          u.email,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.ink3, fontSize: 13),
-                        ),
-                        if (u.city.isNotEmpty || u.lat != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.location_on_rounded,
-                                  size: 14,
-                                  color: c.ember,
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    u.city.isNotEmpty
-                                        ? '${u.city}${u.lat != null ? ' · GPS enabled' : ''}'
-                                        : 'GPS location active',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.ink2,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Tooltip(
-                    message: 'Change profile photo',
-                    child: InkWell(
-                      key: const ValueKey('change-primary-profile-photo'),
-                      onTap: _busy ? null : _replacePrimaryPhoto,
-                      customBorder: const CircleBorder(),
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          AvatarBadge(
-                            name: u.name,
-                            photoUrl: u.photos.firstOrNull?.thumb,
-                            size: 84,
-                          ),
-                          ExcludeSemantics(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: c.glass2,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.edit_rounded,
-                                  size: 13,
-                                  color: c.ink2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 240),
-                      curve: const Cubic(.22, 1, .36, 1),
-                      alignment: _tab == 1
-                          ? AlignmentDirectional.centerStart
-                          : AlignmentDirectional.centerEnd,
-                      child: FractionallySizedBox(
-                        widthFactor: .5,
-                        heightFactor: 1,
-                        child: LiquidPill(
-                          selection: _tab,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(21),
-                              gradient: c.activePillGrad,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (final entry in [
-                        (1, Icons.settings_outlined, 'General'),
-                        (0, Icons.person_outline_rounded, 'Profile settings'),
-                      ])
-                        Expanded(
-                          child: Semantics(
-                            selected: _tab == entry.$1,
-                            child: TextButton(
-                              onPressed: () {
-                                if (_tab == entry.$1) return;
-                                FocusScope.of(context).unfocus();
-                                setState(() => _tab = entry.$1);
-                              },
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 10,
-                                ),
-                                shape: const StadiumBorder(),
-                                foregroundColor:
-                                    _tab == entry.$1 ? c.activePillInk : c.ink2,
-                                minimumSize: const Size(48, 48),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(entry.$2, size: 16),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      entry.$3,
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            // The selector already provides the motion. Render the active
-            // section at full opacity on the next frame rather than layering
-            // two large, differently sized sections in an animated stack.
-            // Draft controllers and General's background data live on this
-            // screen, so changing tabs never reloads or resets either.
-            KeyedSubtree(
-              child: _tab == 0
-                  ? Column(
+            if (_tab != 1) ...[
+              _detailHeader(title),
+              const SizedBox(height: 12),
+            ],
+            if (_tab == 1) _overview(u),
+            if (_tab == 0) Column(
                       key: const ValueKey('edit'),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -948,57 +1048,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                       ],
-                    )
-                  : Column(
-                      key: const ValueKey('settings'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        MoodCard(appState: widget.appState),
-                        const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Appearance',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 6),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('Light theme'),
-                                subtitle: const Text(
-                                  'Switch between light and dark.',
-                                ),
-                                value: widget.appState.themeMode ==
-                                    ThemeMode.light,
-                                onChanged: (v) => widget.appState.setThemeMode(
-                                  v ? ThemeMode.light : ThemeMode.dark,
-                                ),
-                              ),
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const Icon(Icons.palette_outlined),
-                                title: const Text('Theme templates'),
-                                subtitle: const Text('Preview and apply a coordinated look for Pairzee.'),
-                                trailing: const Icon(Icons.chevron_right_rounded),
-                                onTap: () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => AppearanceStudio(
-                                      initial: widget.appState.appearance,
-                                      initialBrightness: Theme.of(context).brightness,
-                                      onSave: widget.appState.saveAppearance,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Text(
-                                'Notifications',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              SwitchListTile(
+                    ),
+            if (_tab == 2) MoodCard(appState: widget.appState),
+            if (_tab == 3) _surface(Column(children: [
+                                            SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Do Not Disturb'),
                                 subtitle: const Text(
@@ -1047,21 +1100,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   }
                                 },
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Privacy & invites',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 6),
-                              SwitchListTile(
+            ]), padding: const EdgeInsets.symmetric(horizontal: 12)),
+            if (_tab == 4) _surface(Column(children: [
+                                            SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Show me in Discover'),
                                 subtitle: const Text(
@@ -1071,7 +1112,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 onChanged: (v) async {
                                   try {
                                     final next = await ApiClient.saveProfile(
-                                      _fullPayload(u, discoverable: v),
+                                      {
+                                        'name': u.name,
+                                        'dob': (u.dob != null && u.dob!.length >= 10)
+                                            ? u.dob!.substring(0, 10) : '2000-01-01',
+                                        'gender': u.gender ?? 'other',
+                                        'lookingFor': u.lookingFor,
+                                        'interests': u.interests,
+                                        'bio': u.bio,
+                                        'city': u.city,
+                                        'photos': u.photos.map((p) => p.toInput()).toList(),
+                                        'discoverable': v,
+                                      },
                                     );
                                     if (mounted) widget.appState.setUser(next);
                                   } catch (_) {
@@ -1149,86 +1201,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                               ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'App tools',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 10),
-                              if (u.role == 'admin')
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: Icon(
-                                    Icons.shield_outlined,
-                                    color: c.ember,
-                                  ),
-                                  title: const Text('Moderator'),
-                                  subtitle: const Text(
-                                    'Analytics, verifications, and safety reports',
-                                  ),
-                                  trailing: const Icon(
-                                    Icons.chevron_right_rounded,
-                                  ),
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => AdminScreen(
-                                        appState: widget.appState,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(
-                                  Icons.system_update_rounded,
-                                  color: c.ember,
-                                ),
-                                title: const Text('App updates'),
-                                subtitle: const Text(
-                                  'Check for a newer Pairzee release',
-                                ),
-                                trailing: TextButton(
-                                  onPressed: () => UpdateService.checkAndPrompt(
-                                    context,
-                                    manual: true,
-                                  ),
-                                  child: const Text('Check'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 15),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  'Account access',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const Icon(Icons.logout_rounded),
-                                title: const Text('Sign out'),
-                                subtitle: const Text('Keep your account and sign out on this device.'),
-                                onTap: widget.appState.logout,
-                              ),
-                              const Divider(height: 16),
-                              ListTile(
+              const Divider(),
+                                            ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 iconColor: c.danger,
                                 textColor: c.danger,
@@ -1240,15 +1214,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                                 onTap: _openDeleteDialog,
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
+            ]), padding: const EdgeInsets.symmetric(horizontal: 12)),
+            if (_tab == 5) _surface(const Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListTile(title: Text('Updates'), subtitle: Text('Use Check for updates in Settings to get the newest Pairzee version.')),
+                ListTile(title: Text('Notifications'), subtitle: Text('Check notification permissions on your phone and Do Not Disturb in Pairzee.')),
+                ListTile(title: Text('Your privacy'), subtitle: Text('Manage Discover visibility, blocked people and account access in Privacy & safety.')),
+              ],
+            )),
           ],
         ),
-
         // Sticky floating Save bar matching web .savebar
         Positioned(
           left: 14,

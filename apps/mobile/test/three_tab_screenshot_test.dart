@@ -66,6 +66,11 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const security = MethodChannel('app.pairzee/security');
+        messenger.setMockMethodCallHandler(security, (call) async =>
+            call.method == 'getAppVersion' ? {'versionName': '1.0.23'} : null);
+        addTearDown(() => messenger.setMockMethodCallHandler(security, null));
         SharedPreferences.setMockInitialValues({
           'pairzee.custom_sparks.ari': [_custom],
         });
@@ -125,43 +130,8 @@ void main() {
                       app.setTab(1);
                     },
                   ),
-                  appBar: PreferredSize(
-                    preferredSize: const Size.fromHeight(72),
-                    child: SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
-                        child: Row(
-                          children: [
-                            if (app.activeTab == 2)
-                              IconButton(onPressed: () => app.setTab(1),
-                                icon: const Icon(Icons.arrow_back_rounded)),
-                            const Expanded(
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: PairzeeLogo(height: 34, wordGap: 5),
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () {},
-                              icon: const Icon(
-                                Icons.notifications_outlined,
-                                size: 25,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            const AvatarBadge(name: 'Ari', size: 40),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
                   body: SafeArea(
-                    top: false,
+                    top: true,
                     left: false,
                     right: false,
                     bottom: false,
@@ -174,6 +144,7 @@ void main() {
                               ourWorldEnabled: true,
                               watchDocked: true,
                               bottomNavigation: true,
+                              showHomeNotifications: !app.pairHangoutOpen,
                               onStartCall: (_) =>
                                   fail('Preview must not make calls'),
                               loadGrowth: () async =>
@@ -232,6 +203,12 @@ void main() {
         }
 
         expect(find.text('Bored? Pick a mood'), findsNothing);
+        expect(find.byKey(const ValueKey('home-floating-notifications')), findsOneWidget);
+        final pill = tester.widget<DecoratedBox>(find.byKey(const ValueKey('bottom-nav-selection')));
+        expect((pill.decoration as BoxDecoration).gradient, isA<LinearGradient>());
+        expect(((pill.decoration as BoxDecoration).gradient! as LinearGradient).colors,
+            PairzeeColors.of(tester.element(find.byKey(const ValueKey('bottom-nav-selection')))).activePillGrad.colors);
+        expect(find.byKey(const ValueKey('shell-top-header')), findsNothing);
         await capture('home');
         await tester.tap(find.byKey(const ValueKey('bottom-nav-1')));
         await tester.pumpAndSettle();
@@ -239,14 +216,32 @@ void main() {
         expect(find.text('Bored? Pick a mood'), findsOneWidget);
         await settleCinematicArt(tester, {'assets/art/mood-picks.webp', 'assets/art/pair-cinematic-scene.webp', 'assets/art/pair-cinematic-tictactoe.webp', 'assets/art/pair-cinematic-chess.webp', 'assets/art/game-connect4.webp', 'assets/art/game-reversi.webp'});
         await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('home-floating-notifications')), findsNothing);
         await capture('hangout');
         await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
         // The mood orb has an intentionally continuous animation.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pump();
-        expect(find.text('Profile settings'), findsOneWidget);
+        expect(find.text('Edit profile'), findsOneWidget);
+        expect(find.text('All themes'), findsOneWidget);
+        expect(find.text('Check for updates'), findsOneWidget);
+        expect(find.byKey(const ValueKey('home-floating-notifications')), findsNothing);
         await capture('settings');
+        await tester.ensureVisible(find.text('Notifications'));
+        await tester.tap(find.text('Notifications'));
+        await tester.pump();
+        expect(find.text('Do Not Disturb'), findsOneWidget);
+        expect(find.text('Push notifications'), findsOneWidget);
+        await tester.tap(find.byTooltip('Back to Settings'));
+        await tester.pump();
+        await tester.ensureVisible(find.text('Privacy & safety'));
+        await tester.tap(find.text('Privacy & safety'));
+        await tester.pump();
+        expect(find.text('Show me in Discover'), findsOneWidget);
+        expect(find.text('Delete my account'), findsOneWidget);
+        await tester.tap(find.byTooltip('Back to Settings'));
+        await tester.pump();
         await tester.tap(find.byKey(const ValueKey('bottom-nav-0')));
         await tester.pumpAndSettle();
         expect(find.text('Our World'), findsOneWidget);

@@ -3,12 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pairzee/core/app_state.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/main.dart';
-import 'package:pairzee/theme/pairzee_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   for (final paired in [true, false]) {
-    testWidgets('borderless header and avatar settings, paired = $paired', (
+    testWidgets('header-free shell and unified settings, paired = $paired', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(320, 690);
@@ -41,11 +40,6 @@ void main() {
         await tester.pump();
       }
 
-      Future<void> account() async {
-        await tester.tap(find.byTooltip('Account options'));
-        await step();
-      }
-
       await tester.pumpWidget(
         PairzeeApp(appState: state, checkForUpdates: false),
       );
@@ -55,54 +49,30 @@ void main() {
       expect(find.byKey(const ValueKey('bottom-nav-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('bottom-nav-1')), findsOneWidget);
       expect(find.byKey(const ValueKey('bottom-nav-2')), findsOneWidget);
-      final header = find.byKey(const ValueKey('shell-top-header'));
-      expect(header, findsOneWidget);
-      expect(
-        find.ancestor(of: header, matching: find.byType(LiquidGlassCard)),
-        findsNothing,
-      );
-      expect(tester.getSize(header).width, greaterThan(260));
+      expect(shell.appBar, isNull);
+      expect(find.byKey(const ValueKey('shell-top-header')), findsNothing);
 
-      await account();
-      final settings = find.text('Settings').last;
-      final signOut = find.text('Sign out').last;
-      expect(
-        tester.getCenter(signOut).dy - tester.getCenter(settings).dy,
-        closeTo(48, 1),
-      );
-      expect(find.text('Discover'), paired ? findsNothing : findsOneWidget);
-      await tester.tap(settings);
+      // All navigation is accessible via the bottom tabs; the bell is Home-only.
+      await tester.tap(find.byKey(const ValueKey('bottom-nav-0')));
+      await step();
+      expect(state.activeTab, paired ? 1 : 0);
+      expect(find.byKey(const ValueKey('home-floating-notifications')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
       await step();
       expect(state.activeTab, 2);
-      expect(find.text('Profile settings'), findsOneWidget);
-      expect(find.text('Appearance'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Back from Settings'));
+      expect(find.text('Edit profile'), findsOneWidget);
+      expect(find.text('APPEARANCE'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-floating-notifications')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('settings-edit-profile')));
       await step();
-      expect(state.activeTab, 1);
-      await account();
-      await tester.tap(find.text('Settings').last);
-      await step();
+      expect(find.text('First name'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await step();
-      expect(state.activeTab, 1);
-
-      if (!paired) {
-        await account();
-        await tester.tap(find.text('Discover'));
-        await step();
-        expect(state.activeTab, 0);
-        await account();
-        await tester.tap(find.text('Settings').last);
-        await step();
-        await tester.tap(find.byTooltip('Back from Settings'));
-        await step();
-        expect(state.activeTab, 0);
-        await account();
-        await tester.tap(find.text('Pair Space').last);
-        await step();
-        expect(state.activeTab, 1);
-      }
+      expect(state.activeTab, 2);
+      expect(find.byKey(const ValueKey('settings')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await step();
+      expect(state.activeTab, paired ? 1 : 0);
 
       await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
       await step();

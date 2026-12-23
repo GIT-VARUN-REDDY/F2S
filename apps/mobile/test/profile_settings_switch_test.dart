@@ -7,7 +7,7 @@ import 'package:pairzee/theme/pairzee_theme.dart';
 
 void main() {
   for (final brightness in Brightness.values) {
-    testWidgets('Settings switches on the next frame in ${brightness.name}',
+    testWidgets('Settings detail opens immediately in ${brightness.name}',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 780));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -22,8 +22,8 @@ void main() {
         theme: buildPairzeeTheme(brightness),
         home: Scaffold(body: ProfileScreen(appState: state)),
       ));
-      final general = find.text('General');
-      final profile = find.text('Profile settings');
+      final general = find.byTooltip('Back to Settings');
+      final profile = find.byKey(const ValueKey('settings-edit-profile'));
       final generalSection = find.byKey(const ValueKey('settings'));
       final profileSection = find.byKey(const ValueKey('edit'));
       final name = find.widgetWithText(TextField, 'First name');
@@ -31,7 +31,7 @@ void main() {
       expect(generalSection, findsOneWidget);
       expect(profileSection, findsNothing);
       await tester.tap(profile);
-      // Do not settle: the tab selector is still gliding.
+      // Do not settle: the detail opens immediately.
       await tester.pump();
       expect(profileSection, findsOneWidget);
       expect(generalSection, findsNothing);
@@ -42,12 +42,13 @@ void main() {
       await tester.pump();
       await tester.drag(find.byType(ListView).first, const Offset(0, 700));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(general);
       await tester.tap(general);
       await tester.pump();
       expect(generalSection, findsOneWidget);
       expect(profileSection, findsNothing);
 
-      // Switch back before the indicator finishes moving from the last tap.
+      // The draft persists across detail and overview.
       await tester.tap(profile);
       await tester.pump();
       expect(profileSection, findsOneWidget);

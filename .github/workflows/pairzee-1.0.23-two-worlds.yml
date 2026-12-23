@@ -1,4 +1,4 @@
-name: Build Pairzee 1.0.23 Artwork Polish candidate
+name: Build Pairzee 1.0.23 Header-free Settings candidate
 on:
   push:
     branches: ['dot/pairzee-1.0.23-two-worlds']
@@ -23,11 +23,11 @@ jobs:
           fetch-depth: 0
       - name: Verify the release source
         run: |
-          base=9a1b59dae07f59337f29f65d72bee6c92191fa88
+          base=a2b123165d3f84158cb4043c44f85ef12acf6541
           git merge-base --is-ancestor "$base" HEAD
           unexpected="$(git diff --name-only "$base" HEAD | grep -vE '^apps/mobile/|^apps/web/|^\.github/workflows/pairzee-1\.0\.23-two-worlds\.yml$' || true)"
           test -z "$unexpected"
-          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 4
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 9
           git merge-base --is-ancestor 40ed4f80e6f908c3a79dde89893f0642670dc8ce HEAD
           test ! -f lib/core/free_together.dart
           test ! -d lib/features/pair/free_together
@@ -89,7 +89,7 @@ jobs:
           PAIRZEE_OUR_WORLD_SHOTS: ${{ runner.temp }}/our-world-shots
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.23-polished-art-screenshots
+          name: Pairzee-1.0.23-header-free-settings-screenshots
           path: ${{ runner.temp }}/our-world-shots/
           if-no-files-found: error
           retention-days: 7
@@ -149,7 +149,7 @@ jobs:
           (cd cloud-output; sha256sum Pairzee-1.0.23-UNSIGNED.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.23-polished-art-unsigned
+          name: Pairzee-1.0.23-header-free-settings-unsigned
           path: apps/mobile/cloud-output/
           if-no-files-found: error
           retention-days: 7
