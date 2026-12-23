@@ -640,7 +640,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                     child: Semantics(
                       header: true,
                       child: Text('Hangout',
-                        style: Theme.of(context).textTheme.headlineSmall),
+                        style: Theme.of(context).textTheme.headlineLarge),
                     ),
                   ),
                 ],
@@ -865,9 +865,9 @@ class _PairHomeFillState extends State<_PairHomeFill> {
       // Grow the contents, not the empty space between them. This also
       // handles tall Android displays and recomputes when text/mood changes.
       final maxRoomy = (widget.available / 150).clamp(1.0, 4.25).toDouble();
-      final next = (_roomy + (spare - 8) / 105)
+      final next = (_roomy + (spare - 5) / 105)
           .clamp(0.0, maxRoomy).toDouble();
-      if ((next - _roomy).abs() > .025) {
+      if ((next - _roomy).abs() > .015) {
         setState(() => _roomy = next);
       }
     });
