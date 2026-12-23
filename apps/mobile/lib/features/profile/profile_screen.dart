@@ -548,7 +548,7 @@ class ProfileScreenState extends State<ProfileScreen> {
 
   Widget _moodSummary() {
     final c = PairzeeColors.of(context);
-    return ListenableBuilder(listenable: widget.appState, builder: (_, _) {
+    return ListenableBuilder(listenable: widget.appState, builder: (context, _) {
       final mood = widget.appState.user?.mood;
       final item = moodForId(mood);
       return _surface(
