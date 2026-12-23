@@ -237,7 +237,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(app.pairHangoutOpen, isTrue);
         expect(find.text('Bored? Pick a mood'), findsOneWidget);
-        await settleCinematicArt(tester, {'assets/art/mood-picks.webp', 'assets/art/pair-cinematic-scene.webp'});
+        await settleCinematicArt(tester, {'assets/art/mood-picks.webp', 'assets/art/pair-cinematic-scene.webp', 'assets/art/pair-cinematic-tictactoe.webp', 'assets/art/pair-cinematic-chess.webp', 'assets/art/game-connect4.webp', 'assets/art/game-reversi.webp'});
         await tester.pumpAndSettle();
         await capture('hangout');
         await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
