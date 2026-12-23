@@ -20,7 +20,7 @@ jobs:
         run: |
           base=76ad00bb49e0fabbf3e822590df100b744d17671
           git merge-base --is-ancestor "$base" HEAD
-          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 18
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 24
           unexpected="$(git diff --name-only "$base" HEAD | grep -vE '^apps/mobile/|^\.github/workflows/pairzee-1\.0\.24-glass-preview\.yml$' || true)"
           test -z "$unexpected"
           test "$(grep '^version:' pubspec.yaml)" = 'version: 1.0.24+34'

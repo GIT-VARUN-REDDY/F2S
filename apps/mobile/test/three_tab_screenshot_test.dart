@@ -237,6 +237,29 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('home-floating-notifications')), findsNothing);
         await capture('hangout');
+        if (name == '390x844') {
+          final primaryScroll = find.descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
+          ).first;
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey('game-cover-battleship')),
+            350,
+            scrollable: primaryScroll,
+          );
+          await tester.pumpAndSettle();
+          final position = tester.state<ScrollableState>(primaryScroll).position;
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pumpAndSettle();
+          await settleCinematicArt(tester, {
+            'assets/art/game-checkers.webp', 'assets/art/game-dots.webp',
+            'assets/art/game-mancala.webp', 'assets/art/game-battleship.webp',
+          });
+          await tester.pumpAndSettle();
+          await capture('hangout-more');
+          position.jumpTo(0);
+          await tester.pumpAndSettle();
+        }
         await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
         // The mood orb has an intentionally continuous animation.
         await tester.pump();
