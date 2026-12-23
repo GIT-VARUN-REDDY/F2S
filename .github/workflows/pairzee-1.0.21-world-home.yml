@@ -1,4 +1,4 @@
-name: Build Pairzee 1.0.21 Our World Home candidate
+name: Build Pairzee 1.0.21 Free Together candidate
 on:
   push:
     branches: ['dot/pairzee-1.0.21-world-home']
@@ -25,7 +25,11 @@ jobs:
         run: |
           base=30ff39a608c8e1b3d4ac0d2675e5a06e3362f4d6
           git merge-base --is-ancestor "$base" HEAD
-          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 17
+          # Mobile-only continuation of the previously verified 1.0.21 preview.
+          git merge-base --is-ancestor a50222910ac0efb9daf52732ef251c7582fafbe8 HEAD
+          unexpected="$(git diff --name-only "$base" HEAD | grep -vE '^apps/mobile/|^docs/pairzee-our-world-home\.md$|^docs/pairzee-free-together\.md$|^\.github/workflows/pairzee-1\.0\.21-world-home\.yml$' || true)"
+          test -z "$unexpected" || { printf '%s\n' "$unexpected"; exit 1; }
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 23
           test -f lib/features/pair/your_turn/your_turn_card.dart
           test -f lib/features/pair/vibe_together.dart
           test "$(grep '^version:' pubspec.yaml)" = 'version: 1.0.21+31'
@@ -84,7 +88,7 @@ jobs:
           PAIRZEE_OUR_WORLD_SHOTS: ${{ runner.temp }}/our-world-shots
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.21-world-home-screenshots
+          name: Pairzee-1.0.21-free-together-screenshots
           path: ${{ runner.temp }}/our-world-shots/
           if-no-files-found: error
           retention-days: 7
@@ -105,7 +109,7 @@ jobs:
           sed -i 's/-Xmx8G/-Xmx3G/;s/-XX:MaxMetaspaceSize=4G/-XX:MaxMetaspaceSize=1024m/' android/gradle.properties
           export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
           log="$RUNNER_TEMP/flutter-release.log"
-          if ! flutter --no-version-check build apk --release --no-pub --build-name=1.0.21 --build-number=31 --dart-define=API_URL=https://pairzee-api.onrender.com --dart-define="EXPECTED_CERT_SHA256=$PAIRZEE_NEXT_CERT_SHA256" --dart-define=PAIRZEE_SEPARATE_INSTALL=true --dart-define=PAIRZEE_NATIVE_CALL_UI=true --dart-define=PAIRZEE_OUR_WORLD_PREVIEW=true > "$log" 2>&1; then
+          if ! flutter --no-version-check build apk --release --no-pub --build-name=1.0.21 --build-number=31 --dart-define=API_URL=https://pairzee-api.onrender.com --dart-define="EXPECTED_CERT_SHA256=$PAIRZEE_NEXT_CERT_SHA256" --dart-define=PAIRZEE_SEPARATE_INSTALL=true --dart-define=PAIRZEE_NATIVE_CALL_UI=true --dart-define=PAIRZEE_OUR_WORLD_PREVIEW=true --dart-define=PAIRZEE_FREE_TOGETHER_PREVIEW=true > "$log" 2>&1; then
             cat "$log"
             # Some Flutter versions look for a signed filename even when Gradle produced the unsigned variant.
             grep -F 'Gradle build failed to produce an .apk file' "$log"
@@ -144,7 +148,7 @@ jobs:
           (cd cloud-output; sha256sum Pairzee-1.0.21-UNSIGNED.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.21-world-home-unsigned
+          name: Pairzee-1.0.21-free-together-unsigned
           path: apps/mobile/cloud-output/
           if-no-files-found: error
           retention-days: 7

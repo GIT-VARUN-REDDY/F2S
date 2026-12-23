@@ -1,4 +1,5 @@
 import 'your_turn_round.dart';
+import 'free_together.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -514,6 +515,28 @@ class ApiClient {
     final res = await _get('/pairs/current');
     final p = res['pair'] as Map<String, dynamic>?;
     return p == null ? null : PairDto.fromJson(p, meId);
+  }
+
+  static Future<FreeTogetherStatus> loadFreeTogether(String pairId) async {
+    final result = FreeTogetherStatus.fromJson(
+      await _get('/pairs/current/free-together'),
+    );
+    if (result.pairId != pairId) throw const FormatException('Pair changed');
+    return result;
+  }
+
+  static Future<FreeTogetherStatus> setFreeTogether(
+    String pairId, int? minutes, String requestId,
+  ) async {
+    final result = FreeTogetherStatus.fromJson(
+      await _put('/pairs/current/free-together', {
+        'pairId': pairId,
+        'minutes': minutes,
+        'requestId': requestId,
+      }),
+    );
+    if (result.pairId != pairId) throw const FormatException('Pair changed');
+    return result;
   }
 
   static Future<List<Map<String, dynamic>>> pairRequests() async {

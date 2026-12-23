@@ -280,6 +280,19 @@ Future<void> showNotificationsSheet(
                                         'type': n.type,
                                       })
                                     : null;
+                                final freeTogetherLaunch = n.type == 'free_together'
+                                    ? PushIntent.parse('/pair', {
+                                        ...n.data,
+                                        'type': n.type,
+                                      })
+                                    : null;
+                                final freeTogetherUnavailable =
+                                    n.type == 'free_together' &&
+                                        (freeTogetherLaunch == null ||
+                                            freeTogetherLaunch.expired(DateTime.now()) ||
+                                            !freeTogetherLaunch.matchesPair(
+                                              appState.user?.pairId,
+                                            ));
                                 final gameUnavailable =
                                     n.type == 'game_invite' &&
                                         (launch == null ||
@@ -298,6 +311,10 @@ Future<void> showNotificationsSheet(
                                 } else if (n.type == 'game_invite') {
                                   title =
                                       '$actorName invited you to ${pairzeeGameMeta(n.data['game'])?.label ?? 'a game'}';
+                                } else if (n.type == 'free_together') {
+                                  title = freeTogetherUnavailable
+                                      ? 'A Free Together moment has ended'
+                                      : 'A moment together';
                                 } else if (n.type == 'reaction') {
                                   title = n.data['reaction'] == 'heart'
                                       ? '$actorName sent you a heart 💜'
@@ -324,6 +341,10 @@ Future<void> showNotificationsSheet(
                                   'game_invite' => (
                                       'Games',
                                       Icons.sports_esports_outlined
+                                    ),
+                                  'free_together' => (
+                                      'Free Together',
+                                      Icons.favorite_border_rounded
                                     ),
                                   'chat' => (
                                       'Chat',
@@ -366,7 +387,7 @@ Future<void> showNotificationsSheet(
                                           : c.quietGlassGrad,
                                     ),
                                     child: InkWell(
-                                      onTap: gameUnavailable ||
+                                      onTap: gameUnavailable || freeTogetherUnavailable ||
                                               n.type == 'pair_request'
                                           ? null
                                           : () {
@@ -374,6 +395,7 @@ Future<void> showNotificationsSheet(
                                               final route = switch (n.type) {
                                                 'pair_accepted' => '/pair',
                                                 'game_invite' => '/pair/games',
+                                                'free_together' => '/pair',
                                                 'chat' => '/pair/chat',
                                                 'reaction' ||
                                                 'invite_joined' ||
@@ -493,6 +515,18 @@ Future<void> showNotificationsSheet(
                                                 gameUnavailable
                                                     ? 'Invite expired or unavailable'
                                                     : 'Open invite in Games',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: c.ink3,
+                                                ),
+                                              ),
+                                            ],
+                                            if (n.type == 'free_together') ...[
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                freeTogetherUnavailable
+                                                    ? 'This moment is no longer available.'
+                                                    : 'View availability in Pair Space',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   color: c.ink3,

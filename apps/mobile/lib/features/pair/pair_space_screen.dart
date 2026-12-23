@@ -19,6 +19,7 @@ import 'pair_pill_preferences.dart';
 import 'pair_surface.dart';
 import 'vibe_together.dart';
 import 'your_turn/your_turn_card.dart';
+import 'free_together/free_together_card.dart';
 
 class PairSpaceScreen extends StatefulWidget {
   const PairSpaceScreen({
@@ -30,6 +31,10 @@ class PairSpaceScreen extends StatefulWidget {
       'PAIRZEE_OUR_WORLD_PREVIEW',
     ),
     this.yourTurnBuilder,
+    this.freeTogetherEnabled = const bool.fromEnvironment(
+      'PAIRZEE_FREE_TOGETHER_PREVIEW',
+    ),
+    this.freeTogetherBuilder,
     this.loadGrowth = ApiClient.growthStatus,
     this.submitGrowth = ApiClient.submitGrowthAnswer,
   });
@@ -38,6 +43,8 @@ class PairSpaceScreen extends StatefulWidget {
   final bool watchDocked;
   final bool ourWorldEnabled;
   final Widget Function(BuildContext, AppState)? yourTurnBuilder;
+  final bool freeTogetherEnabled;
+  final Widget Function(BuildContext, AppState, VoidCallback)? freeTogetherBuilder;
   final Future<GrowthStatus> Function() loadGrowth;
   final Future<GrowthStatus> Function(String, int, int) submitGrowth;
 
@@ -50,6 +57,32 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   StreamSubscription? _burstSub;
   bool _holdingSpark = false;
   final GlobalKey _gamesAnchor = GlobalKey();
+  final GlobalKey _freeTogetherAnchor = GlobalKey();
+  int _focusedFreeTogether = 0;
+
+  void _maybeFocusFreeTogether() {
+    final revision = widget.appState.freeTogetherFocusRevision;
+    if (!widget.freeTogetherEnabled || !widget.ourWorldEnabled ||
+        revision == _focusedFreeTogether || revision == 0) return;
+    _focusedFreeTogether = revision;
+    final account = widget.appState.user?.id;
+    final pair = widget.appState.pair?.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.appState.user?.id != account ||
+          widget.appState.pair?.id != pair ||
+          widget.appState.pairHangoutOpen ||
+          widget.appState.activeTab != 1) return;
+      final anchor = _freeTogetherAnchor.currentContext;
+      if (anchor != null) {
+        unawaited(Scrollable.ensureVisible(
+          anchor,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero : const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        ));
+      }
+    });
+  }
   final ScrollController _pairScroll = ScrollController();
 
   void _returnToWorld() {
@@ -352,6 +385,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
         }
       });
     }
+    _maybeFocusFreeTogether();
     final partner = pair.partner;
     final partnerFirst = partner.name.split(' ').first;
     final partnerMood = moodForId(partner.mood);
@@ -514,6 +548,18 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         ],
                       ]),
                       const SizedBox(height: 14),
+                      if (widget.freeTogetherEnabled) ...[
+                        KeyedSubtree(
+                          key: _freeTogetherAnchor,
+                          child: widget.freeTogetherBuilder?.call(
+                            context, widget.appState, () => _openActivity(0),
+                          ) ?? FreeTogetherCard(
+                            appState: widget.appState,
+                            onOpenHangout: () => _openActivity(0),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       widget.yourTurnBuilder?.call(context, widget.appState) ??
                           YourTurnCard(appState: widget.appState),
                       const SizedBox(height: 12),
