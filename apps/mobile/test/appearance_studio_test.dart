@@ -49,10 +49,10 @@ void main() {
       ),
       home: Scaffold(body: ProfileScreen(appState: state)),
     )));
-    expect(find.text('General'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings')), findsOneWidget);
     expect(find.text('Customize appearance'), findsNothing);
     expect(find.text('Customize PairSpace pills'), findsNothing);
-    final entry = find.text('Theme templates');
+    final entry = find.text('All themes');
     await tester.scrollUntilVisible(entry, 240,
         scrollable: find.byType(Scrollable).first);
     await Scrollable.ensureVisible(tester.element(entry), alignment: .35);
@@ -88,7 +88,7 @@ void main() {
     expect(state.appearance, PairzeeTemplate.tide.appearance);
     expect(prefs.getString(PairzeeTemplate.preferenceKey), 'tide');
     expect(prefs.getString(PairzeeAppearance.preferenceKey), isNotNull);
-    expect(find.text('Theme templates'), findsOneWidget);
+    expect(find.text('All themes'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     state.dispose();

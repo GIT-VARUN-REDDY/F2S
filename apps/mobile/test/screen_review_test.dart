@@ -148,19 +148,18 @@ void main() {
     state.setTab(1);
     await capture('04-pair-space-locked');
     expect(find.text('Your Pair Space is locked'), findsOneWidget);
-    await tester.tap(find.byTooltip('Account options'));
-    await capture('04a-account-menu');
-    await tester.tap(find.text('Settings').last);
+    await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
     await capture('05-settings-general');
-    expect(find.text('General'), findsOneWidget);
-    await tester.tap(find.text('Profile settings'));
-    await capture('05b-profile-settings');
+    expect(find.byKey(const ValueKey('settings')), findsOneWidget);
     final editPhoto =
         find.byKey(const ValueKey('change-primary-profile-photo'));
     final profilePhoto =
         find.descendant(of: editPhoto, matching: find.byType(AvatarBadge));
     expect(tester.widget<AvatarBadge>(profilePhoto).showPresence, isFalse);
     expect(tester.widget<InkWell>(editPhoto).onTap, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('settings-edit-profile')));
+    await capture('05b-profile-settings');
+    expect(find.byKey(const ValueKey('edit')), findsOneWidget);
     state.setTab(0);
     await capture('06-discover');
     expect(find.text('Filters'), findsOneWidget);
@@ -181,19 +180,8 @@ void main() {
     state.setTab(1);
     state.user = state.user!.withPairId('example-pair');
     await capture('08-pair-space-games');
-    {
-      final navBrand = find.byKey(const ValueKey('navbar-brand'));
-      final navHeader =
-          find.ancestor(of: navBrand, matching: find.byType(PreferredSize));
-      expect(
-          tester.getCenter(navBrand).dy,
-          closeTo(tester.getCenter(find.byIcon(Icons.notifications_outlined)).dy,
-              .01));
-      expect(tester.widget<PreferredSize>(navHeader).preferredSize.height,
-          closeTo(72, .01));
-      expect(tester.widget<PairzeeLogo>(navBrand).height,
-          closeTo(34, .01));
-    }
+    expect(find.byKey(const ValueKey('shell-top-header')), findsNothing);
+    expect(find.byKey(const ValueKey('home-floating-notifications')), findsOneWidget);
     expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsOneWidget);
     expect(find.bySemanticsLabel('Unread chat'), findsNothing);
     state.receiveChatMessage(ChatMessageDto.fromJson({
@@ -247,19 +235,13 @@ void main() {
     state.setPairSubTab(3);
     await capture('10-pair-space-watch');
     if (capturing) {
-      await tester.tap(find.byTooltip('Account options'));
-      await capture('10-menu-with-settings');
-      await tester.tap(find.text('Settings').last);
+      await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
       await capture('10a-paired-settings-mood');
-      final appearance = find.text('Appearance');
+      final appearance = find.text('APPEARANCE');
       await tester.ensureVisible(appearance);
       await capture('10b-paired-settings-appearance');
-      final profileScroll = find.ancestor(
-        of: appearance, matching: find.byType(Scrollable),
-      ).first;
-      tester.state<ScrollableState>(profileScroll).position.jumpTo(0);
-      await tester.pump();
-      final edit = find.text('Profile settings');
+      final edit = find.byKey(const ValueKey('settings-edit-profile'));
+      await tester.ensureVisible(edit);
       await tester.tap(edit);
       await capture('10c-paired-profile-settings');
     }

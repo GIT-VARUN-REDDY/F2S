@@ -460,13 +460,14 @@ class ProfileScreenState extends State<ProfileScreen> {
 
   Widget _surface(Widget child, {EdgeInsetsGeometry padding = EdgeInsets.zero}) {
     final c = PairzeeColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: c.isDark
-            ? Color.alphaBlend(c.ember.withValues(alpha: .055), c.glassSolid)
-            : c.glass2,
-      ),
+    return Material(
+      type: MaterialType.card,
+      color: c.isDark
+          ? Color.alphaBlend(c.ember.withValues(alpha: .055), c.glassSolid)
+          : c.glass2,
+      borderRadius: BorderRadius.circular(20),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),
     );
   }
