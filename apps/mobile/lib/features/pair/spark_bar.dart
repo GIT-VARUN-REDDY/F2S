@@ -55,11 +55,12 @@ abstract final class SparkPreferences {
 class PairzeeSparkBar extends StatefulWidget {
   const PairzeeSparkBar({
     super.key, required this.userId, required this.onSend,
-    this.canSend = true, this.onHoldChanged,
+    this.canSend = true, this.onHoldChanged, this.roomy = 0,
   });
 
   final String? userId;
   final bool canSend;
+  final double roomy;
   final ValueChanged<bool>? onHoldChanged;
   final ValueChanged<String> onSend;
 
@@ -285,50 +286,106 @@ class _PairzeeSparkBarState extends State<PairzeeSparkBar>
     }
   }
 
+  Widget _sparkButton(String emoji, {required double width}) => SizedBox(
+    width: width,
+    height: 48,
+    child: Tooltip(
+      message: 'Send $emoji',
+      triggerMode: TooltipTriggerMode.manual,
+      child: Listener(
+        onPointerCancel: (_) {
+          if (_heldEmoji == emoji) _stopHold();
+        },
+        child: GestureDetector(
+          onLongPressStart: widget.canSend ? (d) => _startHold(emoji, d) : null,
+          onLongPressMoveUpdate: (d) => _moveHold(emoji, d),
+          onLongPressEnd: (_) {
+            if (_heldEmoji == emoji) _stopHold();
+          },
+          onLongPressCancel: () {
+            if (_heldEmoji == emoji) _stopHold();
+          },
+          child: IconButton(
+            key: ValueKey('spark-send-$emoji'),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+            onPressed: widget.canSend ? () => widget.onSend(emoji) : null,
+            icon: Text(
+              emoji,
+              style: pairzeeEmojiStyle.copyWith(fontSize: 21 + 3 * widget.roomy),
+              // Shortcuts remain legible at large system text sizes without
+              // exceeding their full-height touch targets.
+              textScaler: TextScaler.noScaling,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          const SizedBox(width: 8),
-          Flexible(child: Text('Send a spark', style: TextStyle(color: c.ink2))),
-          const SizedBox(width: 2),
-          TextButton(onPressed: _ready && !_saving ? _edit : null,
-              child: const Text('Edit')),
-        ]),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            for (final emoji in [...kEmojiBursts, ..._custom])
-              Tooltip(
-                message: 'Send $emoji',
-                triggerMode: TooltipTriggerMode.manual,
-                child: Listener(
-                  onPointerCancel: (_) {
-                    if (_heldEmoji == emoji) _stopHold();
-                  },
-                  child: GestureDetector(
-                onLongPressStart: widget.canSend ? (d) => _startHold(emoji, d) : null,
-                onLongPressMoveUpdate: (d) => _moveHold(emoji, d),
-                onLongPressEnd: (_) {
-                  if (_heldEmoji == emoji) _stopHold();
-                },
-                onLongPressCancel: () {
-                  if (_heldEmoji == emoji) _stopHold();
-                },
-                child: IconButton(
-                  key: ValueKey('spark-send-$emoji'),
-                  onPressed: widget.canSend ? () => widget.onSend(emoji) : null,
-                  icon: Text(emoji, style: pairzeeEmojiStyle.copyWith(fontSize: 20)),
-                ),
-              ),
-              ),
-              ),
-          ]),
+    final sparks = [...kEmojiBursts, ..._custom];
+    return DecoratedBox(
+      key: const ValueKey('spark-glass-pill'),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(c.cross.withValues(alpha: c.isDark ? .10 : .075), c.glassSolid),
+            c.glassSolid,
+            Color.alphaBlend(c.cross.withValues(alpha: c.isDark ? .045 : .04), c.glassSolid),
+          ],
         ),
-      ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(6, 2 + widget.roomy, 6, 5 + 3 * widget.roomy),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                const SizedBox(width: 8),
+                Expanded(child: Semantics(
+                  header: true,
+                  child: Text('Send a spark', style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: c.ink, fontWeight: FontWeight.w700,
+                  )),
+                )),
+                TextButton(
+                  onPressed: _ready && !_saving ? _edit : null,
+                  child: const Text('Edit'),
+                ),
+              ]),
+              LayoutBuilder(builder: (context, constraints) {
+                // Six default sparks, or seven on a typical portrait phone
+                // with one custom shortcut, fill the complete pill evenly.
+                // When there are more shortcuts than can safely fit, keep
+                // touch targets at least 44×48 and allow horizontal browsing.
+                final width = (constraints.maxWidth / sparks.length)
+                    .clamp(44.0, double.infinity).toDouble();
+                return SingleChildScrollView(
+                  key: const ValueKey('spark-row-scroll'),
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final emoji in sparks) _sparkButton(emoji, width: width),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

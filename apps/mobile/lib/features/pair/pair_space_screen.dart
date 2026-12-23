@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderFlex;
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/growth.dart';
@@ -387,6 +388,43 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ],
                     );
 
+    Widget socialFooter({double roomy = 0}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+            SameBrainCard(
+              key: ValueKey((me.id, pair.id)),
+              load: widget.loadGrowth,
+              submit: widget.submitGrowth,
+            ),
+            if (moodLine != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  children: [
+                    PartnerMoodOrb(mood: partner.mood),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(moodLine, style: TextStyle(color: c.ink2))),
+                  ],
+                ),
+              ),
+            PairzeeSparkBar(
+              key: ValueKey((me.id, pair.id, 'spark-bar')),
+              roomy: roomy,
+              userId: widget.appState.user?.id,
+              canSend: widget.appState.socketConnected && widget.appState.socket?.connected == true,
+              onHoldChanged: (holding) => _holdingSpark = holding,
+              onSend: (emoji) {
+                final app = widget.appState;
+                if (app.user?.id != me.id || app.pair?.id != pair.id ||
+                    !app.socketConnected || app.socket?.connected != true) {
+                  return;
+                }
+                app.socket!.emit('emoji:send', {'emoji': emoji});
+              },
+            ),
+      ],
+    );
+
     return PopScope(
       canPop: !backToHome,
       onPopInvokedWithResult: (didPop, _) {
@@ -395,9 +433,15 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
       child: Stack(
       children: [
         const Positioned.fill(child: PairSpaceGlassBackdrop()),
-        ListView(
+        LayoutBuilder(builder: (context, viewport) {
+          final worldHome = widget.ourWorldEnabled && !inHangout;
+          final verticalPadding = worldHome ? 20.0 : 32.0;
+          final available = viewport.hasBoundedHeight
+              ? (viewport.maxHeight - verticalPadding).clamp(0.0, double.infinity).toDouble()
+              : 0.0;
+          return ListView(
           controller: _pairScroll,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, worldHome ? 12 : 24),
           children: [
             if (!widget.ourWorldEnabled) ...[
             DecoratedBox(
@@ -477,73 +521,87 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             if (widget.ourWorldEnabled)
               Offstage(
                 offstage: inHangout,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Column(
-                    key: ValueKey(('our-world', me.id, pair.id)),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _OurWorldHero(
-                        daysTogether: daysTogether.toInt(),
-                        myName: me.name,
-                        partnerName: partner.name,
-                        myPhoto: me.photos.firstOrNull?.thumb,
-                        partnerPhoto: partner.photos.firstOrNull?.thumb,
-                        online: partner.isOnline,
-                        options: pairOptions(Colors.white),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(children: [
-                        for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
-                          if (index > 0) const SizedBox(width: 8),
-                          Expanded(child: PairCanvasAction(
-                            compact: true,
-                            icon: switch (pill) {
-                              PairPill.voice => Icons.call_outlined,
-                              PairPill.video => Icons.videocam_outlined,
-                              _ => Icons.chat_bubble_outline_rounded,
-                            },
-                            label: pill.label,
-                            unread: pill == PairPill.chat && widget.appState.unreadChat > 0,
-                            onTap: switch (pill) {
-                              PairPill.voice => () => widget.onStartCall('audio'),
-                              PairPill.video => () => widget.onStartCall('video'),
-                              _ => _openChat,
-                            },
-                          )),
-                        ],
-                      ]),
-                      const SizedBox(height: 14),
-                      widget.yourTurnBuilder?.call(context, widget.appState) ??
-                          YourTurnCard(appState: widget.appState),
-                      const SizedBox(height: 12),
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: _WorldEntrance(
-                              title: 'Hangout',
-                              subtitle: 'Games · Draw · Watch',
-                              asset: 'assets/art/pair-cinematic-scene.webp',
-                              onTap: () => _openActivity(0),
-                            )),
-                            const SizedBox(width: 10),
-                            Expanded(child: VibeTogetherButton(
-                              myMood: me.mood,
-                              partnerMood: partner.mood,
-                              onSelected: (activity) => unawaited(_openVibe(activity)),
-                              entryBuilder: (onTap) => _WorldEntrance(
-                                title: 'Mood Picks',
-                                subtitle: 'Bored? Pick something.',
-                                asset: 'assets/art/mood-picks.webp',
-                                onTap: onTap,
-                              ),
-                            )),
-                          ],
+                child: _PairHomeFill(
+                  key: ValueKey(('our-world', me.id, pair.id)),
+                  available: available,
+                  visible: worldHome,
+                  children: (roomy) => [
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 10 + 2 * roomy),
+                        child: _OurWorldHero(
+                          roomy: roomy,
+                          daysTogether: daysTogether.toInt(),
+                          myName: me.name,
+                          partnerName: partner.name,
+                          myPhoto: me.photos.firstOrNull?.thumb,
+                          partnerPhoto: partner.photos.firstOrNull?.thumb,
+                          online: partner.isOnline,
+                          options: pairOptions(Colors.white),
                         ),
                       ),
-                    ],
-                  ),
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 10 + 2 * roomy),
+                        child: Row(children: [
+                          for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
+                            if (index > 0) const SizedBox(width: 8),
+                            Expanded(child: PairCanvasAction(
+                              compact: true,
+                              roomy: roomy,
+                              icon: switch (pill) {
+                                PairPill.voice => Icons.call_outlined,
+                                PairPill.video => Icons.videocam_outlined,
+                                _ => Icons.chat_bubble_outline_rounded,
+                              },
+                              label: pill.label,
+                              unread: pill == PairPill.chat && widget.appState.unreadChat > 0,
+                              onTap: switch (pill) {
+                                PairPill.voice => () => widget.onStartCall('audio'),
+                                PairPill.video => () => widget.onStartCall('video'),
+                                _ => _openChat,
+                              },
+                            )),
+                          ],
+                        ]),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 10 + 2 * roomy),
+                        child: widget.yourTurnBuilder?.call(context, widget.appState) ??
+                            YourTurnCard(appState: widget.appState),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 10 + 3 * roomy),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: _WorldEntrance(
+                                roomy: roomy,
+                                title: 'Hangout',
+                                subtitle: 'Games · Draw · Watch',
+                                asset: 'assets/art/pair-cinematic-scene.webp',
+                                onTap: () => _openActivity(0),
+                              )),
+                              const SizedBox(width: 10),
+                              Expanded(child: VibeTogetherButton(
+                                myMood: me.mood,
+                                partnerMood: partner.mood,
+                                onSelected: (activity) => unawaited(_openVibe(activity)),
+                                entryBuilder: (onTap) => _WorldEntrance(
+                                  roomy: roomy,
+                                  title: 'Mood Picks',
+                                  subtitle: 'Bored? Pick something.',
+                                  asset: 'assets/art/mood-picks.webp',
+                                  onTap: onTap,
+                                ),
+                              )),
+                            ],
+                          ),
+                        ),
+                      ),
+                      // Keep the task mounted while Hangout is open, but
+                      // dispose the spark bar on navigation so a hold stops.
+                      if (!inHangout) socialFooter(roomy: roomy),
+                  ],
                 ),
               ),
             if (widget.ourWorldEnabled && inHangout) ...[
@@ -609,38 +667,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ),
             ),
             ],
-            if (!widget.ourWorldEnabled || !inHangout) ...[
-            const SizedBox(height: 14),
-            SameBrainCard(
-              key: ValueKey((me.id, pair.id)),
-              load: widget.loadGrowth,
-              submit: widget.submitGrowth,
-            ),
-            if (moodLine != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Row(
-                  children: [
-                    PartnerMoodOrb(mood: partner.mood),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(moodLine, style: TextStyle(color: c.ink2))),
-                  ],
-                ),
-              ),
-            PairzeeSparkBar(
-              key: ValueKey((me.id, pair.id, 'spark-bar')),
-              userId: widget.appState.user?.id,
-              canSend: widget.appState.socketConnected && widget.appState.socket?.connected == true,
-              onHoldChanged: (holding) => _holdingSpark = holding,
-              onSend: (emoji) {
-                final app = widget.appState;
-                if (app.user?.id != me.id || app.pair?.id != pair.id ||
-                    !app.socketConnected || app.socket?.connected != true) {
-                  return;
-                }
-                app.socket!.emit('emoji:send', {'emoji': emoji});
-              },
-            ),
+            if (!widget.ourWorldEnabled) ...[
+              const SizedBox(height: 14),
+              socialFooter(),
             ],
             if (!widget.ourWorldEnabled || (inHangout && tabIdx == 0)) ...[
             const SizedBox(height: 14),
@@ -697,7 +726,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
             const SizedBox(height: 12),
             ],
           ],
-        ),
+          );
+        }),
 
         // Floating Emoji Bursts
         ..._bursts.map(
@@ -747,14 +777,96 @@ class _CinematicAvatar extends StatelessWidget {
 }
 
 /// A shared home, not a reward ledger: the only progress shown is the
-/// real pair creation date. The scene is atmospheric, not a claim that rooms
-/// or collectibles are already implemented.
+/// Fill the actual body, rather than assuming a particular phone height.
+/// The scroll child can always exceed the viewport to fit a drawing or large
+/// text. Measure the natural section heights (excluding distributed gaps),
+/// then allocate genuine spare space to the artwork and controls. The
+/// remaining space is shared across the section gaps, not below the sparks.
+class _PairHomeFill extends StatefulWidget {
+  const _PairHomeFill({
+    super.key,
+    required this.available,
+    required this.visible,
+    required this.children,
+  });
+
+  final double available;
+  final bool visible;
+  final List<Widget> Function(double roomy) children;
+
+  @override
+  State<_PairHomeFill> createState() => _PairHomeFillState();
+}
+
+class _PairHomeFillState extends State<_PairHomeFill> {
+  final _measure = GlobalKey();
+  double _roomy = 0;
+  bool _measureScheduled = false;
+
+  void _scheduleMeasure() {
+    if (_measureScheduled || !widget.visible || widget.available <= 0) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      if (!mounted || !widget.visible) return;
+      final flex = _measure.currentContext?.findRenderObject();
+      if (flex is! RenderFlex || !flex.hasSize) return;
+      // Section children are intrinsically sized, even when Column's
+      // minimum height is the complete usable viewport.
+      var natural = 0.0;
+      RenderBox? child = flex.firstChild;
+      while (child != null) {
+        if (!child.hasSize) return;
+        natural += child.size.height;
+        child = flex.childAfter(child);
+      }
+      // One unit grows the hero, entrance art, controls and padding by
+      // roughly 80dp. Damped adjustment leaves breathing room between
+      // sections, and shrinks back to the base sizes if content needs it.
+      final spare = widget.available - natural;
+      final next = (_roomy + (spare - 12) / 105)
+          .clamp(0.0, 1.0).toDouble();
+      if ((next - _roomy).abs() > .025) {
+        setState(() => _roomy = next);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _scheduleMeasure();
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        // Today’s Task and the optional mood/growth card can grow after an
+        // asynchronous read. Re-measure after their layout, not during it.
+        _scheduleMeasure();
+        return false;
+      },
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: widget.visible ? widget.available : 0),
+        child: Column(
+          key: _measure,
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final child in widget.children(_roomy))
+              SizeChangedLayoutNotifier(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _OurWorldHero extends StatelessWidget {
   const _OurWorldHero({
     required this.daysTogether, required this.myName, required this.partnerName,
     required this.online, required this.options, this.myPhoto, this.partnerPhoto,
+    this.roomy = 0,
   });
   final int daysTogether;
+  final double roomy;
   final String myName, partnerName;
   final String? myPhoto, partnerPhoto;
   final bool online;
@@ -792,7 +904,7 @@ class _OurWorldHero extends StatelessWidget {
                       letterSpacing: 2, fontWeight: FontWeight.w700))),
                   options,
                 ]),
-                const SizedBox(height: 48),
+                SizedBox(height: 48 + 42 * roomy),
                 Row(
                   children: [
                     SizedBox(width: 66, height: 38, child: Stack(
@@ -835,8 +947,10 @@ class _OurWorldHero extends StatelessWidget {
 class _WorldEntrance extends StatelessWidget {
   const _WorldEntrance({
     required this.title, required this.subtitle, required this.asset, required this.onTap,
+    this.roomy = 0,
   });
   final String title, subtitle, asset;
+  final double roomy;
   final VoidCallback onTap;
 
   @override
@@ -853,7 +967,7 @@ class _WorldEntrance extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AspectRatio(
-              aspectRatio: 1.9,
+              aspectRatio: 1.9 - .35 * roomy,
               child: Image.asset(asset, fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (_, __, ___) => DecoratedBox(
@@ -938,13 +1052,14 @@ class PairCanvasAction extends StatelessWidget {
     super.key,
     required this.icon, required this.label, required this.onTap,
     this.primary = false, this.unread = false, this.compact = false,
-    this.tint = const PairPillTint(),
+    this.tint = const PairPillTint(), this.roomy = 0,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool primary, unread, compact;
+  final double roomy;
   final PairPillTint tint;
 
   @override
@@ -970,16 +1085,16 @@ class PairCanvasAction extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(22),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: compact ? 44 : 52),
+            constraints: BoxConstraints(minHeight: compact ? 44 + 8 * roomy : 52),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
+              padding: EdgeInsets.symmetric(horizontal: 3, vertical: 7 + (compact ? 2 * roomy : 0)),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Icon(icon, size: compact ? 20 : 23, color: color),
+                      Icon(icon, size: compact ? 20 + 2 * roomy : 23, color: color),
                       if (unread) const PositionedDirectional(
                         end: -5, top: -2, child: ChatUnreadDot(),
                       ),
