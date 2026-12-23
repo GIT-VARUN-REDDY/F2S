@@ -2,7 +2,7 @@
 
 import markUrl from '../assets/pairzee-mark.png';
 
-/** The mark: a folded ribbon "P" with a heart knocked out of its bowl — the pair, inside the name. */
+/** Two Worlds: two people sharing one orbit. */
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <img
@@ -22,7 +22,7 @@ export function Logo({ size = 26 }: { size?: number }) {
     <span className="logo">
       <span className="logo__word" role="img" aria-label="Pairzee">
         <LogoMark size={size} />
-        <span aria-hidden="true">airzee</span>
+        <span aria-hidden="true">Pairzee</span>
       </span>
       <span className="logo__sub">Find your pair</span>
     </span>

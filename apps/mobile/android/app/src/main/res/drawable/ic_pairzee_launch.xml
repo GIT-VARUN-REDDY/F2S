@@ -1,19 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keep the path and gradient synchronized with PairzeeHeartMark in Flutter. -->
+<!-- Two Worlds mark, also rendered in Flutter. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="80dp" android:height="80dp"
     android:viewportWidth="80" android:viewportHeight="80">
-    <group android:scaleX="2.0" android:scaleY="2.0"
-        android:translateX="0.0" android:translateY="0.0">
-        <path android:pathData="M 16.2,32.8 C 13.4,29.3 8.6,24.1 6.5,19.6 C 3.3,12.8 7,6.8 13,6.8 C 16.4,6.8 18.7,8.7 20,11.5 C 21.3,8.7 23.6,6.8 27,6.8 C 33,6.8 36.7,12.8 33.5,19.6 C 31.4,24.1 27.1,27 22.7,29.4"
-            android:strokeWidth="4.4" android:strokeLineCap="round" android:strokeLineJoin="round">
-            <aapt:attr name="android:strokeColor">
-                <gradient android:type="linear" android:startX="0" android:startY="0"
-                    android:endX="40" android:endY="40">
-                    <item android:offset="0" android:color="#D04CA6" />
-                    <item android:offset="0.48" android:color="#A34FE7" />
-                    <item android:offset="1" android:color="#6658E8" />
+    <group android:scaleX="0.3125" android:scaleY="0.3125"
+        android:translateX="0" android:translateY="0">
+        <path android:pathData="M64,103 C92,66 145,42 188,51 C222,58 242,82 235,116 C230,145 207,166 177,182 C198,164 206,143 191,125 C175,107 148,98 114,94 C96,92 79,95 64,103 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="64" android:startY="48"
+                    android:endX="203" android:endY="182">
+                    <item android:offset="0" android:color="#C2D4FF" />
+                    <item android:offset="0.53" android:color="#91A4F7" />
+                    <item android:offset="1" android:color="#6860E9" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M192,153 C164,190 111,214 68,205 C34,198 14,174 21,140 C26,111 49,90 79,74 C58,92 50,113 65,131 C81,149 108,158 142,162 C160,164 177,161 192,153 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="20" android:startY="74"
+                    android:endX="192" android:endY="208">
+                    <item android:offset="0" android:color="#EDC8FF" />
+                    <item android:offset="0.45" android:color="#BF8EFF" />
+                    <item android:offset="1" android:color="#8750E4" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M43,55 A23,23 0,1 0 89,55 A23,23 0,1 0 43,55 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="43" android:startY="32"
+                    android:endX="80" android:endY="78">
+                    <item android:offset="0" android:color="#C2D4FF" />
+                    <item android:offset="0.53" android:color="#91A4F7" />
+                    <item android:offset="1" android:color="#6860E9" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M145,137 A20,20 0,1 0 185,137 A20,20 0,1 0 145,137 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="145" android:startY="117"
+                    android:endX="185" android:endY="157">
+                    <item android:offset="0" android:color="#EDC8FF" />
+                    <item android:offset="0.45" android:color="#BF8EFF" />
+                    <item android:offset="1" android:color="#8750E4" />
                 </gradient>
             </aapt:attr>
         </path>

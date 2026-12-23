@@ -1,50 +1,65 @@
 import 'package:flutter/material.dart';
 
-/// A resolution-independent rendering of the open Pairzee heart.
+/// Two Worlds: two interlinked people, one shared space.
+/// The legacy widget name is retained for callers and test compatibility.
 class PairzeeHeartMark extends StatelessWidget {
   const PairzeeHeartMark({super.key, required this.size});
-
   final double size;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: const CustomPaint(painter: _HeartMarkPainter()),
+    child: const CustomPaint(painter: _TwoWorldsPainter()),
   );
 }
 
-class _HeartMarkPainter extends CustomPainter {
-  const _HeartMarkPainter();
+class _TwoWorldsPainter extends CustomPainter {
+  const _TwoWorldsPainter();
+
+  static const _blue = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment(0.6, 1),
+    colors: [Color(0xFFC2D4FF), Color(0xFF91A4F7), Color(0xFF6860E9)],
+    stops: [0, 0.53, 1],
+  );
+  static const _violet = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFEDC8FF), Color(0xFFBF8EFF), Color(0xFF8750E4)],
+    stops: [0, 0.45, 1],
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.scale(size.width / 40, size.height / 40);
-    final path = Path()
-      ..moveTo(16.2, 32.8)
-      ..cubicTo(13.4, 29.3, 8.6, 24.1, 6.5, 19.6)
-      ..cubicTo(3.3, 12.8, 7, 6.8, 13, 6.8)
-      ..cubicTo(16.4, 6.8, 18.7, 8.7, 20, 11.5)
-      ..cubicTo(21.3, 8.7, 23.6, 6.8, 27, 6.8)
-      ..cubicTo(33, 6.8, 36.7, 12.8, 33.5, 19.6)
-      ..cubicTo(31.4, 24.1, 27.1, 27, 22.7, 29.4);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFD04CA6), Color(0xFFA34FE7), Color(0xFF6658E8)],
-          stops: [0, 0.48, 1],
-        ).createShader(const Rect.fromLTWH(0, 0, 40, 40))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.4
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
+    canvas.scale(size.width / 256, size.height / 256);
+    final blue = Path()
+      ..moveTo(64, 103)
+      ..cubicTo(92, 66, 145, 42, 188, 51)
+      ..cubicTo(222, 58, 242, 82, 235, 116)
+      ..cubicTo(230, 145, 207, 166, 177, 182)
+      ..cubicTo(198, 164, 206, 143, 191, 125)
+      ..cubicTo(175, 107, 148, 98, 114, 94)
+      ..cubicTo(96, 92, 79, 95, 64, 103)
+      ..close();
+    final violet = Path()
+      ..moveTo(192, 153)
+      ..cubicTo(164, 190, 111, 214, 68, 205)
+      ..cubicTo(34, 198, 14, 174, 21, 140)
+      ..cubicTo(26, 111, 49, 90, 79, 74)
+      ..cubicTo(58, 92, 50, 113, 65, 131)
+      ..cubicTo(81, 149, 108, 158, 142, 162)
+      ..cubicTo(160, 164, 177, 161, 192, 153)
+      ..close();
+    canvas.drawPath(blue, Paint()..shader = _blue.createShader(blue.getBounds()));
+    canvas.drawPath(violet, Paint()..shader = _violet.createShader(violet.getBounds()));
+    final first = Rect.fromCircle(center: const Offset(66, 55), radius: 23);
+    final second = Rect.fromCircle(center: const Offset(165, 137), radius: 20);
+    canvas.drawOval(first, Paint()..shader = _blue.createShader(first));
+    canvas.drawOval(second, Paint()..shader = _violet.createShader(second));
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _HeartMarkPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _TwoWorldsPainter oldDelegate) => false;
 }

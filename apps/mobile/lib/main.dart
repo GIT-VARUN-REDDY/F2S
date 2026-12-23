@@ -130,11 +130,19 @@ class _RootGate extends StatefulWidget {
 class _RootGateState extends State<_RootGate> {
   final GlobalKey<CallOverlayState> _callKey = GlobalKey<CallOverlayState>();
   Timer? _updateTimer;
+  Timer? _openingMotionTimer;
+  bool _openingMotionPending = false;
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    if (!widget.appState.booted) {
+      _openingMotionPending = true;
+      _openingMotionTimer = Timer(PairzeeOpeningScreen.motionDuration, () {
+        if (mounted) setState(() => _openingMotionPending = false);
+      });
+    }
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(widget.appState.onResume()),
     );
@@ -149,6 +157,7 @@ class _RootGateState extends State<_RootGate> {
   void dispose() {
     _lifecycle.dispose();
     _updateTimer?.cancel();
+    _openingMotionTimer?.cancel();
     super.dispose();
   }
 
@@ -193,6 +202,7 @@ class _RootGateState extends State<_RootGate> {
         final u = widget.appState.user;
         final Widget screen;
         if (!widget.appState.booted ||
+            (_openingMotionPending && !MediaQuery.disableAnimationsOf(context)) ||
             (u == null && widget.appState.recoveringSession)) {
           screen = const PairzeeOpeningScreen(key: ValueKey('splash'));
         } else if (widget.appState.sessionError case final message?) {

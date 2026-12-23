@@ -32,19 +32,17 @@
   gap: 2px;
 }
 
-/* Sized from the word's own font: the bowl of the P is the cap height of "airzee"
-   and its ribbon tail drops just under the baseline, so the two read as one word. */
+/* The Two Worlds symbol is an independent mark beside the full wordmark. */
 .logo__mark {
-  height: 1.1em;
+  height: 1.42em;
   width: auto;
-  margin-right: -0.07em;
-  transform: translateY(27%);
+  margin-right: 0;
 }
 
 .logo__word {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0;
+  align-items: center;
+  gap: 0.22em;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.25rem;
