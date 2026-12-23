@@ -527,7 +527,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                   visible: worldHome,
                   children: (roomy) => [
                       Padding(
-                        padding: EdgeInsets.only(bottom: 10 + 2 * roomy),
+                        padding: EdgeInsets.only(bottom: 8 + 2 * roomy),
                         child: _OurWorldHero(
                           roomy: roomy,
                           daysTogether: daysTogether.toInt(),
@@ -540,7 +540,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         ),
                       ),
                       Padding(
-                        padding: EdgeInsets.only(bottom: 10 + 2 * roomy),
+                        padding: EdgeInsets.only(bottom: 8 + 2 * roomy),
                         child: Row(children: [
                           for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
                             if (index > 0) const SizedBox(width: 8),
@@ -564,12 +564,12 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                         ]),
                       ),
                       Padding(
-                        padding: EdgeInsets.only(bottom: 10 + 2 * roomy),
+                        padding: EdgeInsets.only(bottom: 8 + 2 * roomy),
                         child: widget.yourTurnBuilder?.call(context, widget.appState) ??
                             YourTurnCard(appState: widget.appState),
                       ),
                       Padding(
-                        padding: EdgeInsets.only(bottom: 10 + 3 * roomy),
+                        padding: EdgeInsets.only(bottom: 8 + 3 * roomy),
                         child: IntrinsicHeight(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -904,7 +904,7 @@ class _OurWorldHero extends StatelessWidget {
                       letterSpacing: 2, fontWeight: FontWeight.w700))),
                   options,
                 ]),
-                SizedBox(height: 48 + 42 * roomy),
+                SizedBox(height: 36 + 54 * roomy),
                 Row(
                   children: [
                     SizedBox(width: 66, height: 38, child: Stack(

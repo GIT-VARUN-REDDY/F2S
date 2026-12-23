@@ -86,7 +86,11 @@ void main() {
     final first = tester.getCenter(follower);
     await gesture.moveBy(const Offset(92, -76));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getCenter(follower) - first, const Offset(92, -76));
+    final moved = tester.getCenter(follower) - first;
+    // Evenly divided spark cells may begin at a fractional logical pixel.
+    // The finger follower must still track both axes to within a hundredth.
+    expect(moved.dx, closeTo(92, .01));
+    expect(moved.dy, closeTo(-76, .01));
     final followerText = tester.widget<Text>(find.descendant(
       of: follower, matching: find.byType(Text)));
     expect(followerText.style?.inherit, isFalse);

@@ -27,7 +27,7 @@ jobs:
           git merge-base --is-ancestor "$base" HEAD
           unexpected="$(git diff --name-only "$base" HEAD | grep -vE '^apps/mobile/|^\.github/workflows/pairzee-1\.0\.22-fit-home\.yml$' || true)"
           test -z "$unexpected"
-          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 5
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 6
           git merge-base --is-ancestor 40ed4f80e6f908c3a79dde89893f0642670dc8ce HEAD
           test ! -f lib/core/free_together.dart
           test ! -d lib/features/pair/free_together
