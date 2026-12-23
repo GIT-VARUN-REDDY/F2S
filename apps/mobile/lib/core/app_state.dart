@@ -66,21 +66,6 @@ class AppState extends ChangeNotifier {
   bool notificationsSheetOpen = false;
   String? focusedPairRequestId;
   String? focusedGameInviteId;
-  int freeTogetherRevision = 0;
-  int freeTogetherFocusRevision = 0;
-
-  /// Invalidate the local read only after a verified current-pair hint.
-  @visibleForTesting
-  void receiveFreeTogetherHint(Object? raw) {
-    if (raw is! Map ||
-        pair == null ||
-        raw['pairId'] != pair!.id ||
-        user?.pairId != pair!.id) {
-      return;
-    }
-    freeTogetherRevision++;
-    notifyListeners();
-  }
 
   bool get pushChatRequested => _pushChatRequested;
   bool get pushNotificationsRequested => _pushNotificationsRequested;
@@ -878,8 +863,7 @@ class AppState extends ChangeNotifier {
       return false;
     }
     if ((intent.destination == PushDestination.chat ||
-         intent.destination == PushDestination.games ||
-         intent.destination == PushDestination.freeTogether) && account.pairId != null &&
+         intent.destination == PushDestination.games) && account.pairId != null &&
         pair?.id != account.pairId) {
       return false;
     }
@@ -891,14 +875,6 @@ class AppState extends ChangeNotifier {
         activeTab = 0;
       case PushDestination.pair:
         activeTab = 1;
-      case PushDestination.freeTogether:
-        if (pair == null || account.pairId == null) return false;
-        activeTab = 1;
-        pairSubTab = 0;
-        pairHangoutOpen = false;
-        focusedGameInviteId = null;
-        freeTogetherFocusRevision++;
-        freeTogetherRevision++;
       case PushDestination.chat:
         activeTab = 1;
         _pushChatRequested = pair != null && !chatSheetOpen;
@@ -1082,10 +1058,6 @@ class AppState extends ChangeNotifier {
         }
       });
 
-      s.on('free_together:update', (raw) {
-        if (socket == s) receiveFreeTogetherHint(raw);
-      });
-
       s.on('notification:new', (raw) {
         if (socket == s && raw is Map<String, dynamic>) {
           final n = NotificationDto.fromJson(raw);
@@ -1098,11 +1070,6 @@ class AppState extends ChangeNotifier {
           notificationsLoadFailed = false;
           notifications = [n, ...notifications];
           if (n.isUnread) unreadNotifs += 1;
-          if (n.type == 'free_together' &&
-              n.data['pairId'] == pair?.id && pair != null &&
-              user?.pairId == pair!.id) {
-            freeTogetherRevision++;
-          }
           notifyListeners();
 
           // In Firebase builds the same event arrives through FCM.
@@ -1120,24 +1087,6 @@ class AppState extends ChangeNotifier {
                   'recipientId': user?.id,
                 },
               ));
-            } else if (n.type == 'free_together') {
-              final payload = {
-                ...n.data,
-                'url': '/pair',
-                'type': 'free_together',
-                'recipientId': user?.id,
-              };
-              final intent = PushIntent.parse('/pair', payload);
-              if (intent != null &&
-                  !intent.expired(DateTime.now()) &&
-                  intent.matchesPair(user?.pairId)) {
-                unawaited(PushService.showLocal(
-                  title: 'A moment together',
-                  body: 'Open Pairzee to spend some time together.',
-                  channelId: 'general',
-                  payload: payload,
-                ));
-              }
             } else if (n.type == 'reaction') {
               final isHeart = n.data['reaction'] == 'heart';
               unawaited(PushService.showLocal(

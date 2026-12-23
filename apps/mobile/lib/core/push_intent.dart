@@ -1,4 +1,4 @@
-enum PushDestination { discover, pair, chat, games, profile, notifications, freeTogether }
+enum PushDestination { discover, pair, chat, games, profile, notifications }
 
 /// Navigation hint only; never substitutes for the application's authorized
 /// reads or accepts an invite/call based on an untrusted push payload.
@@ -34,7 +34,6 @@ class PushIntent {
         '/pair' || '/pair/chat' || '/pair/games' => switch (data['type']) {
           'chat' => PushDestination.chat,
           'game_invite' => PushDestination.games,
-          'free_together' => PushDestination.freeTogether,
           _ => switch (route.path) {
             '/pair/chat' => PushDestination.chat,
             '/pair/games' => PushDestination.games,
@@ -52,28 +51,15 @@ class PushIntent {
     final expiresMs = rawExpiry == null
         ? null
         : int.tryParse(rawExpiry.toString());
-    // Existing Android pushes carry epoch milliseconds. The persisted
-    // Free Together inbox record carries an ISO server timestamp instead.
-    final expiresAt = expiresMs != null &&
-            expiresMs > 0 && expiresMs <= 8640000000000000
-        ? DateTime.fromMillisecondsSinceEpoch(expiresMs)
-        : destination == PushDestination.freeTogether && rawExpiry is String
-            ? DateTime.tryParse(rawExpiry)
-            : null;
-    if (rawExpiry != null && expiresAt == null) return null;
-    if (destination == PushDestination.freeTogether &&
-        (data['pairId'] is! String ||
-            (data['pairId'] as String).isEmpty ||
-            data['matchId'] is! String ||
-            (data['matchId'] as String).isEmpty ||
-            expiresAt == null)) {
+    if (rawExpiry != null &&
+        (expiresMs == null || expiresMs <= 0 || expiresMs > 8640000000000000)) {
       return null;
     }
     return PushIntent._(
       destination,
       data['recipientId'] is String ? data['recipientId'] as String : null,
       data['pairId'] is String ? data['pairId'] as String : null,
-      expiresAt,
+      expiresMs == null ? null : DateTime.fromMillisecondsSinceEpoch(expiresMs),
       destination == PushDestination.notifications &&
               requestId is String &&
               requestId.isNotEmpty &&
