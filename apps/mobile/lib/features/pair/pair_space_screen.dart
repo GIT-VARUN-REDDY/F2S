@@ -63,7 +63,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
   void _maybeFocusFreeTogether() {
     final revision = widget.appState.freeTogetherFocusRevision;
     if (!widget.freeTogetherEnabled || !widget.ourWorldEnabled ||
-        revision == _focusedFreeTogether || revision == 0) return;
+        revision == _focusedFreeTogether || revision == 0) {
+      return;
+    }
     _focusedFreeTogether = revision;
     final account = widget.appState.user?.id;
     final pair = widget.appState.pair?.id;
@@ -71,7 +73,9 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
       if (!mounted || widget.appState.user?.id != account ||
           widget.appState.pair?.id != pair ||
           widget.appState.pairHangoutOpen ||
-          widget.appState.activeTab != 1) return;
+          widget.appState.activeTab != 1) {
+        return;
+      }
       final anchor = _freeTogetherAnchor.currentContext;
       if (anchor != null) {
         unawaited(Scrollable.ensureVisible(
