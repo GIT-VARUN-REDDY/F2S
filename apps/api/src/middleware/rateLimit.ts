@@ -32,6 +32,10 @@ export const accountAuthLimiter = make(15 * 60_000, 12, 'Too many attempts for t
 export const registerLimiter = make(60 * 60_000, 10, 'Too many sign-ups from this network. Try again later.');
 
 export const uploadLimiter = make(60 * 60_000, 60, 'Upload limit reached. Try again later.', { keyGenerator: keyByUserOrIp });
+export const availabilityLimiter = make(60_000, 40, 'Too many availability changes. Take a break.', {
+  keyGenerator: keyByUserOrIp,
+  skip: (req) => env.NODE_ENV === 'test' || req.body?.minutes === null,
+});
 export const pairRequestLimiter = make(60 * 60_000, 40, 'You have sent a lot of requests. Take a breather.', { keyGenerator: keyByUserOrIp });
 export const swipeLimiter = make(15 * 60_000, 200, 'Slow down on swiping for a moment.', { keyGenerator: keyByUserOrIp });
 export const pushLimiter = make(15 * 60_000, 30, 'Too many notification registration updates.', { keyGenerator: keyByUserOrIp });

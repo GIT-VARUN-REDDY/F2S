@@ -132,9 +132,11 @@ export function nativePushMessage(userId: string, token: string, payload: PushPa
   const social = !['messages', 'calls', 'games'].includes(channelId);
   return {
     token,
-    notification: social
-      ? { title: 'New Pairzee activity', body: 'Open Pairzee to view your notification.' }
-      : { title: payload.title, body: payload.body },
+    notification: payload.data?.type === 'free_together'
+      ? { title: 'Pairzee invitation', body: 'Open Pairzee to see your invitation.' }
+      : social
+        ? { title: 'New Pairzee activity', body: 'Open Pairzee to view your notification.' }
+        : { title: payload.title, body: payload.body },
     data: {
       ...(payload.data ?? {}),
       url: payload.url,
@@ -213,6 +215,7 @@ const callCanaryAccounts = new Set(
 
 async function sendFcm(
   userId: string, payload: PushPayload, shouldSend: () => boolean, preview?: AndroidChatPreview,
+  stillRelevant?: () => Promise<boolean>,
 ) {
   const sa = serviceAccount();
   if (!sa || !shouldSend()) return;
@@ -243,6 +246,7 @@ async function sendFcm(
       const usePreview = preview && canUseAndroidChatPreview(device, payload);
       if (usePreview && !await (previewPairStillActive ??= preview.stillPaired())) return;
       if (!await FcmDevice.exists({ ...claimed, expiresAt: { $gt: new Date() } }) || !shouldSend()) return;
+      if ((stillRelevant && !await stillRelevant()) || !shouldSend()) return;
       const message = fcmDeviceMessage(
         userId, device, payload, Date.now(), nativeEnabled, usePreview ? preview.body : undefined,
       );
@@ -281,11 +285,11 @@ export async function sendPush(
   userId: string,
   payload: PushPayload,
   shouldSend: () => boolean = () => true,
-  opts: { webOnlyIfOffline?: boolean; androidChatPreview?: AndroidChatPreview } = {},
+  opts: { webOnlyIfOffline?: boolean; androidChatPreview?: AndroidChatPreview; stillRelevant?: () => Promise<boolean> } = {},
 ): Promise<void> {
   if (!env.pushEnabled && !env.fcmEnabled) return;
   const guardPhoto = env.PROFILE_FACE_GATE_ENABLED &&
-    payload.nativeCall !== 'dismiss' && SOCIAL_PUSH_CHANNELS.has(payload.channelId ?? '');
+    payload.nativeCall !== 'dismiss' && (SOCIAL_PUSH_CHANNELS.has(payload.channelId ?? '') || payload.data?.type === 'free_together');
   const user = await User.findById(userId)
     .select(guardPhoto ? '+pushSubscriptions settings photos.faceCheckRevision' : '+pushSubscriptions settings')
     .lean();
@@ -303,7 +307,10 @@ export async function sendPush(
       if (!shouldSend()) return;
       await Promise.all(subscriptions.map(async (sub) => {
         try {
-          await webpush.sendNotification(sub as unknown as webpush.PushSubscription, body, { TTL: ttl });
+          if ((opts.stillRelevant && !await opts.stillRelevant()) || !shouldSend()) return;
+          const remainingTtl = pushTtlSeconds(payload.expiresAt);
+          if (!remainingTtl) return;
+          await webpush.sendNotification(sub as unknown as webpush.PushSubscription, body, { TTL: remainingTtl });
         } catch (err) {
           const status = (err as { statusCode?: number }).statusCode;
           if (status === 404 || status === 410) dead.push(sub.endpoint);
@@ -315,6 +322,6 @@ export async function sendPush(
       }
     })());
   }
-  if (env.fcmEnabled) jobs.push(sendFcm(userId, payload, shouldSend, opts.androidChatPreview));
+  if (env.fcmEnabled) jobs.push(sendFcm(userId, payload, shouldSend, opts.androidChatPreview, opts.stillRelevant));
   await Promise.all(jobs);
 }

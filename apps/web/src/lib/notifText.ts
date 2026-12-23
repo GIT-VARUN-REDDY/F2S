@@ -8,6 +8,10 @@ export function notificationText(n: NotificationDTO): string {
       return `${who} wants to pair with you`;
     case 'pair_accepted':
       return `${who} accepted your request. You're paired!`;
+    case 'game_invite':
+      return `${who} invited you to play`;
+    case 'free_together':
+      return 'You both have time to spend together';
     case 'reaction':
       return n.data.reaction === 'heart' ? `${who} sent you a heart` : `${who} waved at you`;
     case 'invite_joined':

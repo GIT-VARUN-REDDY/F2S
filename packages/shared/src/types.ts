@@ -146,7 +146,7 @@ export interface NotificationDTO {
   id: string;
   type: NotificationType;
   actor: UserLite | null;
-  data: { requestId?: string; message?: string; reaction?: ReactionKind; pairId?: string; inviteeName?: string };
+  data: { requestId?: string; message?: string; reaction?: ReactionKind; pairId?: string; inviteeName?: string; matchId?: string; expiresAt?: number | string };
   readAt: string | null;
   createdAt: string;
 }
@@ -282,6 +282,7 @@ export interface PairLiveActivity {
 
 export interface ServerToClientEvents {
   'notification:new': (n: NotificationDTO) => void;
+  'free_together:update': (p: { pairId: string }) => void;
   'discover:mutual-likes-changed': () => void;
   'pair:started': (p: PairDTO) => void;
   'pair:ended': (p: { by: string | null }) => void;
