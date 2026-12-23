@@ -41,19 +41,16 @@ Future<void> settleCinematicArt(
       return base is AssetImage && base.assetName == asset;
     });
     expect(finder, findsWidgets, reason: asset);
-    // Asset decoding and the selective color worker are real asynchronous
-    // engine operations. Alternate real I/O time with the widget-test clock
-    // so no pending image future waits on a paused FakeAsync zone.
-    final painted = find.descendant(
-      of: finder,
-      matching: find.byWidgetPredicate((widget) =>
-          widget is RawImage && (widget.image?.width ?? 0) > 0),
-    );
-    for (var attempt = 0; attempt < 120 && painted.evaluate().isEmpty; attempt++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.takeException(), isNull, reason: asset);
-    }
+    final images = finder.evaluate().toList();
+    await tester.runAsync(() async {
+      for (final element in images) {
+        Object? failure;
+        await precacheImage((element.widget as Image).image, element,
+            onError: (error, _) => failure = error);
+        expect(failure, isNull, reason: asset);
+      }
+    });
+    await tester.pump();
     expect(
       find.descendant(
         of: finder,

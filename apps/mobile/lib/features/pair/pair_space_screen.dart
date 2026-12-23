@@ -927,13 +927,13 @@ class _OurWorldHero extends StatelessWidget {
       borderRadius: BorderRadius.circular(26),
       child: Stack(
         children: [
-          Positioned.fill(child: PairzeeNeutralArt(child: Image.asset(
+          Positioned.fill(child: Image.asset(
             'assets/art/our-world-home.webp',
             fit: BoxFit.cover,
             alignment: Alignment.centerRight,
             excludeFromSemantics: true,
             errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xff28282b)),
-          ))),
+          )),
           const Positioned.fill(child: DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(
               begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -1023,8 +1023,8 @@ class _WorldEntrance extends StatelessWidget {
             ? Row(
                 children: [
                   SizedBox(width: 112, height: 94,
-                    child: PairzeeNeutralArt(child: Image.asset(asset, fit: BoxFit.cover,
-                      excludeFromSemantics: true))),
+                    child: Image.asset(asset, fit: BoxFit.cover,
+                      excludeFromSemantics: true)),
                   const SizedBox(width: 12),
                   Expanded(child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1047,10 +1047,10 @@ class _WorldEntrance extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: (1.9 - .35 * roomy).clamp(1.15, 1.9).toDouble(),
-              child: PairzeeNeutralArt(child: Image.asset(asset, fit: BoxFit.cover,
+              child: Image.asset(asset, fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (_, __, ___) => DecoratedBox(
-                  decoration: BoxDecoration(gradient: c.brandGrad)))),
+                  decoration: BoxDecoration(gradient: c.brandGrad))),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
@@ -1102,8 +1102,7 @@ class _CinematicPairArt extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [...previous, if (current != null) current],
               ),
-              child: PairzeeNeutralArt(
-                key: ValueKey(('neutral-art', art)), child: Image.asset(
+              child: Image.asset(
                 art,
                 key: ValueKey(art),
                 fit: BoxFit.cover,
@@ -1114,7 +1113,7 @@ class _CinematicPairArt extends StatelessWidget {
                     fit: BoxFit.contain,
                   )),
                 ),
-              )),
+              ),
             ),
           ]),
         ),
