@@ -445,7 +445,7 @@ class _GamesHubState extends State<GamesHub> {
                       style: OutlinedButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         side: BorderSide.none,
-                        foregroundColor: c.isDark ? c.ink : c.onAccent,
+                        foregroundColor: c.onAccent,
                         minimumSize: const Size(double.infinity, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         shape: const StadiumBorder(),
