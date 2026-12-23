@@ -40,7 +40,6 @@ const schema = z
     /** Comma-separated list of allowed browser origins, e.g. https://find2some.vercel.app,http://localhost:5173 */
     CLIENT_URL: z.string().default('http://localhost:5173'),
     PAIRZEE_OUR_WORLD_PREVIEW: bool.default('true'),
-    PAIRZEE_FREE_TOGETHER_PREVIEW: bool.default('false'),
 
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),

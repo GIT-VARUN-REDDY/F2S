@@ -156,7 +156,6 @@ export const NOTIFICATION_TYPES = [
   'pair_request',
   'pair_accepted',
   'game_invite',
-  'free_together',
   'reaction',
   'invite_joined',
   'unpaired',

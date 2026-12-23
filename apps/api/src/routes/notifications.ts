@@ -5,7 +5,6 @@ import { env } from '../config/env';
 import { asyncHandler } from '../lib/errors';
 import { contentCutoff, CONTENT_RETENTION_SECONDS } from '../lib/content-retention';
 import { toNotification } from '../lib/serialize';
-import { visibleFreeTogetherMatch } from '../lib/free-together-storage';
 import { requireAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { Notification } from '../models/Content';
@@ -26,16 +25,7 @@ notificationsRouter.get(
     const { limit } = req.query as unknown as z.infer<typeof listQuery>;
 
     // Keep previously saved records, but don't present retired Hangout notices.
-    const match = env.PAIRZEE_FREE_TOGETHER_PREVIEW
-      ? await visibleFreeTogetherMatch(me, req.user!.pairId) : null;
-    const visible = {
-      user: me, 'data.event': { $ne: 'pair_hangout' }, ...retained(),
-      $or: [
-        { type: { $ne: 'free_together' } },
-        ...(match ? [{ type: 'free_together', 'data.pairId': match.pairId,
-          'data.matchId': match.matchId, retentionExpiresAt: { $gt: new Date() } }] : []),
-      ],
-    };
+    const visible = { user: me, 'data.event': { $ne: 'pair_hangout' }, ...retained() };
     const [rows, unread] = await Promise.all([
       Notification.find(visible).sort({ createdAt: -1 }).limit(limit).lean(),
       Notification.countDocuments({ ...visible, readAt: null }),

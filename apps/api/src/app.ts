@@ -23,7 +23,6 @@ import { profileRouter } from './routes/profile';
 import { pushRouter } from './routes/push';
 import { safetyRouter } from './routes/safety';
 import { uploadsRouter } from './routes/uploads';
-import { freeTogetherRouter } from './routes/free-together';
 import { yourTurnRouter } from './routes/your-turn';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -84,7 +83,6 @@ export function createApp() {
   app.use('/api/uploads', uploadsRouter);
   app.use('/api/discover', discoverRouter);
   app.use('/api/growth', growthRouter);
-  if (env.PAIRZEE_FREE_TOGETHER_PREVIEW) app.use('/api/pairs/current/free-together', freeTogetherRouter);
   app.use('/api/pairs', pairsRouter);
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/chat', chatRouter);
