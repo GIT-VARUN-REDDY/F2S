@@ -50,12 +50,18 @@ class _TwoPeople {
   YourTurnRound round(String id) {
     final mine = drawings[id];
     final theirs = drawings[partner(id)];
+    final completed = mine != null && theirs != null;
     return YourTurnRound(
       pairId: _pairId,
       day: _day,
       prompt: _prompt,
       submitted: mine != null,
       partnerSubmitted: theirs != null,
+      streak: YourTurnStreak(
+        currentDays: completed ? 1 : 0,
+        bestDays: completed ? 1 : 0,
+        completedToday: completed,
+      ),
       ownDrawing: mine,
       partnerDrawing: mine == null ? null : theirs,
     );
@@ -221,15 +227,15 @@ void main() {
         }
 
         await mount('ari', enabled: false);
-        expect(find.text('Today, together'), findsNothing);
+        expect(find.text('Today’s Task'), findsNothing);
         expect(find.text('Mood Picks'), findsNothing);
 
         await mount('ari');
         expect(find.text('Our World'), findsOneWidget);
         expect(find.text(_prompt), findsOneWidget);
         expect(tester.getTopLeft(find.text('Our World')).dy,
-            lessThan(tester.getTopLeft(find.text('Today, together')).dy));
-        expect(tester.getTopLeft(find.text('Today, together')).dy,
+            lessThan(tester.getTopLeft(find.text('Today’s Task')).dy));
+        expect(tester.getTopLeft(find.text('Today’s Task')).dy,
             lessThan(tester.getTopLeft(find.text('Mood Picks')).dy));
         expect(
           find.text('Draw the left half.'),
@@ -251,6 +257,8 @@ void main() {
           'assets/art/mood-picks.webp',
         });
         await tester.pumpAndSettle();
+        expect(find.text('0-day streak'), findsOneWidget);
+        expect(find.text('Finish together to start a streak.'), findsOneWidget);
         await capture('pair-space');
         final partnerAvatar = find.byKey(const ValueKey('world-partner-avatar'));
         expect(tester.widget<AvatarBadge>(partnerAvatar).showPresence, isFalse);
@@ -292,7 +300,7 @@ void main() {
         expect(states.last.pairHangoutOpen, isTrue);
         expect(states.last.pairSubTab, 0);
         expect(find.text('Our World'), findsNothing);
-        expect(find.text('Today, together'), findsNothing);
+        expect(find.text('Today’s Task'), findsNothing);
         expect(find.text('Games'), findsOneWidget);
         expect(find.text('Draw'), findsOneWidget);
         expect(find.text('Watch'), findsOneWidget);
@@ -322,6 +330,8 @@ void main() {
         expect(find.text('Check again'), findsOneWidget);
         expect(find.text('Their half'), findsNothing);
         expect(fixture.round('nila').partnerDrawing, isNull);
+        expect(find.text('0-day streak'), findsOneWidget);
+        expect(find.text('Today’s streak counted!'), findsNothing);
 
         await mount('nila');
         expect(
@@ -332,12 +342,14 @@ void main() {
         await act(rightHalf: true);
         expect(fixture.drawings.keys, containsAll(['ari', 'nila']));
         expect(fixture.round('nila').canReveal, isTrue);
+        expect(find.text('1-day streak'), findsOneWidget);
+        expect(find.text('Today’s streak counted!'), findsOneWidget);
         expect(find.text('Both halves are ready'), findsOneWidget);
         expect(find.byKey(const ValueKey('your-turn-combined-reveal')), findsOneWidget);
         expect(find.text('Their half'), findsNothing);
         expect(find.text('Your half'), findsNothing);
         await Scrollable.ensureVisible(
-          tester.element(find.text('Today, together')),
+          tester.element(find.text('Today’s Task')),
           alignment: .12,
         );
         await tester.pumpAndSettle();

@@ -1,4 +1,4 @@
-name: Build Pairzee 1.0.21 Our World Home candidate
+name: Build Pairzee 1.0.21 Today’s Task candidate
 on:
   push:
     branches: ['dot/pairzee-1.0.21-world-home']
@@ -25,7 +25,10 @@ jobs:
         run: |
           base=30ff39a608c8e1b3d4ac0d2675e5a06e3362f4d6
           git merge-base --is-ancestor "$base" HEAD
-          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 17
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 18
+          git merge-base --is-ancestor 40ed4f80e6f908c3a79dde89893f0642670dc8ce HEAD
+          test ! -f lib/core/free_together.dart
+          test ! -d lib/features/pair/free_together
           test -f lib/features/pair/your_turn/your_turn_card.dart
           test -f lib/features/pair/vibe_together.dart
           test "$(grep '^version:' pubspec.yaml)" = 'version: 1.0.21+31'
@@ -84,7 +87,7 @@ jobs:
           PAIRZEE_OUR_WORLD_SHOTS: ${{ runner.temp }}/our-world-shots
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.21-world-home-screenshots
+          name: Pairzee-1.0.21-todays-task-screenshots
           path: ${{ runner.temp }}/our-world-shots/
           if-no-files-found: error
           retention-days: 7
@@ -144,7 +147,7 @@ jobs:
           (cd cloud-output; sha256sum Pairzee-1.0.21-UNSIGNED.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Pairzee-1.0.21-world-home-unsigned
+          name: Pairzee-1.0.21-todays-task-unsigned
           path: apps/mobile/cloud-output/
           if-no-files-found: error
           retention-days: 7

@@ -32,7 +32,7 @@ class YourTurnCard extends StatelessWidget {
         return const SizedBox.shrink();
       }
       return _TurnContent(
-        key: ValueKey((account.id, pairId)),
+        key: ValueKey((appState, account.id, pairId)),
         stillCurrent: () =>
             appState.user?.id == account.id &&
             appState.user?.pairId == pairId &&
@@ -74,24 +74,45 @@ class _TurnContentState extends State<_TurnContent>
   final _strokes = <List<Offset>>[];
   int? _pointer;
   int _pointCount = 0;
+  Timer? _nextDay;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_reload());
+    _scheduleNextDay();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _nextDay?.cancel();
     _strokes.clear();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_drawOpen) unawaited(_reload());
+    if (state == AppLifecycleState.resumed) {
+      _scheduleNextDay();
+      if (!_drawOpen) unawaited(_reload());
+    } else {
+      _nextDay?.cancel();
+    }
+  }
+
+  // The server defines a UTC day. Refresh at its next boundary while the app
+  // is active, but never interrupt someone who is still drawing a half.
+  void _scheduleNextDay() {
+    _nextDay?.cancel();
+    final now = DateTime.now().toUtc();
+    final next = DateTime.utc(now.year, now.month, now.day + 1);
+    _nextDay = Timer(next.difference(now) + const Duration(seconds: 1), () {
+      if (!_current) return;
+      if (!_drawOpen) unawaited(_reload());
+      _scheduleNextDay();
+    });
   }
 
   @override
@@ -123,7 +144,7 @@ class _TurnContentState extends State<_TurnContent>
       if (_current) setState(() => _accept(result));
     } catch (_) {
       if (_current) {
-        setState(() => _error = 'Couldn’t load Your Turn. Try again.');
+        setState(() => _error = 'Couldn’t load today’s task. Try again.');
       }
     } finally {
       if (_current) setState(() => _loading = false);
@@ -309,13 +330,16 @@ class _TurnContentState extends State<_TurnContent>
     final body = Theme.of(context).textTheme.bodyMedium;
     final colors = PairzeeColors.of(context);
     return DecoratedBox(
-      decoration: BoxDecoration(color: colors.glassSolid, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(
+        color: colors.glassSolid,
+        borderRadius: BorderRadius.circular(24),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Today, together', style: title),
+            _TaskHeader(streak: _error == null ? round?.streak : null),
             const SizedBox(height: 6),
             if (_error != null) ...[
               Text(_error!, style: body, semanticsLabel: _error),
@@ -323,7 +347,7 @@ class _TurnContentState extends State<_TurnContent>
             ],
             if (round == null) ...[
               if (_loading)
-                const PairzeeDotLoader(label: 'Opening today’s prompt'),
+                const PairzeeDotLoader(label: 'Opening today’s task'),
               if (!_loading)
                 TextButton(onPressed: _reload, child: const Text('Try again')),
             ] else ...[
@@ -341,18 +365,29 @@ class _TurnContentState extends State<_TurnContent>
                       key: const ValueKey('your-turn-combined-reveal'),
                       ink: colors.activePillInk,
                       strokes: combineYourTurnHalves(
-                        widget.drawsLeft ? round.ownDrawing! : round.partnerDrawing!,
-                        widget.drawsLeft ? round.partnerDrawing! : round.ownDrawing!,
+                        widget.drawsLeft
+                            ? round.ownDrawing!
+                            : round.partnerDrawing!,
+                        widget.drawsLeft
+                            ? round.partnerDrawing!
+                            : round.ownDrawing!,
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text('Made by both of you', textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.ink2)),
+                Text(
+                  'Made by both of you',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: colors.ink2),
+                ),
               ] else if (round.submitted) ...[
                 Text(
-                  'Your half is in. Check back after your pair sends theirs.',
+                  round.partnerSubmitted
+                      ? 'You both finished. Check again to load your picture.'
+                      : 'Your half is in. Check back after your pair sends theirs.',
                   style: body,
                 ),
                 if (round.ownDrawing != null) ...[
@@ -422,9 +457,136 @@ class _TurnContentState extends State<_TurnContent>
   }
 }
 
+/// The streak belongs to the pair, not either person's game score. All values
+/// come from the current authorized round; loading legacy servers display the
+/// task alone, not a fabricated counter.
+class _TaskHeader extends StatelessWidget {
+  const _TaskHeader({required this.streak});
+
+  final YourTurnStreak? streak;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PairzeeColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final tally = streak;
+    final completed = tally?.completedToday == true;
+    final accent = colors.isDark
+        ? const Color(0xFFD6C7FF)
+        : const Color(0xFF6C48A9);
+    final successInk = colors.isDark
+        ? const Color(0xFFACE9D5)
+        : const Color(0xFF28725A);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 5,
+          children: [
+            Semantics(
+              header: true,
+              child: Text('Today’s Task', style: text.titleLarge),
+            ),
+            if (tally != null)
+              Semantics(
+                key: const ValueKey('today-task-streak'),
+                label:
+                    'Shared task streak: ${tally.currentDays} '
+                    '${tally.currentDays == 1 ? 'day' : 'days'}. '
+                    'Best: ${tally.bestDays} '
+                    '${tally.bestDays == 1 ? 'day' : 'days'}.',
+                child: ExcludeSemantics(
+                  child: AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(
+                        colors: [
+                          (completed ? successInk : accent).withValues(
+                            alpha: .15,
+                          ),
+                          (completed ? successInk : accent).withValues(
+                            alpha: .07,
+                          ),
+                        ],
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 17,
+                          color: completed ? successInk : accent,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            '${tally.currentDays}-day streak',
+                            style: text.labelMedium?.copyWith(
+                              color: completed ? successInk : accent,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (tally != null) ...[
+          const SizedBox(height: 5),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (completed) ...[
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: successInk,
+                  size: 15,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Expanded(
+                child: Text(
+                  completed
+                      ? 'Today’s streak counted!'
+                      : tally.currentDays == 0
+                      ? 'Finish together to start a streak.'
+                      : 'Finish together to add a day.',
+                  key: const ValueKey('today-task-streak-caption'),
+                  style: text.bodySmall?.copyWith(
+                    color: completed ? successInk : colors.ink2,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+        ],
+      ],
+    );
+  }
+}
+
 /// Each drawing uses coordinates local to its own half. Place the left and
 /// right strokes into a single shared normalized canvas without modifying them.
-List<List<Offset>> combineYourTurnHalves(YourTurnDrawing left, YourTurnDrawing right) => [
+List<List<Offset>> combineYourTurnHalves(
+  YourTurnDrawing left,
+  YourTurnDrawing right,
+) => [
   for (final stroke in left.strokes)
     [for (final p in stroke) Offset(p.dx * .5, p.dy)],
   for (final stroke in right.strokes)

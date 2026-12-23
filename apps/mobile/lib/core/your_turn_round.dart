@@ -1,29 +1,30 @@
 import 'dart:ui';
 
 typedef YourTurnLoader = Future<YourTurnRound> Function(String pairId);
-typedef YourTurnSubmitter = Future<YourTurnRound> Function(
-  String pairId,
-  String day,
-  YourTurnDrawing drawing,
-);
+typedef YourTurnSubmitter =
+    Future<YourTurnRound> Function(
+      String pairId,
+      String day,
+      YourTurnDrawing drawing,
+    );
 
 class YourTurnDrawing {
   YourTurnDrawing(List<List<Offset>> strokes)
-      : strokes = List.unmodifiable(strokes.map(List<Offset>.unmodifiable));
+    : strokes = List.unmodifiable(strokes.map(List<Offset>.unmodifiable));
 
   static const maxStrokes = 48, maxPointsPerStroke = 96, maxTotalPoints = 2048;
   final List<List<Offset>> strokes;
 
   Map<String, Object> toJson() => {
-        'strokes': [
-          for (final stroke in strokes)
-            {
-              'points': [
-                for (final p in stroke) [p.dx, p.dy],
-              ],
-            },
-        ],
-      };
+    'strokes': [
+      for (final stroke in strokes)
+        {
+          'points': [
+            for (final p in stroke) [p.dx, p.dy],
+          ],
+        },
+    ],
+  };
 
   static YourTurnDrawing? fromJson(Object? data) {
     if (data is! Map || data['strokes'] is! List) return null;
@@ -58,6 +59,45 @@ class YourTurnDrawing {
   }
 }
 
+/// Server-owned, pair-scoped daily-task streak. Missing or malformed metadata
+/// is treated as unavailable, never as a zero streak. A previous streak may
+/// remain current while today's task is still open.
+class YourTurnStreak {
+  const YourTurnStreak({
+    required this.currentDays,
+    required this.bestDays,
+    required this.completedToday,
+  });
+
+  final int currentDays, bestDays;
+  final bool completedToday;
+
+  static YourTurnStreak? tryFromJson(
+    Object? raw, {
+    required bool bothSubmitted,
+  }) {
+    if (raw is! Map) return null;
+    final current = raw['currentDays'];
+    final best = raw['bestDays'];
+    final completed = raw['completedToday'];
+    if (current is! int ||
+        best is! int ||
+        completed is! bool ||
+        current < 0 ||
+        best < current ||
+        best > 100000 ||
+        completed != bothSubmitted ||
+        (completed && current == 0)) {
+      return null;
+    }
+    return YourTurnStreak(
+      currentDays: current,
+      bestDays: best,
+      completedToday: completed,
+    );
+  }
+}
+
 class YourTurnRound {
   const YourTurnRound({
     required this.pairId,
@@ -67,11 +107,13 @@ class YourTurnRound {
     required this.partnerSubmitted,
     this.ownDrawing,
     this.partnerDrawing,
+    this.streak,
   });
 
   final String pairId, day, prompt;
   final bool submitted, partnerSubmitted;
   final YourTurnDrawing? ownDrawing, partnerDrawing;
+  final YourTurnStreak? streak;
   bool get canReveal =>
       submitted &&
       partnerSubmitted &&
@@ -105,8 +147,13 @@ class YourTurnRound {
       prompt: prompt,
       submitted: submitted,
       partnerSubmitted: partnerSubmitted,
-      ownDrawing:
-          submitted ? YourTurnDrawing.fromJson(data['ownDrawing']) : null,
+      streak: YourTurnStreak.tryFromJson(
+        data['streak'],
+        bothSubmitted: submitted && partnerSubmitted,
+      ),
+      ownDrawing: submitted
+          ? YourTurnDrawing.fromJson(data['ownDrawing'])
+          : null,
       partnerDrawing: submitted && partnerSubmitted
           ? YourTurnDrawing.fromJson(data['partnerDrawing'])
           : null,
