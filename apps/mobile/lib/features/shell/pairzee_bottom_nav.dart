@@ -31,8 +31,10 @@ class PairzeeBottomNav extends StatelessWidget {
       Icons.settings_rounded,
     ];
     return Material(
-      color: c.glassSolid,
-      child: SafeArea(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(gradient: c.frostedSurfaceGrad),
+        child: SafeArea(
         top: false,
         minimum: const EdgeInsets.symmetric(horizontal: 24),
         child: SizedBox(
@@ -94,7 +96,7 @@ class PairzeeBottomNav extends StatelessWidget {
             },
           ),
         ),
-      ),
+      )),
     );
   }
 }

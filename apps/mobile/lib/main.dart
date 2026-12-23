@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
 import 'core/update_service.dart';
@@ -13,7 +14,7 @@ import 'features/discover/mutual_likes_banner.dart';
 import 'features/notifications/notifications_sheet.dart';
 import 'features/notifications/home_notification_button.dart';
 import 'features/pair/pair_space_screen.dart';
-import 'features/pair/partner_activity_notch.dart';
+import 'features/pair/pair_surface.dart';
 import 'features/pair/watch_tab.dart';
 import 'features/profile/profile_photo_gate.dart';
 import 'features/profile/profile_screen.dart';
@@ -349,6 +350,7 @@ class _MainShellState extends State<_MainShell> {
 
     final shell = Stack(
       children: [
+        const Positioned.fill(child: PairSpaceGlassBackdrop()),
         Scaffold(
           backgroundColor: Colors.transparent,
           bottomNavigationBar: _watchFullscreen
@@ -416,6 +418,7 @@ class _MainShellState extends State<_MainShell> {
                             watchDocked: true,
                             bottomNavigation: true,
                             showHomeNotifications: navIndex == 0,
+                            shellBackdrop: true,
                             onStartCall: (mode) =>
                                 callKey.currentState?.startCall(mode),
                           ),
@@ -452,16 +455,6 @@ class _MainShellState extends State<_MainShell> {
             ),
           ),
         ),
-        if (!_watchFullscreen)
-          Positioned(
-            left: 12,
-            right: 12,
-            top: MediaQuery.paddingOf(context).top + 62,
-            child: PartnerActivityNotch(
-              appState: appState,
-              obscured: _callObscuresWatch,
-            ),
-          ),
         CallOverlay(
           key: callKey,
           appState: appState,
@@ -475,7 +468,20 @@ class _MainShellState extends State<_MainShell> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && tab == 2 && !_callObscuresWatch.value) closeSettings();
       },
-      child: shell,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Theme.of(context).brightness == Brightness.dark
+              ? Brightness.light : Brightness.dark,
+          statusBarBrightness: Theme.of(context).brightness,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarIconBrightness: Theme.of(context).brightness == Brightness.dark
+              ? Brightness.light : Brightness.dark,
+          systemNavigationBarContrastEnforced: false,
+          systemStatusBarContrastEnforced: false,
+        ),
+        child: shell,
+      ),
     );
   }
 }

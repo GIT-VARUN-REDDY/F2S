@@ -461,14 +461,16 @@ class ProfileScreenState extends State<ProfileScreen> {
   Widget _surface(Widget child, {EdgeInsetsGeometry padding = EdgeInsets.zero}) {
     final c = PairzeeColors.of(context);
     return Material(
-      type: MaterialType.card,
-      color: c.isDark
-          ? Color.alphaBlend(c.ember.withValues(alpha: .055), c.glassSolid)
-          : c.glass2,
+      type: MaterialType.transparency,
       borderRadius: BorderRadius.circular(20),
-      elevation: 0,
       clipBehavior: Clip.antiAlias,
-      child: Padding(padding: padding, child: child),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: c.frostedSurfaceGrad,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Padding(padding: padding, child: child),
+      ),
     );
   }
 
@@ -530,7 +532,9 @@ class ProfileScreenState extends State<ProfileScreen> {
               style: TextStyle(color: c.ink3, fontSize: 13)),
         ])),
         const SizedBox(width: 6),
-        Flexible(child: TextButton(
+        Flexible(fit: FlexFit.tight, child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
           key: const ValueKey('settings-edit-profile'),
           style: TextButton.styleFrom(
             foregroundColor: c.activePillInk,
@@ -541,7 +545,7 @@ class ProfileScreenState extends State<ProfileScreen> {
           ),
           onPressed: () => _openSection(0),
           child: const Text('Edit profile', textAlign: TextAlign.center),
-        )),
+        ))),
       ]),
       padding: EdgeInsets.all(12 + 4 * _roomy),
     );
@@ -575,8 +579,8 @@ class ProfileScreenState extends State<ProfileScreen> {
     final dark = brightness == Brightness.dark;
     final selected = Theme.of(context).brightness == brightness;
     final label = dark ? 'Dark' : 'Light';
-    final previewBg = dark ? const Color(0xFF18151F) : const Color(0xFFF1EAF9);
-    final previewInk = dark ? const Color(0xFF685981) : const Color(0xFFD7C3EB);
+    final previewBg = dark ? const Color(0xFF181818) : const Color(0xFFF7F7F7);
+    final previewInk = dark ? const Color(0xFF686868) : const Color(0xFFDADADA);
     return Expanded(
       child: Semantics(
         selected: selected, button: true, label: '$label theme',
@@ -644,6 +648,7 @@ class ProfileScreenState extends State<ProfileScreen> {
       _themePreview(Brightness.light),
       _themePreview(Brightness.dark),
       const SizedBox(width: 4),
+      SizedBox(height: 64, child: VerticalDivider(width: 1, color: PairzeeColors.of(context).ink4.withValues(alpha: .22))),
       Expanded(flex: 2, child: TextButton(
         key: const ValueKey('settings-all-themes'),
         onPressed: () => Navigator.of(context).push<void>(
@@ -655,8 +660,8 @@ class ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ),
-        child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Flexible(child: Text('All themes', textAlign: TextAlign.center)),
+        child: const Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Flexible(child: Text('All themes', textAlign: TextAlign.end)),
           Icon(Icons.chevron_right_rounded, size: 20),
         ]),
       )),

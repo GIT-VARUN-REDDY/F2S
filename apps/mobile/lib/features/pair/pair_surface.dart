@@ -3,36 +3,11 @@ import 'package:flutter/material.dart';
 import '../../theme/pairzee_theme.dart';
 import 'pair_pill_preferences.dart';
 
-BoxDecoration pairCinematicGlass(PairzeeColors c, {double radius = 22}) {
-  final neutral = c.customSurface ?? c.glassSolid;
-  return BoxDecoration(
-    borderRadius: BorderRadius.circular(radius),
-    border: Border.all(
-      color: c.isDark ? const Color(0x29BCB0D8) : const Color(0xEFFFFFFF),
-    ),
-    gradient: LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      stops: const [0, .26, .70, 1],
-      colors: c.isDark
-          ? [
-              Color.alphaBlend(const Color(0x25AA97DB), neutral),
-              neutral.withValues(alpha: .84),
-              Color.alphaBlend(const Color(0x23000000), neutral)
-                  .withValues(alpha: .88),
-              Color.alphaBlend(const Color(0x1E9585CF), neutral),
-            ]
-          : [
-              Colors.white.withValues(alpha: .90),
-              Color.alphaBlend(const Color(0x36CCC0ED), neutral)
-                  .withValues(alpha: .67),
-              Color.alphaBlend(const Color(0x35BBC9F3), neutral)
-                  .withValues(alpha: .72),
-              Colors.white.withValues(alpha: .78),
-            ],
-    ),
-  );
-}
+BoxDecoration pairCinematicGlass(PairzeeColors c, {double radius = 22}) =>
+    BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      gradient: c.frostedSurfaceGrad,
+    );
 
 /// A static ambient layer behind the activity cards. The specular edge and
 /// translucent fill pick up this tint without blurring the scrolling view.
@@ -42,8 +17,8 @@ class PairSpaceGlassBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PairzeeColors.of(context);
-    final accent = c.customAccent ??
-        (c.isDark ? const Color(0xFF9A79E1) : const Color(0xFFD5C4F5));
+    // Keep the user's template, but avoid a saturated wash behind the cards.
+    final accent = c.isDark ? const Color(0xFF777777) : Colors.white;
     return IgnorePointer(
       child: RepaintBoundary(
         child: Stack(
@@ -65,8 +40,8 @@ class PairSpaceGlassBackdrop extends StatelessWidget {
                   radius: 1.18,
                   stops: const [0, .52, 1],
                   colors: [
-                    accent.withValues(alpha: c.isDark ? .17 : .48),
-                    accent.withValues(alpha: c.isDark ? .055 : .14),
+                    accent.withValues(alpha: c.isDark ? .09 : .28),
+                    accent.withValues(alpha: c.isDark ? .035 : .10),
                     accent.withAlpha(0),
                   ],
                 ),
@@ -78,9 +53,9 @@ class PairSpaceGlassBackdrop extends StatelessWidget {
                   center: const Alignment(.9, .21),
                   radius: .92,
                   colors: [
-                    const Color(0xFF9AAEF4)
-                        .withValues(alpha: c.isDark ? .075 : .22),
-                    const Color(0x009AAEF4),
+                    const Color(0xFF888888)
+                        .withValues(alpha: c.isDark ? .045 : .045),
+                    const Color(0x00888888),
                   ],
                 ),
               ),

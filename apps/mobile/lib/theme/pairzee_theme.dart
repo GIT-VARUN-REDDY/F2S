@@ -100,6 +100,30 @@ class PairzeeColors {
         stops: const [0, .56, 1],
       );
 
+  /// A quiet frosted surface, including for saved appearance templates.
+  /// Highlights are painted into the glass, not added as white borders/shadows.
+  LinearGradient get frostedSurfaceGrad {
+    final base = customSurface ?? glassSolid;
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      stops: const [0, .40, .76, 1],
+      colors: isDark
+        ? [
+            Color.alphaBlend(Colors.white.withValues(alpha: .075), base),
+            base.withValues(alpha: .88),
+            Color.alphaBlend(Colors.black.withValues(alpha: .12), base),
+            Color.alphaBlend(Colors.white.withValues(alpha: .035), base),
+          ]
+        : [
+            Color.alphaBlend(Colors.white.withValues(alpha: .80), base).withValues(alpha: .91),
+            base.withValues(alpha: .72),
+            Color.alphaBlend(Colors.white.withValues(alpha: .32), base).withValues(alpha: .82),
+            Color.alphaBlend(Colors.white.withValues(alpha: .52), base).withValues(alpha: .92),
+          ],
+    );
+  }
+
   LinearGradient get _personalAccentGradient => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -577,7 +601,9 @@ class LiquidGlassCard extends StatelessWidget {
             ? const Color(0xE51A1A20)
             : Color(0xFFFFFFFF).withValues(alpha: strong ? .59 : .70);
     final colors = c.customSurface != null
-        ? const [Colors.transparent, Colors.transparent, Colors.transparent, Colors.transparent]
+        ? (c.isDark
+            ? const [Color(0x147F7F7F), Color(0x18000000), Color(0x20000000), Color(0x10FFFFFF)]
+            : const [Color(0x80FFFFFF), Color(0x18FFFFFF), Color(0x12000000), Color(0x50FFFFFF)])
         : c.isDark
         ? const [
             Color(0x277B7D93),

@@ -2,6 +2,23 @@ import 'package:flutter/material.dart';
 
 import 'pairzee_theme.dart';
 
+/// Neutral treatment for bundled decorative art only: profile photos, emojis,
+/// the brand mark, and live media must keep their original colors.
+class PairzeeMonochromeArt extends StatelessWidget {
+  const PairzeeMonochromeArt({super.key, required this.child});
+  final Widget child;
+
+  static const filter = ColorFilter.matrix(<double>[
+    .2126, .7152, .0722, 0, 0,
+    .2126, .7152, .0722, 0, 0,
+    .2126, .7152, .0722, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
+
+  @override
+  Widget build(BuildContext context) => ColorFiltered(colorFilter: filter, child: child);
+}
+
 /// Decorative bundled art. Labels and interactions belong to the caller.
 class PairzeeArtwork extends StatelessWidget {
   const PairzeeArtwork({
@@ -30,7 +47,7 @@ class PairzeeArtwork extends StatelessWidget {
           child: SizedBox(
             width: double.infinity,
             height: height,
-            child: Image.asset(
+            child: PairzeeMonochromeArt(child: Image.asset(
               asset,
               fit: BoxFit.cover,
               alignment: alignment,
@@ -39,7 +56,7 @@ class PairzeeArtwork extends StatelessWidget {
                 decoration: BoxDecoration(gradient: colors.activePillGrad),
                 child: Icon(fallback, color: colors.activePillInk),
               ),
-            ),
+            )),
           ),
         ),
       ),

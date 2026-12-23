@@ -1,7 +1,7 @@
 name: pairzee
 description: "Pairzee — meet one real person, share one private space."
 publish_to: 'none'
-version: 1.0.23+33
+version: 1.0.24+34
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

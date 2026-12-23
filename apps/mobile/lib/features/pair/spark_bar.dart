@@ -331,15 +331,7 @@ class _PairzeeSparkBarState extends State<PairzeeSparkBar>
       key: const ValueKey('spark-glass-pill'),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(c.cross.withValues(alpha: c.isDark ? .10 : .075), c.glassSolid),
-            c.glassSolid,
-            Color.alphaBlend(c.cross.withValues(alpha: c.isDark ? .045 : .04), c.glassSolid),
-          ],
-        ),
+        gradient: c.frostedSurfaceGrad,
       ),
       child: Material(
         color: Colors.transparent,

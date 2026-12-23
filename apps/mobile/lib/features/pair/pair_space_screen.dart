@@ -30,6 +30,7 @@ class PairSpaceScreen extends StatefulWidget {
     this.watchDocked = false,
     this.bottomNavigation = false,
     this.showHomeNotifications = false,
+    this.shellBackdrop = false,
     this.ourWorldEnabled = const bool.fromEnvironment(
       'PAIRZEE_OUR_WORLD_PREVIEW',
     ),
@@ -42,6 +43,7 @@ class PairSpaceScreen extends StatefulWidget {
   final bool watchDocked;
   final bool bottomNavigation;
   final bool showHomeNotifications;
+  final bool shellBackdrop;
   final bool ourWorldEnabled;
   final Widget Function(BuildContext, AppState)? yourTurnBuilder;
   final Future<GrowthStatus> Function() loadGrowth;
@@ -423,7 +425,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
               ),
             PairzeeSparkBar(
               key: ValueKey((me.id, pair.id, 'spark-bar')),
-              roomy: roomy,
+              roomy: roomy.clamp(0.0, 1.8).toDouble(),
               userId: widget.appState.user?.id,
               canSend: widget.appState.socketConnected && widget.appState.socket?.connected == true,
               onHoldChanged: (holding) => _holdingSpark = holding,
@@ -446,7 +448,8 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
       },
       child: Stack(
       children: [
-        const Positioned.fill(child: PairSpaceGlassBackdrop()),
+        if (!widget.shellBackdrop)
+          const Positioned.fill(child: PairSpaceGlassBackdrop()),
         LayoutBuilder(builder: (context, viewport) {
           final worldHome = widget.ourWorldEnabled && !inHangout;
           final verticalPadding = worldHome ? 20.0 : 32.0;
@@ -545,6 +548,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       Padding(
                         padding: EdgeInsets.only(bottom: 8 + 2 * roomy),
                         child: _OurWorldHero(
+                          key: const ValueKey('home-hero-card'),
                           roomy: roomy,
                           daysTogether: daysTogether.toInt(),
                           myName: me.name,
@@ -560,7 +564,7 @@ class _PairSpaceScreenState extends State<PairSpaceScreen> {
                       ),
                       Padding(
                         padding: EdgeInsets.only(bottom: 8 + 2 * roomy),
-                        child: Row(children: [
+                        child: Row(key: const ValueKey('home-action-row'), children: [
                           for (final (index, pill) in PairPillPalette.defaultActions.indexed) ...[
                             if (index > 0) const SizedBox(width: 8),
                             Expanded(child: PairCanvasAction(
@@ -858,8 +862,11 @@ class _PairHomeFillState extends State<_PairHomeFill> {
       // roughly 80dp. Damped adjustment leaves breathing room between
       // sections, and shrinks back to the base sizes if content needs it.
       final spare = widget.available - natural;
-      final next = (_roomy + (spare - 12) / 105)
-          .clamp(0.0, 1.0).toDouble();
+      // Grow the contents, not the empty space between them. This also
+      // handles tall Android displays and recomputes when text/mood changes.
+      final maxRoomy = (widget.available / 150).clamp(1.0, 4.25).toDouble();
+      final next = (_roomy + (spare - 8) / 105)
+          .clamp(0.0, maxRoomy).toDouble();
       if ((next - _roomy).abs() > .025) {
         setState(() => _roomy = next);
       }
@@ -881,7 +888,7 @@ class _PairHomeFillState extends State<_PairHomeFill> {
         child: Column(
           key: _measure,
           mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final child in widget.children(_roomy))
@@ -895,6 +902,7 @@ class _PairHomeFillState extends State<_PairHomeFill> {
 
 class _OurWorldHero extends StatelessWidget {
   const _OurWorldHero({
+    super.key,
     required this.daysTogether, required this.myName, required this.partnerName,
     required this.online, required this.options, this.notification, this.myPhoto, this.partnerPhoto,
     this.roomy = 0,
@@ -914,17 +922,17 @@ class _OurWorldHero extends StatelessWidget {
       borderRadius: BorderRadius.circular(26),
       child: Stack(
         children: [
-          Positioned.fill(child: Image.asset(
+          Positioned.fill(child: PairzeeMonochromeArt(child: Image.asset(
             'assets/art/our-world-home.webp',
             fit: BoxFit.cover,
             alignment: Alignment.centerRight,
             excludeFromSemantics: true,
-            errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xff33264f)),
-          )),
+            errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xff28282b)),
+          ))),
           const Positioned.fill(child: DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(
               begin: Alignment.topCenter, end: Alignment.bottomCenter,
-              colors: [Color(0x9919142c), Color(0x18261d40), Color(0xe819142c)],
+              colors: [Color(0x99101010), Color(0x18101010), Color(0xe8101010)],
               stops: [0, .30, 1],
             )),
           )),
@@ -968,7 +976,7 @@ class _OurWorldHero extends StatelessWidget {
                             fontWeight: FontWeight.w800, height: 1.08)),
                         const SizedBox(height: 3),
                         Text('${online ? 'Online now' : 'Offline'} · Day $daysTogether together',
-                          style: text.bodySmall?.copyWith(color: const Color(0xffe6dfff), height: 1.25)),
+                          style: text.bodySmall?.copyWith(color: const Color(0xffeeeeee), height: 1.25)),
                       ],
                     )),
                   ],
@@ -999,17 +1007,19 @@ class _WorldEntrance extends StatelessWidget {
     final c = PairzeeColors.of(context);
     final text = Theme.of(context).textTheme;
     return Material(
-      color: c.glassSolid,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(21),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: Ink(
+        decoration: BoxDecoration(gradient: c.frostedSurfaceGrad),
+        child: InkWell(
         onTap: onTap,
         child: horizontal
             ? Row(
                 children: [
                   SizedBox(width: 112, height: 94,
-                    child: Image.asset(asset, fit: BoxFit.cover,
-                      excludeFromSemantics: true)),
+                    child: PairzeeMonochromeArt(child: Image.asset(asset, fit: BoxFit.cover,
+                      excludeFromSemantics: true))),
                   const SizedBox(width: 12),
                   Expanded(child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1031,11 +1041,11 @@ class _WorldEntrance extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AspectRatio(
-              aspectRatio: 1.9 - .35 * roomy,
-              child: Image.asset(asset, fit: BoxFit.cover,
+              aspectRatio: (1.9 - .35 * roomy).clamp(1.15, 1.9).toDouble(),
+              child: PairzeeMonochromeArt(child: Image.asset(asset, fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (_, __, ___) => DecoratedBox(
-                  decoration: BoxDecoration(gradient: c.brandGrad))),
+                  decoration: BoxDecoration(gradient: c.brandGrad)))),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
@@ -1051,7 +1061,7 @@ class _WorldEntrance extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }
@@ -1087,7 +1097,8 @@ class _CinematicPairArt extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [...previous, if (current != null) current],
               ),
-              child: Image.asset(
+              child: PairzeeMonochromeArt(
+                key: ValueKey(('mono-art', art)), child: Image.asset(
                 art,
                 key: ValueKey(art),
                 fit: BoxFit.cover,
@@ -1098,12 +1109,8 @@ class _CinematicPairArt extends StatelessWidget {
                     fit: BoxFit.contain,
                   )),
                 ),
-              ),
+              )),
             ),
-            DecoratedBox(decoration: BoxDecoration(
-              border: Border.all(color: Colors.white.withValues(alpha: c.isDark ? .16 : .80)),
-              borderRadius: BorderRadius.circular(25),
-            )),
           ]),
         ),
       ),
@@ -1141,9 +1148,8 @@ class PairCanvasAction extends StatelessWidget {
       child: Ink(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(compact ? 16 : 22),
-          color: compact ? c.glassSolid : edited ? fill : null,
-          gradient: !compact && !edited ? glass.gradient : null,
-          border: compact ? null : glass.border,
+          color: edited ? fill : null,
+          gradient: !edited ? glass.gradient : null,
         ),
         child: InkWell(
           onTap: onTap,

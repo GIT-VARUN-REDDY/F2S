@@ -419,7 +419,7 @@ class _GamesHubState extends State<GamesHub> {
               return DecoratedBox(
                 decoration: pairCinematicGlass(c, radius: 21),
                 child: Padding(
-                 padding: const EdgeInsets.fromLTRB(3, 3, 3, 7),
+                 padding: const EdgeInsets.fromLTRB(1, 1, 1, 8),
                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -431,7 +431,7 @@ class _GamesHubState extends State<GamesHub> {
                         _ => g.coverAsset,
                       },
                       height: artworkHeight,
-                      radius: 17,
+                      radius: 20,
                       fallback: _arcadeIcon(g.id),
                     ),
                     const SizedBox(height: 8),
@@ -443,7 +443,8 @@ class _GamesHubState extends State<GamesHub> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: c.isDark ? c.glass3 : c.brandGrad.colors.first,
+                        backgroundColor: Colors.transparent,
+                        side: BorderSide.none,
                         foregroundColor: c.isDark ? c.ink : c.onAccent,
                         minimumSize: const Size(double.infinity, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -452,9 +453,8 @@ class _GamesHubState extends State<GamesHub> {
                         backgroundBuilder: (context, states, child) => Ink(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: c.isDark ? c.edgeStrong : Colors.white70),
-                            gradient: c.isDark || states.contains(WidgetState.disabled)
-                                ? c.quietGlassGrad : c.brandGrad,
+                            gradient: states.contains(WidgetState.disabled)
+                                ? c.frostedSurfaceGrad : c.brandGrad,
                           ),
                           child: child,
                         ),

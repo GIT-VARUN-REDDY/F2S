@@ -1,0 +1,46 @@
+name: Pairzee 1.0.24 Responsive Glass Preview
+on:
+  push:
+    branches: ['dot/pairzee-1.0.24-responsive-glass']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact preview scope
+        run: |
+          base=76ad00bb49e0fabbf3e822590df100b744d17671
+          git merge-base --is-ancestor "$base" HEAD
+          test "$(git diff --name-only "$base" HEAD | wc -l)" -eq 12
+          unexpected="$(git diff --name-only "$base" HEAD | grep -vE '^apps/mobile/|^\.github/workflows/pairzee-1\.0\.24-glass-preview\.yml$' || true)"
+          test -z "$unexpected"
+          test "$(grep '^version:' pubspec.yaml)" = 'version: 1.0.24+34'
+      - name: Install pinned Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6b182d2c7585eba26d4edce0f97630effd256c33
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "PAIRZEE_SCREENSHOT_FONT_DIR=$RUNNER_TEMP/flutter/bin/cache/artifacts/material_fonts" >> "$GITHUB_ENV"
+      - run: flutter --no-version-check pub get --enforce-lockfile
+      - run: flutter --no-version-check analyze --no-pub lib
+      - name: Verify responsive screens and capture actual app images
+        run: flutter --no-version-check test --no-pub --reporter expanded test/three_tab_screenshot_test.dart
+        env:
+          PAIRZEE_OUR_WORLD_SHOTS: ${{ runner.temp }}/responsive-shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairzee-1.0.24-responsive-glass-screenshots
+          path: ${{ runner.temp }}/responsive-shots/
+          if-no-files-found: error
+          retention-days: 7
+      - run: node --test test/watch_iframe_playback.test.mjs test/watch_iframe_transport_mock.cjs
+      - run: flutter --no-version-check test --no-pub --reporter expanded

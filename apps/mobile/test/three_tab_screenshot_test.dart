@@ -10,6 +10,8 @@ import 'package:pairzee/core/growth.dart';
 import 'package:pairzee/core/models.dart';
 import 'package:pairzee/core/your_turn_round.dart';
 import 'package:pairzee/features/pair/pair_space_screen.dart';
+import 'package:pairzee/features/pair/pair_surface.dart';
+import 'package:pairzee/theme/pairzee_templates.dart';
 import 'package:pairzee/features/shell/pairzee_bottom_nav.dart';
 import 'package:pairzee/features/profile/profile_screen.dart';
 import 'package:pairzee/features/pair/your_turn/your_turn_card.dart';
@@ -60,6 +62,8 @@ void main() {
   for (final brightness in Brightness.values) {
     for (final (name, size, largeText) in [
       ('390x844', const Size(390, 844), false),
+      ('430x950', const Size(430, 950), false),
+      ('320x700', const Size(320, 700), true),
     ]) {
       testWidgets('Three tab screens $name ${brightness.name}', (tester) async {
         tester.view.physicalSize = size;
@@ -69,7 +73,7 @@ void main() {
         final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         const security = MethodChannel('app.pairzee/security');
         messenger.setMockMethodCallHandler(security, (call) async =>
-            call.method == 'getAppVersion' ? {'versionName': '1.0.23'} : null);
+            call.method == 'getAppVersion' ? {'versionName': '1.0.24'} : null);
         addTearDown(() => messenger.setMockMethodCallHandler(security, null));
         SharedPreferences.setMockInitialValues({
           'pairzee.custom_sparks.ari': [_custom],
@@ -91,7 +95,7 @@ void main() {
               'id': 'nila',
               'name': 'Nila',
               'isOnline': true,
-              if (largeText) 'mood': 'calm',
+              if (name != '390x844') 'mood': 'calm',
             },
           }, 'ari');
         final boundary = GlobalKey();
@@ -100,7 +104,9 @@ void main() {
             key: boundary,
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: buildPairzeeTheme(brightness),
+              theme: buildPairzeeTheme(brightness, appearance: name == '430x950'
+                  ? (brightness == Brightness.light ? PairzeeTemplate.dusk.appearance.light : PairzeeTemplate.dusk.appearance.dark)
+                  : (brightness == Brightness.light ? PairzeeTemplate.rose.appearance.light : PairzeeTemplate.rose.appearance.dark)),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context).copyWith(
                   padding: const EdgeInsets.only(top: 24, bottom: 24),
@@ -109,11 +115,12 @@ void main() {
                 ),
                 child: child!,
               ),
-              // Actual Pair Space widgets with the production shell's 72dp
-              // header and SafeArea treatment. No platform call/media fixtures.
+              // Actual widgets with the continuous production backdrop and SafeArea.
               home: ListenableBuilder(
                 listenable: app,
-                builder: (context, _) => Scaffold(
+                builder: (context, _) => Stack(children: [
+                  const Positioned.fill(child: PairSpaceGlassBackdrop()),
+                  Scaffold(backgroundColor: Colors.transparent,
                   bottomNavigationBar: PairzeeBottomNav(
                     selected: app.activeTab == 2
                         ? 2
@@ -145,6 +152,7 @@ void main() {
                               watchDocked: true,
                               bottomNavigation: true,
                               showHomeNotifications: !app.pairHangoutOpen,
+                              shellBackdrop: true,
                               onStartCall: (_) =>
                                   fail('Preview must not make calls'),
                               loadGrowth: () async =>
@@ -167,7 +175,7 @@ void main() {
                             ),
                     ),
                   ),
-                ),
+                )]),
               ),
             ),
           ),
@@ -194,7 +202,7 @@ void main() {
               );
               await Directory(target).create(recursive: true);
               await File(
-                '$target/${brightness.name}-three-tabs-$title.png',
+                '$target/${brightness.name}-$name-$title.png',
               ).writeAsBytes(png!.buffer.asUint8List());
             } finally {
               frame.dispose();
@@ -204,6 +212,17 @@ void main() {
 
         expect(find.text('Bored? Pick a mood'), findsNothing);
         expect(find.byKey(const ValueKey('home-floating-notifications')), findsOneWidget);
+        if (name == '430x950') {
+          final hero = tester.getRect(find.byKey(const ValueKey('home-hero-card')));
+          final actions = tester.getRect(find.byKey(const ValueKey('home-action-row')));
+          final task = tester.getRect(find.text('Today’s Task'));
+          final spark = tester.getRect(find.byKey(const ValueKey('spark-glass-pill')));
+          final body = tester.getRect(find.byKey(const ValueKey('fit-body')));
+          expect(actions.top - hero.bottom, lessThan(30));
+          expect(task.top - actions.bottom, lessThan(48));
+          expect(spark.bottom, lessThanOrEqualTo(body.bottom + 1));
+          expect(body.bottom - spark.bottom, lessThan(42));
+        }
         final pill = tester.widget<DecoratedBox>(find.byKey(const ValueKey('bottom-nav-selection')));
         expect((pill.decoration as BoxDecoration).gradient, isA<LinearGradient>());
         expect(((pill.decoration as BoxDecoration).gradient! as LinearGradient).colors,
@@ -224,6 +243,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pump();
         expect(find.text('Edit profile'), findsOneWidget);
+        final editButton = tester.getRect(find.byKey(const ValueKey('settings-edit-profile')));
+        final body = tester.getRect(find.byKey(const ValueKey('fit-body')));
+        if (!largeText) expect(body.right - editButton.right, lessThan(44));
         expect(find.text('All themes'), findsOneWidget);
         expect(find.text('Check for updates'), findsOneWidget);
         expect(find.byKey(const ValueKey('home-floating-notifications')), findsNothing);
