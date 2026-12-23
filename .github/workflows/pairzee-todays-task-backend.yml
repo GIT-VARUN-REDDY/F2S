@@ -1,0 +1,40 @@
+name: Pairzee Today's Task backend preview
+on:
+  push:
+    branches: ['dot/pairzee-todays-task-backend']
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 10s --health-timeout 5s --health-retries 8
+    env:
+      PAIRZEE_TEST_MONGO: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify isolated source
+        run: |
+          git merge-base --is-ancestor df6306ee4373ab455346795b4a2f7bfb928d89a3 HEAD
+          test "$(git diff --name-only df6306ee4373ab455346795b4a2f7bfb928d89a3 HEAD | wc -l)" -eq 8
+          git diff --name-only df6306ee4373ab455346795b4a2f7bfb928d89a3 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w @f2s/shared
+      - run: npm run test -w @f2s/shared
+      - run: npm run typecheck -w @f2s/api
+      - run: npm run build -w @f2s/api
+      - run: npm run test -w @f2s/api

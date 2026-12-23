@@ -1,4 +1,5 @@
 import { Schema, model, type HydratedDocument, type Types } from 'mongoose';
+import type { StreakAnchor, YourTurnStreakState } from '../lib/your-turn-streak';
 
 export interface IHangout {
   revision: Types.ObjectId;
@@ -15,6 +16,17 @@ const hangoutSchema = new Schema<IHangout>({
   status: { type: String, enum: ['pending', 'accepted'], required: true },
 }, { _id: false });
 
+const streakAnchorSchema = new Schema<StreakAnchor>({
+  lastDay: { type: Number, default: null },
+  run: { type: Number, required: true, min: 0 },
+  best: { type: Number, required: true, min: 0 },
+}, { _id: false });
+const yourTurnStreakSchema = new Schema<YourTurnStreakState>({
+  revision: { type: String, required: true },
+  anchor: { type: streakAnchorSchema, required: true },
+  recentCompletedDays: { type: [Number], default: [], validate: (days: number[]) => days.length <= 8 },
+}, { _id: false });
+
 export interface IPair {
   _id: Types.ObjectId;
   members: [Types.ObjectId, Types.ObjectId];
@@ -26,6 +38,8 @@ export interface IPair {
     streak: { userId: Types.ObjectId | null; count: number };
   };
   hangout?: IHangout | null;
+  /** Pair-scoped daily-task completion counters; no drawing content. */
+  yourTurnStreak?: YourTurnStreakState | null;
   endedAt?: Date | null;
   endedBy?: Types.ObjectId | null;
   createdAt: Date;
@@ -46,6 +60,7 @@ const pairSchema = new Schema<IPair>(
       },
     },
     hangout: { type: hangoutSchema, default: undefined },
+    yourTurnStreak: { type: yourTurnStreakSchema, default: undefined },
     endedAt: { type: Date, default: null },
     endedBy: { type: Schema.Types.ObjectId, default: null },
   },

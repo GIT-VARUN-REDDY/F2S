@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { conflict } from './errors';
+import { YOUR_TURN_DAY_MS as DAY_MS, YOUR_TURN_RETENTION_DAYS, type DailyTaskStreak } from './your-turn-streak';
 
 const coordinate = z.number().finite().min(0).max(1);
 export const yourTurnDrawingSchema = z.object({
@@ -22,7 +23,6 @@ export const yourTurnSubmissionSchema = z.object({
 export type YourTurnSubmission = z.infer<typeof yourTurnSubmissionSchema>;
 export type YourTurnScope = { pairId: string; memberId: string; partnerId: string };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const prompts = [
   'Draw a house.',
   'Draw a cat.',
@@ -40,7 +40,7 @@ export function yourTurnRound(now: Date) {
     prompt: prompts[today % prompts.length]!,
     // Retrieval only supports today's round. This deadline also limits how
     // long any unrevealed or revealed drawings are retained by the database.
-    expiresAt: new Date((today + 7) * DAY_MS),
+    expiresAt: new Date((today + YOUR_TURN_RETENTION_DAYS) * DAY_MS),
   };
 }
 
@@ -61,6 +61,7 @@ export function yourTurnResponse(
   scope: YourTurnScope,
   round: Pick<ReturnType<typeof yourTurnRound>, 'day' | 'prompt'>,
   drawings: ReadonlyMap<string, YourTurnDrawing>,
+  streak?: DailyTaskStreak,
 ) {
   const ownDrawing = drawings.get(yourTurnContributionId(scope.pairId, round.day, scope.memberId)) ?? null;
   const other = drawings.get(yourTurnContributionId(scope.pairId, round.day, scope.partnerId)) ?? null;
@@ -72,5 +73,6 @@ export function yourTurnResponse(
     partnerSubmitted: other !== null,
     ownDrawing,
     partnerDrawing: ownDrawing ? other : null,
+    ...(streak ? { streak } : {}),
   };
 }

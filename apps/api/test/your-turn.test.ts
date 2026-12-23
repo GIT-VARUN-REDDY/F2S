@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import mongoose from 'mongoose';
+import { utcDayKey, utcDayNumber } from '../src/lib/your-turn-streak';
 import {
   assertYourTurnRound,
   yourTurnContributionId,
@@ -70,7 +71,7 @@ const mongo = process.env.PAIRZEE_TEST_MONGO;
 test('Your Turn HTTP gates reveal, protects pair changes, and persists first submissions only', {
   skip: !mongo,
   timeout: 25000,
-}, async () => {
+}, async (t) => {
   assert.ok(mongo);
   const uri = new URL(mongo);
   assert.equal(uri.protocol, 'mongodb:');
@@ -141,6 +142,24 @@ test('Your Turn HTTP gates reveal, protects pair changes, and persists first sub
     const { day } = start.json.data;
     assert.equal(start.json.data.pairId, pairId);
     assert.equal(start.json.data.ownDrawing, null);
+    assert.deepEqual(start.json.data.streak, { currentDays: 0, bestDays: 0, completedToday: false });
+    const db = mongoose.connection.db!;
+    const rows = db.collection<{ _id: string; drawing: typeof left; expiresAt: Date }>(YOUR_TURN_COLLECTION);
+    const today = utcDayNumber(new Date(day + 'T00:00:00Z'));
+    const completedDays = [today - 4, today - 3, today - 1];
+    // Real pre-rollout contributions: recover verified shared completions only
+    // while retained. One-sided and expired rounds are not invented as wins.
+    await rows.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await rows.insertMany([
+      ...completedDays.flatMap(d => [a, n].map(id => ({ _id: yourTurnContributionId(pairId, utcDayKey(d), id),
+        drawing: left, expiresAt: yourTurnRound(new Date(utcDayKey(d) + 'T00:00:00Z')).expiresAt }))),
+      { _id: yourTurnContributionId(pairId, utcDayKey(today - 2), a), drawing: left,
+        expiresAt: yourTurnRound(new Date(utcDayKey(today - 2) + 'T00:00:00Z')).expiresAt },
+      ...[a, n].map(id => ({ _id: yourTurnContributionId(pairId, utcDayKey(today - 7), id), drawing: right,
+        expiresAt: new Date(Date.now() - 1000) })),
+    ]);
+    for (const id of [a, n]) assert.deepEqual((await request(id)).json.data.streak,
+      { currentDays: 1, bestDays: 2, completedToday: false });
     const badDay = await request(a, { pairId, day: '1970-01-01', drawing: left });
     assert.equal(badDay.status, 409);
     assert.equal(badDay.json.error.code, 'YOUR_TURN_DAY_CHANGED');
@@ -157,16 +176,43 @@ test('Your Turn HTTP gates reveal, protects pair changes, and persists first sub
     assert.equal(wait.json.data.ownDrawing, null);
     assert.equal(wait.json.data.partnerDrawing, null);
     assert.equal(wait.json.data.partnerSubmitted, true);
+    assert.deepEqual(wait.json.data.streak, { currentDays: 1, bestDays: 2, completedToday: false });
 
-    const reveal = await request(n, { pairId, day, drawing: right });
-    assert.equal(reveal.status, 200);
-    assert.deepEqual(reveal.json.data.partnerDrawing, own);
+    // Force the aggregate write to fail after the drawing itself persists.
+    // A retry must recover the same completed round, never duplicate it or
+    // replace the first submitted drawing.
+    const failedWrite = t.mock.method(Pair, 'updateOne', () => Promise.reject(new Error('fixture write failure')));
+    const failed = await request(n, { pairId, day, drawing: right });
+    assert.equal(failed.status, 503);
+    failedWrite.mock.restore();
+    assert.ok(await rows.findOne({ _id: yourTurnContributionId(pairId, day, n) }));
+    const retried = await Promise.all([
+      request(n, { pairId, day, drawing: left }),
+      request(n, { pairId, day, drawing: right }),
+      request(a), request(n),
+    ]);
+    for (const result of retried) {
+      assert.equal(result.status, 200);
+      assert.deepEqual(result.json.data.streak, { currentDays: 2, bestDays: 2, completedToday: true });
+    }
+    assert.deepEqual(retried[0]!.json.data.partnerDrawing, own);
     assert.deepEqual((await request(a)).json.data.partnerDrawing, right);
-    const db = mongoose.connection.db!;
-    const rows = db.collection(YOUR_TURN_COLLECTION);
-    assert.equal(await rows.countDocuments(), 2);
+    assert.equal(await rows.countDocuments({ _id: { $in: [yourTurnContributionId(pairId, day, a), yourTurnContributionId(pairId, day, n)] } }), 2);
     const retention = (await rows.indexes()).find((idx) => idx.key.expiresAt === 1);
     assert.equal(retention?.expireAfterSeconds, 0);
+    let aggregate = await Pair.findById(pair._id).lean();
+    assert.deepEqual(aggregate?.yourTurnStreak?.recentCompletedDays, [...completedDays, today]);
+    assert.doesNotMatch(JSON.stringify(aggregate?.yourTurnStreak), /drawing|strokes|points/);
+    // Advance the aggregate calculation beyond all retained artwork. This
+    // uses the actual Mongo storage CAS, without modifying the machine clock.
+    const { reconcileYourTurnStreak } = await import('../src/lib/your-turn-streak-storage');
+    const scope = { pairId, memberId: a, partnerId: n };
+    await rows.deleteMany({}); // disposable fixture simulates expired drawings
+    assert.deepEqual(await reconcileYourTurnStreak(scope, today + 9, []),
+      { currentDays: 0, bestDays: 2, completedToday: false });
+    aggregate = await Pair.findById(pair._id).lean();
+    assert.deepEqual(aggregate?.yourTurnStreak?.recentCompletedDays, []);
+    assert.equal(aggregate?.yourTurnStreak?.anchor.best, 2);
 
     // A user document pointing at someone else's pair still cannot reveal it.
     await User.updateOne({ _id: outsider._id }, { $set: { pairId: pair._id } });
@@ -180,6 +226,7 @@ test('Your Turn HTTP gates reveal, protects pair changes, and persists first sub
     assert.equal(stale.json.error.code, 'YOUR_TURN_PAIR_CHANGED');
     assert.equal((await request(a)).json.data.partnerDrawing, null);
     assert.equal((await request(a)).json.data.ownDrawing, null);
+    assert.deepEqual((await request(a)).json.data.streak, { currentDays: 0, bestDays: 0, completedToday: false });
   } finally {
     for (const s of [disabled, server]) {
       if (s.listening) await new Promise<void>((resolve) => {
