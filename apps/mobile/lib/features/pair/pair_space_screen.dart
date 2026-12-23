@@ -840,6 +840,7 @@ class _PairHomeFillState extends State<_PairHomeFill> {
   final _measure = GlobalKey();
   double _roomy = 0;
   bool _measureScheduled = false;
+  bool _fillSmallRemainder = false;
 
   void _scheduleMeasure() {
     if (_measureScheduled || !widget.visible || widget.available <= 0) return;
@@ -867,8 +868,12 @@ class _PairHomeFillState extends State<_PairHomeFill> {
       final maxRoomy = (widget.available / 150).clamp(1.0, 4.25).toDouble();
       final next = (_roomy + (spare - 5) / 105)
           .clamp(0.0, maxRoomy).toDouble();
-      if ((next - _roomy).abs() > .015) {
-        setState(() => _roomy = next);
+      final fillSmallRemainder = spare >= 0 && spare <= 12;
+      if ((next - _roomy).abs() > .015 || fillSmallRemainder != _fillSmallRemainder) {
+        setState(() {
+          _roomy = next;
+          _fillSmallRemainder = fillSmallRemainder;
+        });
       }
     });
   }
@@ -888,7 +893,7 @@ class _PairHomeFillState extends State<_PairHomeFill> {
         child: Column(
           key: _measure,
           mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.start,
+          mainAxisAlignment: _fillSmallRemainder ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final child in widget.children(_roomy))
@@ -922,7 +927,7 @@ class _OurWorldHero extends StatelessWidget {
       borderRadius: BorderRadius.circular(26),
       child: Stack(
         children: [
-          Positioned.fill(child: PairzeeMonochromeArt(child: Image.asset(
+          Positioned.fill(child: PairzeeNeutralArt(child: Image.asset(
             'assets/art/our-world-home.webp',
             fit: BoxFit.cover,
             alignment: Alignment.centerRight,
@@ -1018,7 +1023,7 @@ class _WorldEntrance extends StatelessWidget {
             ? Row(
                 children: [
                   SizedBox(width: 112, height: 94,
-                    child: PairzeeMonochromeArt(child: Image.asset(asset, fit: BoxFit.cover,
+                    child: PairzeeNeutralArt(child: Image.asset(asset, fit: BoxFit.cover,
                       excludeFromSemantics: true))),
                   const SizedBox(width: 12),
                   Expanded(child: Padding(
@@ -1042,7 +1047,7 @@ class _WorldEntrance extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: (1.9 - .35 * roomy).clamp(1.15, 1.9).toDouble(),
-              child: PairzeeMonochromeArt(child: Image.asset(asset, fit: BoxFit.cover,
+              child: PairzeeNeutralArt(child: Image.asset(asset, fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (_, __, ___) => DecoratedBox(
                   decoration: BoxDecoration(gradient: c.brandGrad)))),
@@ -1097,8 +1102,8 @@ class _CinematicPairArt extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [...previous, if (current != null) current],
               ),
-              child: PairzeeMonochromeArt(
-                key: ValueKey(('mono-art', art)), child: Image.asset(
+              child: PairzeeNeutralArt(
+                key: ValueKey(('neutral-art', art)), child: Image.asset(
                 art,
                 key: ValueKey(art),
                 fit: BoxFit.cover,

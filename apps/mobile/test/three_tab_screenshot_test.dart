@@ -16,6 +16,7 @@ import 'package:pairzee/features/shell/pairzee_bottom_nav.dart';
 import 'package:pairzee/features/profile/profile_screen.dart';
 import 'package:pairzee/features/pair/your_turn/your_turn_card.dart';
 import 'package:pairzee/theme/pairzee_theme.dart';
+import 'package:pairzee/theme/pairzee_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures/cinematic_capture_support.dart';
@@ -36,6 +37,24 @@ class _FitSocket extends CaptureRoomSocket {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Lavender only receives neutral material treatment', () {
+    final samples = Uint8List.fromList([
+      177, 151, 227, 255, // lavender
+      219, 162, 120, 255, // skin
+      70, 127, 202, 255, // blue
+      72, 149, 86, 255, // green
+      220, 59, 72, 255, // red
+      231, 151, 189, 255, // pink
+      230, 230, 230, 255, // neutral
+    ]);
+    final light = neutralizeLavenderRgba((Uint8List.fromList(samples), false));
+    final dark = neutralizeLavenderRgba((Uint8List.fromList(samples), true));
+    expect(light[0], light[1]); expect(light[1], light[2]);
+    expect(dark[0], dark[1]); expect(dark[1], dark[2]);
+    expect(light[0], greaterThan(190)); expect(dark[0], lessThan(100));
+    expect(light.sublist(4), samples.sublist(4));
+    expect(dark.sublist(4), samples.sublist(4));
+  });
 
   setUpAll(() async {
     await loadCaptureEmoji();
