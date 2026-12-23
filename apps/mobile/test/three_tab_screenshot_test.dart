@@ -241,7 +241,10 @@ void main() {
         await tester.pumpAndSettle();
         await capture('hangout');
         await tester.tap(find.byKey(const ValueKey('bottom-nav-2')));
-        await tester.pumpAndSettle();
+        // The mood orb has an intentionally continuous animation.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump();
         expect(find.text('Profile settings'), findsOneWidget);
         await capture('settings');
         await tester.tap(find.byKey(const ValueKey('bottom-nav-0')));
