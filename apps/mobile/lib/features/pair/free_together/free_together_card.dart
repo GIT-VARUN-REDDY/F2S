@@ -378,7 +378,7 @@ class _FreeTogetherContentState extends State<_FreeTogetherContent>
                           : _error
                           ? 'Couldn’t confirm your availability.'
                           : matched
-                          ? 'You both made time. 💜'
+                          ? 'You both made time.'
                           : free
                           ? (_obsolete
                                 ? 'Checking your shared moment…'

@@ -306,7 +306,7 @@ void main() {
         await tap('I’m free');
         await tap('5 min');
         await tap('Make time');
-        expect(find.text('You both made time. 💜'), findsOneWidget);
+        expect(find.text('You both made time.'), findsOneWidget);
         expect(find.text('5:00'), findsOneWidget);
 
         await mount('ari');
